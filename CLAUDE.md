@@ -1,36 +1,34 @@
-# CLAUDE.md — Swink Agent
+# Agent Instructions
 
-Pure-Rust workspace for LLM-powered agentic loops: provider-agnostic core (`swink-agent`, at repo root) plus the member crates listed in `Cargo.toml`. MSRV 1.95, edition 2024, `unsafe_code = "forbid"`.
+**IMPORTANT**: DO NOT USE INLINE CODE COMMENTS
 
-`AGENTS.md` (root and nested) is the tool-agnostic engineering manual: development principles, style, technologies, per-crate invariants. Read it first — it is the source of truth wherever the two files overlap. This file adds the agent-facing operating layer: commands, workflow, and gotchas.
+**IMPORTANT**: DO NOT ADD COMMENTS TO JUSTIFY CODING DECISIONS
 
-## Commands
+## General Rules
 
-`just` routes cargo through `scripts/cargo-with-sccache.sh`.
+- Do not create, modify, or trigger GitHub Actions workflows. Use local validation instead.
+- Do not commit, push, merge, or run remote sync unless explicitly requested by the user.
+- Serialize builds, tests, and lint runs that share caches or output directories across agents and worktrees.
 
-- `just test` — `cargo nextest run --workspace`; large suite, allow 10+ min
-- `just lint` — `cargo clippy --workspace -- -D warnings`; pedantic + nursery are warn-level workspace-wide
-- `just fmt` / `just fmt-check` — rustfmt
-- `just doc` — rustdoc with `-D warnings`; catches broken intra-doc links clippy misses
-- `just validate` — pre-PR gate: fmt-check, clippy, tests, build, testkit tests, plugin tests, no-default sentinels, `package-preflight` (`cargo publish --workspace --dry-run --locked`). Very long; background it
-- Targeted: `just test-plugins`, `just no-default-sentinels`, `just test-testkit`, `just coverage`, `just bench`, `just tui`
+Read [AGENTS.md](AGENTS.md) for the shared rules and helper instructions.
 
-## Git workflow
+## SpecKit
 
-- **`integration` is the default branch.** Branch from it, PR back into it. `main` carries releases only — never merge feature work there directly.
-- Delete merged branches (local and remote) as soon as they land.
-- Stay on one branch across all speckit phases (clarify → plan → tasks → analyze) unless told otherwise.
-- CI runs `--locked`; commit an updated `Cargo.lock` with any dependency or version change.
-- Do not create, modify, or trigger GitHub Actions workflows.
+- Follow the applicable SpecKit workflow: specify, clarify, plan, tasks, analyze, checklist, implement.
+- Read the relevant spec and its available plan, tasks, and contracts before implementation.
+- Keep completed tasks and verification evidence current in the owning spec's `tasks.md`.
+- Keep the same branch across SpecKit phases unless instructed otherwise.
 
-## Gotchas
+## Project Skills
 
-- **Hooks add latency, not hangs**: `post-commit`/`post-checkout` rebuild a graphify knowledge graph (seconds per commit and branch switch); `.pre-commit-config.yaml` runs cargo fmt + cargo check.
-- **Never run cargo concurrently** — one shared target dir and sccache. This includes subagents and other repos on the machine.
-- **Interrupted `llama-cpp-sys-2` builds poison its build dir durably** (`.always_configure(false)` skips reconfigure, so the installed-libs glob keeps finding zero and `build.rs` panics). Fix: `cargo clean -p llama-cpp-sys-2 [--release]`, matching the failing profile, then rebuild.
-- **`local-llm` needs LLVM/libclang and cmake** (`llama-cpp-sys-2` runs bindgen); first build ~5 min.
-- **TLS is rustls+ring** — call `ensure_default_crypto_provider()` before constructing any reqwest client.
-- **API stability lints**: exported structs/enums need `#[non_exhaustive]` unless deliberately frozen with an explicit allow plus a comment (`clippy::exhaustive_structs` / `exhaustive_enums`).
-- **Specs**: `specs/NNN-name/` with `.specify/` templates; `specs/spec-status.md` is generated — read the relevant spec before large changes, and drop the file on merge conflicts.
-- **One integration-test binary per crate**: `autotests = false`, `tests/main.rs` lists each file as a `mod`; a new `tests/foo.rs` runs only once listed there. Run one file with `cargo test -p <crate> --test integration -- <module_name>`.
-- **Project skills** in `.claude/skills/` (`issue_pickup`, `prune`, `qa`, `speckit-status-report-show`) — prefer them over ad-hoc equivalents.
+Prefer the applicable skills in `.claude/skills/` (`issue_pickup`, `prune`, `qa`, `speckit-status-report-show`) over ad hoc equivalents.
+
+## graphify
+
+- For complex cross-file exploration, architecture, or dependency questions, if `graphify-out/graph.json` exists, start with `graphify query "<question>" --budget 1500`. Include this scoped workflow in delegated exploration prompts. Use `graphify path "<A>" "<B>"` for dependency paths, `graphify explain "<concept>"` for one component, and `graphify section "docs/file.md#Heading"` for Markdown context.
+- For a single-file edit, a known file or symbol, or a small repository task, use direct reads and targeted search. If the graph is absent, stale, or unhelpful, inspect the working tree and use focused search; graph availability must not block the task. Read `graphify-out/GRAPH_REPORT.md` only for broad architecture review or when scoped queries are insufficient.
+- Treat graph nodes and inferred edges as navigation leads. Verify the actual files and current working tree before editing or claiming behavior. No callers in the graph is not proof of dead code. Use an LSP or language-aware refactoring tool for symbol renames; use an Explore agent or planning mode, when available, after narrowing the relevant paths.
+- After a batch of code or Markdown edits, run `graphify update .` from the repo root. This is a local AST/structural refresh with no LLM API cost. Preserve existing Git hooks; the native `post-commit`, `post-checkout`, `post-merge`, and `post-rewrite` hooks also maintain the graph. Investigate refresh failures rather than silently treating a stale graph as current.
+- Keep source, tests, `docs/`, specs, and schemas indexable; honor `.graphifyignore` and `.gitignore`. Markdown headings and links are structural context, not a complete semantic interpretation of the documentation. Reserve a targeted `/graphify` semantic pass over docs/PDFs/media for an explicit request; it uses the assistant/model and can cost tokens. Keep generated `graphify-out/` artifacts local and ignored.
+
+Setup and maintenance: [docs/GRAPHIFY.md](docs/GRAPHIFY.md).
