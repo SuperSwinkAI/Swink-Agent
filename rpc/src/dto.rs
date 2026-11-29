@@ -435,6 +435,43 @@ impl SessionSnapshot {
     }
 }
 
+/// Encode one [`AgentMessage`](swink_agent::AgentMessage) in the
+/// [`SessionSnapshot`] wire representation.
+///
+/// LLM messages become raw `LlmMessage` JSON; custom messages become their
+/// `serialize_custom_message` envelope with a `"_custom": true` marker.
+/// Unserializable messages and unrecognized variants are skipped with a
+/// warning and yield `None`, matching `swink-agent-memory`'s JSONL codec.
+#[must_use]
+pub fn encode_snapshot_message(msg: &swink_agent::AgentMessage) -> Option<serde_json::Value> {
+    use swink_agent::{AgentMessage, serialize_custom_message};
+
+    match msg {
+        AgentMessage::Llm(llm) => serde_json::to_value(llm)
+            .inspect_err(|error| {
+                tracing::warn!("session snapshot: skipping unserializable message: {error}");
+            })
+            .ok(),
+        AgentMessage::Custom(custom) => {
+            let Some(mut envelope) = serialize_custom_message(custom.as_ref()) else {
+                tracing::warn!(
+                    type_name = custom.type_name().unwrap_or("<unknown>"),
+                    "session snapshot: skipping non-serializable CustomMessage"
+                );
+                return None;
+            };
+            envelope
+                .as_object_mut()?
+                .insert("_custom".to_string(), serde_json::Value::Bool(true));
+            Some(envelope)
+        }
+        _ => {
+            tracing::warn!("session snapshot: skipping unrecognized AgentMessage variant");
+            None
+        }
+    }
+}
+
 /// Result of the `context.compact` request.
 #[non_exhaustive]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

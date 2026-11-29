@@ -54,9 +54,9 @@
 use std::path::Path;
 use std::pin::Pin;
 
-use swink_agent::{AgentEvent, AgentMessage, LlmMessage, serialize_custom_message};
+use swink_agent::{AgentEvent, AgentMessage, LlmMessage};
 use swink_agent_rpc::AgentClient;
-use swink_agent_rpc::dto::SessionSnapshot;
+use swink_agent_rpc::dto::{SessionSnapshot, encode_snapshot_message};
 use swink_agent_rpc::jsonrpc::{PeerSender, RpcError};
 use swink_agent_tui::{ControlRequest, ControlResponse, TransportError, TuiTransport, UserInput};
 use tokio::sync::{mpsc, oneshot};
@@ -256,7 +256,10 @@ async fn handle_control(
         ControlRequest::RestoreSession { messages, state } => {
             client
                 .session_restore(SessionSnapshot::new(
-                    encode_snapshot_messages(&messages),
+                    messages
+                        .iter()
+                        .filter_map(encode_snapshot_message)
+                        .collect(),
                     state,
                 ))
                 .await
@@ -283,41 +286,6 @@ fn map_rpc_error(error: &RpcError) -> TransportError {
         RpcError::DISCONNECTED => TransportError::ChannelClosed,
         _ => TransportError::Io(std::io::Error::other(error.to_string())),
     }
-}
-
-/// Encode a transcript for `session.restore` in the wire representation:
-/// LLM messages as raw [`LlmMessage`] JSON, custom messages as their
-/// envelope with a `"_custom": true` marker. Non-serializable messages are
-/// skipped with a warning, matching the memory codec.
-fn encode_snapshot_messages(messages: &[AgentMessage]) -> Vec<serde_json::Value> {
-    let mut encoded = Vec::with_capacity(messages.len());
-    for message in messages {
-        match message {
-            AgentMessage::Llm(llm) => match serde_json::to_value(llm) {
-                Ok(value) => encoded.push(value),
-                Err(error) => {
-                    tracing::warn!("session restore: skipping unserializable message: {error}");
-                }
-            },
-            AgentMessage::Custom(custom) => {
-                let Some(mut envelope) = serialize_custom_message(custom.as_ref()) else {
-                    tracing::warn!(
-                        type_name = custom.type_name().unwrap_or("<unknown>"),
-                        "session restore: skipping non-serializable CustomMessage"
-                    );
-                    continue;
-                };
-                if let Some(object) = envelope.as_object_mut() {
-                    object.insert("_custom".to_string(), serde_json::Value::Bool(true));
-                    encoded.push(envelope);
-                }
-            }
-            _ => {
-                tracing::warn!("session restore: skipping unrecognized AgentMessage variant");
-            }
-        }
-    }
-    encoded
 }
 
 /// Decode `session.snapshot` wire messages into [`AgentMessage`]s.

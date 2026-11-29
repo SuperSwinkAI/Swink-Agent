@@ -532,7 +532,7 @@ fn session_snapshot(
         .state()
         .messages
         .iter()
-        .filter_map(snapshot_message)
+        .filter_map(crate::dto::encode_snapshot_message)
         .collect();
     let state = {
         let guard = agent
@@ -593,42 +593,6 @@ where
     };
     serde_json::from_value(params)
         .map_err(|e| RpcError::invalid_request(format!("invalid {method_name} params: {e}")))
-}
-
-/// Encode one [`AgentMessage`](swink_agent::AgentMessage) for `session.snapshot`.
-///
-/// Mirrors the JSONL representation used by `swink-agent-memory`: LLM
-/// messages as raw `LlmMessage` JSON, custom messages as their
-/// `serialize_custom_message` envelope with a `"_custom": true` marker.
-/// Non-serializable custom messages (and unknown future variants) are
-/// skipped with a warning, matching the store's behavior.
-#[cfg(any(unix, test))]
-fn snapshot_message(msg: &swink_agent::AgentMessage) -> Option<serde_json::Value> {
-    use swink_agent::{AgentMessage, serialize_custom_message};
-
-    match msg {
-        AgentMessage::Llm(llm) => serde_json::to_value(llm).ok(),
-        AgentMessage::Custom(custom) => {
-            let Some(mut envelope) = serialize_custom_message(custom.as_ref()) else {
-                tracing::warn!(
-                    type_name = custom.type_name().unwrap_or("<unknown>"),
-                    "session.snapshot: skipping non-serializable CustomMessage"
-                );
-                return None;
-            };
-            envelope
-                .as_object_mut()
-                .expect("custom message envelope must be an object")
-                .insert("_custom".to_string(), serde_json::Value::Bool(true));
-            Some(envelope)
-        }
-        // `AgentMessage` is `#[non_exhaustive]`: skip variants this build
-        // does not know how to encode, as the memory codec does.
-        _ => {
-            tracing::warn!("session.snapshot: skipping unrecognized AgentMessage variant");
-            None
-        }
-    }
 }
 
 /// Decode one `session.restore` message value back into an
