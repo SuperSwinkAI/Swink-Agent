@@ -34,7 +34,6 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 futures.workspace = true
-tokio-stream.workspace = true
 clap = { workspace = true, optional = true }
 dotenvy = { workspace = true, optional = true }
 swink-agent-adapters = { path = "../adapters", version = "0.14.4", optional = true, features = ["anthropic", "openai"] }

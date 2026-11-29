@@ -4988,7 +4988,6 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
- "uuid",
  "wiremock",
 ]
 
@@ -5034,7 +5033,6 @@ dependencies = [
  "serde_json",
  "swink-agent",
  "tempfile",
- "thiserror 2.0.21",
  "tokio",
  "tracing",
 ]
@@ -5111,7 +5109,6 @@ dependencies = [
  "serde_json",
  "swink-agent-adapters",
  "swink-agent-eval",
- "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",
@@ -5124,7 +5121,6 @@ version = "0.14.4"
 dependencies = [
  "chrono",
  "futures",
- "opentelemetry",
  "pretty_assertions",
  "rand 0.10.4",
  "regex",
@@ -5149,13 +5145,11 @@ dependencies = [
  "pretty_assertions",
  "reqwest",
  "rustls",
- "serde",
  "serde_json",
  "swink-agent",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
- "tokio-stream",
  "tokio-util",
  "tracing",
  "uuid",
@@ -5237,7 +5231,6 @@ dependencies = [
 name = "swink-agent-plugin-web"
 version = "0.14.4"
 dependencies = [
- "base64 0.23.1",
  "pretty_assertions",
  "regex",
  "reqwest",
@@ -5290,7 +5283,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
- "tokio-stream",
  "toml",
  "tracing",
  "tracing-subscriber",

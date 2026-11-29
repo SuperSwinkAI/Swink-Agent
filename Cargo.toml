@@ -184,7 +184,6 @@ tokio-stream.workspace = true
 jsonschema.workspace = true
 schemars.workspace = true
 regex.workspace = true
-uuid.workspace = true
 rand.workspace = true
 tracing.workspace = true
 bytes = { workspace = true, optional = true }
