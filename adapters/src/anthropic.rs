@@ -198,62 +198,44 @@ fn anthropic_stream<'a>(
     cancellation_token: CancellationToken,
 ) -> impl Stream<Item = AssistantMessageEvent> + Send + 'a {
     stream::once(async move {
-        let response = match tokio::select! {
-            () = cancellation_token.cancelled() => {
-                return stream::iter(Vec::from(crate::base::pre_stream_error(
-                    AssistantMessageEvent::error_aborted("operation cancelled"),
-                )))
-                .left_stream();
-            }
-            response = send_request(anthropic, model, context, options) => response
-        } {
+        let response = match swink_agent::race_pre_stream_cancellation(
+            &cancellation_token,
+            "operation cancelled",
+            send_request(anthropic, model, context, options),
+        )
+        .await
+        {
             Ok(resp) => resp,
-            Err(event) => {
-                return stream::iter(Vec::from(crate::base::pre_stream_error(event))).left_stream();
-            }
+            Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
         };
-        crate::base::report_rate_limit(response.headers(), options.on_rate_limit.as_ref());
-
-        let status = response.status();
-        if !status.is_success() {
-            let code = status.as_u16();
-            // Read before the body is consumed below — Retry-After (FR-006)
-            // is only present on the response headers, not the SSE/JSON body.
-            let retry_after = crate::classify::parse_retry_after(response.headers());
-            let body = match crate::base::read_error_body_or_cancelled(
-                response,
-                &cancellation_token,
-                "operation cancelled",
-            )
-            .await
-            {
-                Ok(body) => body,
-                Err(event) => {
-                    return stream::iter(Vec::from(crate::base::pre_stream_error(event)))
-                        .left_stream();
+        let response = match crate::base::check_response(
+            response,
+            &cancellation_token,
+            "operation cancelled",
+            options.on_rate_limit.as_ref(),
+            |code, headers, body| {
+                let retry_after = crate::classify::parse_retry_after(headers);
+                warn!(status = code, ?retry_after, "Anthropic HTTP error");
+                if let Some(event) = classify_anthropic_error_body(body) {
+                    return event;
                 }
-            };
-            warn!(status = code, ?retry_after, "Anthropic HTTP error");
-            // Anthropic-specific: context overflow arrives as HTTP 400
-            // `invalid_request_error` with a documented message — classify it
-            // structurally before falling back to status-based mapping.
-            if let Some(event) = classify_anthropic_error_body(&body) {
-                return stream::iter(Vec::from(crate::base::pre_stream_error(event))).left_stream();
-            }
-            // Anthropic-specific: 529 (overloaded) and 504 (gateway timeout)
-            // are retryable network errors.
-            let event = crate::classify::error_event_from_status_with_overrides(
-                code,
-                &body,
-                "Anthropic",
-                &[
-                    (529, crate::classify::HttpErrorKind::Network),
-                    (504, crate::classify::HttpErrorKind::Network),
-                ],
-            );
-            let event = crate::classify::with_retry_after(event, retry_after);
-            return stream::iter(Vec::from(crate::base::pre_stream_error(event))).left_stream();
-        }
+                let event = crate::classify::error_event_from_status_with_overrides(
+                    code,
+                    body,
+                    "Anthropic",
+                    &[
+                        (529, crate::classify::HttpErrorKind::Network),
+                        (504, crate::classify::HttpErrorKind::Network),
+                    ],
+                );
+                crate::classify::with_retry_after(event, retry_after)
+            },
+        )
+        .await
+        {
+            Ok(resp) => resp,
+            Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
+        };
 
         parse_sse_stream(response, cancellation_token, options.on_raw_payload.clone())
             .right_stream()

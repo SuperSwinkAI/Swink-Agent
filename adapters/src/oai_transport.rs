@@ -408,63 +408,47 @@ pub(crate) fn oai_send_and_parse_with_options<'a>(
     options: OaiTransportOptions<'a>,
 ) -> impl Stream<Item = AssistantMessageEvent> + Send + 'a {
     stream::once(async move {
-        let response = match tokio::select! {
-            () = cancellation_token.cancelled() => {
-                return stream::iter(Vec::from(crate::base::pre_stream_error(
-                    AssistantMessageEvent::error_aborted("operation cancelled"),
-                )))
-                .left_stream();
-            }
-            response = request.send() => response
-        } {
-            Ok(resp) => resp,
-            Err(e) => {
-                return stream::iter(vec![
-                    AssistantMessageEvent::Start,
+        let response = match swink_agent::race_pre_stream_cancellation(
+            &cancellation_token,
+            "operation cancelled",
+            async {
+                request.send().await.map_err(|e| {
                     AssistantMessageEvent::error_network(format!(
                         "{provider} connection error: {e}"
-                    )),
-                ])
-                .left_stream();
-            }
+                    ))
+                })
+            },
+        )
+        .await
+        {
+            Ok(resp) => resp,
+            Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
         };
-        crate::base::report_rate_limit(response.headers(), options.on_rate_limit.as_ref());
-
-        let status = response.status();
-        if !status.is_success() {
-            let code = status.as_u16();
-            let zero_rate_limit_allowance =
-                code == 429 && crate::classify::has_zero_rate_limit_allowance(response.headers());
-            let body = match crate::base::read_error_body_or_cancelled(
-                response,
-                &cancellation_token,
-                "operation cancelled",
-            )
-            .await
-            {
-                Ok(body) => body,
-                Err(event) => {
-                    return stream::iter(Vec::from(crate::base::pre_stream_error(event)))
-                        .left_stream();
+        let model_id = options.model_id;
+        let response = match crate::base::check_response(
+            response,
+            &cancellation_token,
+            "operation cancelled",
+            options.on_rate_limit.as_ref(),
+            move |code, headers, body| {
+                warn!(status = code, "{provider} HTTP error");
+                if let Some(event) = classify_error(code, body) {
+                    return event;
                 }
-            };
-            warn!(status = code, "{provider} HTTP error");
-
-            if let Some(event) = classify_error(code, &body) {
-                return stream::iter(vec![AssistantMessageEvent::Start, event]).left_stream();
-            }
-
-            if zero_rate_limit_allowance {
-                let model = options.model_id.unwrap_or("requested model");
-                let event = AssistantMessageEvent::error_model_retired(format!(
-                    "{provider} model unavailable for current plan (HTTP {code}, zero rate-limit allowance for {model}): {body}"
-                ));
-                return stream::iter(vec![AssistantMessageEvent::Start, event]).left_stream();
-            }
-
-            let event = crate::classify::error_event_from_status(code, &body, provider);
-            return stream::iter(vec![AssistantMessageEvent::Start, event]).left_stream();
-        }
+                if code == 429 && crate::classify::has_zero_rate_limit_allowance(headers) {
+                    let model = model_id.unwrap_or("requested model");
+                    return AssistantMessageEvent::error_model_retired(format!(
+                        "{provider} model unavailable for current plan (HTTP {code}, zero rate-limit allowance for {model}): {body}"
+                    ));
+                }
+                crate::classify::error_event_from_status(code, body, provider)
+            },
+        )
+        .await
+        {
+            Ok(resp) => resp,
+            Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
+        };
 
         parse_oai_sse_stream_with_options(
             response,

@@ -382,32 +382,22 @@ impl BedrockStreamFn {
         let response = self.client.execute(request).await.map_err(|e| {
             AssistantMessageEvent::error_network(format!("Bedrock connection error: {e}"))
         })?;
-        crate::base::report_rate_limit(response.headers(), options.on_rate_limit.as_ref());
-
-        let status = response.status();
-        if !status.is_success() {
-            let code = status.as_u16();
-            let body = crate::base::read_error_body_or_cancelled(
-                response,
-                cancellation_token,
-                "Bedrock request cancelled",
-            )
-            .await?;
-            warn!(status = code, "Bedrock HTTP error");
-            // Bedrock reports context overflow as HTTP 400 ValidationException
-            // with a documented message (e.g. "Input is too long for requested
-            // model.") — classify it structurally before status-based mapping.
-            if code == 400 && crate::classify::is_context_overflow_message(&body) {
-                return Err(AssistantMessageEvent::error_context_overflow(format!(
-                    "Bedrock context window exceeded (HTTP {code}): {body}"
-                )));
-            }
-            return Err(crate::classify::error_event_from_status(
-                code, &body, "Bedrock",
-            ));
-        }
-
-        Ok(response)
+        crate::base::check_response(
+            response,
+            cancellation_token,
+            "Bedrock request cancelled",
+            options.on_rate_limit.as_ref(),
+            |code, _, body| {
+                warn!(status = code, "Bedrock HTTP error");
+                if code == 400 && crate::classify::is_context_overflow_message(body) {
+                    return AssistantMessageEvent::error_context_overflow(format!(
+                        "Bedrock context window exceeded (HTTP {code}): {body}"
+                    ));
+                }
+                crate::classify::error_event_from_status(code, body, "Bedrock")
+            },
+        )
+        .await
     }
 
     /// Stream events from the Bedrock `ConverseStream` API.

@@ -251,26 +251,21 @@ fn ollama_stream<'a>(
             Ok(resp) => resp,
             Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
         };
-        crate::base::report_rate_limit(response.headers(), options.on_rate_limit.as_ref());
-
-        if !response.status().is_success() {
-            let code = response.status().as_u16();
-            let body = match crate::base::read_error_body_or_cancelled(
-                response,
-                &cancellation_token,
-                "Ollama request cancelled",
-            )
-            .await
-            {
-                Ok(body) => body,
-                Err(event) => {
-                    return stream::iter(crate::base::pre_stream_error(event)).left_stream();
-                }
-            };
-            warn!(status = code, "Ollama HTTP error");
-            let event = crate::classify::error_event_from_status(code, &body, "Ollama");
-            return stream::iter(crate::base::pre_stream_error(event)).left_stream();
-        }
+        let response = match crate::base::check_response(
+            response,
+            &cancellation_token,
+            "Ollama request cancelled",
+            options.on_rate_limit.as_ref(),
+            |code, _, body| {
+                warn!(status = code, "Ollama HTTP error");
+                crate::classify::error_event_from_status(code, body, "Ollama")
+            },
+        )
+        .await
+        {
+            Ok(resp) => resp,
+            Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
+        };
 
         parse_ndjson_stream(response, cancellation_token).right_stream()
     })
