@@ -33,17 +33,13 @@ pub struct ModelConfig {
 
     /// Context window length (capped to save memory).
     pub context_length: usize,
-
-    /// Optional chat template override. If `None`, uses model's built-in template.
-    pub chat_template: Option<String>,
 }
 
 impl ModelConfig {
     /// Creates a new `ModelConfig` for the given repository and GGUF filename.
     ///
-    /// GPU offload defaults to `0` (CPU only), context length defaults to
-    /// `8192`, and `chat_template` defaults to `None` (use the model's
-    /// built-in template). Use the `with_*` methods to override any of these.
+    /// GPU offload defaults to `0` (CPU only) and context length defaults to
+    /// `8192`. Use the `with_*` methods to override either.
     #[must_use]
     pub fn new(repo_id: impl Into<String>, filename: impl Into<String>) -> Self {
         Self {
@@ -51,7 +47,6 @@ impl ModelConfig {
             filename: filename.into(),
             gpu_layers: 0,
             context_length: 8192,
-            chat_template: None,
         }
     }
 
@@ -66,14 +61,6 @@ impl ModelConfig {
     #[must_use]
     pub fn with_context_length(mut self, context_length: usize) -> Self {
         self.context_length = context_length;
-        self
-    }
-
-    /// Sets a chat template override. If unset, the model's built-in
-    /// template is used.
-    #[must_use]
-    pub fn with_chat_template(mut self, chat_template: impl Into<String>) -> Self {
-        self.chat_template = Some(chat_template.into());
         self
     }
 

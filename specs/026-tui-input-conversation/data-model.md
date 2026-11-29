@@ -56,7 +56,7 @@
 | `scroll_up()` | `const fn(&mut self, usize)` | Scroll up by N lines; disengages auto-scroll |
 | `scroll_down()` | `const fn(&mut self, usize, usize)` | Scroll down by N lines; re-engages auto-scroll if at bottom |
 | `clamp_scroll_offset()` | `const fn(&mut self, usize)` | Clamp offset to valid range given visible height |
-| `scroll_to_bottom()` | `const fn(&mut self, usize)` | Jump to bottom and re-engage auto-scroll |
+| ~~`scroll_to_bottom()`~~ | ~~`const fn(&mut self, usize)`~~ | ~~Jump to bottom and re-engage auto-scroll~~ REMOVED 2026-11-28 (ponytail audit) |
 | `render()` | `fn(&mut self, &mut Frame, Rect, &[DisplayMessage], bool, bool, Option<usize>)` | Render conversation: role borders, markdown content, streaming cursor, scroll indicator |
 
 **Rendering behavior**:

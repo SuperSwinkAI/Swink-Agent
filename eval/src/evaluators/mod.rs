@@ -307,19 +307,6 @@ pub trait JudgeEvaluatorBuilder: Sized {
     }
 }
 
-/// Convenience macro that implements [`JudgeEvaluatorBuilder`] for a struct
-/// holding a `config: JudgeEvaluatorConfig` field.
-#[macro_export]
-macro_rules! impl_judge_evaluator_builder {
-    ($ty:ty) => {
-        impl $crate::evaluators::JudgeEvaluatorBuilder for $ty {
-            fn judge_config_mut(&mut self) -> &mut $crate::evaluators::JudgeEvaluatorConfig {
-                &mut self.config
-            }
-        }
-    };
-}
-
 /// Structured detail record attached to [`EvalMetricResult::details`] (T056).
 ///
 /// The existing `details: Option<String>` field retains its historical shape;

@@ -4,8 +4,6 @@
 //! These compile as an external crate, so they also verify that the
 //! `#[non_exhaustive]` public types keep a complete construction path.
 
-#![cfg(feature = "pipelines")]
-
 mod support {
     use std::sync::{Arc, Mutex, PoisonError};
 

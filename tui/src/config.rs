@@ -14,14 +14,10 @@ use swink_agent::PricingTable;
 pub struct TuiConfig {
     /// Whether to show thinking content.
     pub show_thinking: bool,
-    /// Whether to auto-scroll on new messages.
-    pub auto_scroll: bool,
     /// Tick rate in milliseconds.
     pub tick_rate_ms: u64,
     /// Default model identifier.
     pub default_model: String,
-    /// Theme preset name.
-    pub theme: String,
     /// Optional system prompt override.
     pub system_prompt: Option<String>,
     /// Override for external editor command (defaults to `$EDITOR` / `$VISUAL` / `vi`).
@@ -49,8 +45,7 @@ pub struct TuiConfig {
     /// Rates are not applied automatically — the loop only sees them if the
     /// host passes them to the agent. [`apply_pricing`](Self::apply_pricing)
     /// does that; [`launch`](crate::launch) and
-    /// [`launch_with_extensions`](crate::launch_with_extensions) call it for
-    /// you.
+    /// [`TuiLauncher`](crate::TuiLauncher) call it for you.
     pub pricing: PricingTable,
 }
 
@@ -58,10 +53,8 @@ impl Default for TuiConfig {
     fn default() -> Self {
         Self {
             show_thinking: true,
-            auto_scroll: true,
             tick_rate_ms: 33,
             default_model: "not connected".to_string(),
-            theme: "default".to_string(),
             system_prompt: None,
             editor_command: None,
             color_mode: "custom".to_string(),
@@ -103,8 +96,8 @@ impl TuiConfig {
     /// replace that calculator — config wins over code, because the operator
     /// editing `tui.toml` is the later authority.
     ///
-    /// [`launch`](crate::launch) and
-    /// [`launch_with_extensions`](crate::launch_with_extensions) call this, so
+    /// [`launch`](crate::launch) and [`TuiLauncher`](crate::TuiLauncher)
+    /// call this, so
     /// only a host that builds its own [`Agent`](swink_agent::Agent) needs it
     /// directly.
     #[must_use]

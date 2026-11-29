@@ -21,7 +21,6 @@ mod config;
 mod context;
 pub(crate) mod context_cache;
 mod context_transformer;
-mod context_version;
 pub(crate) mod convert;
 mod credential;
 pub(crate) mod display;
@@ -35,12 +34,10 @@ mod handle;
 pub mod hot_reload;
 mod loop_;
 pub(crate) mod message_provider;
-mod messaging;
 pub(crate) mod metrics;
 mod model_catalog;
 mod model_presets;
 mod noop_tool;
-mod orchestrator;
 #[cfg(feature = "otel")]
 pub mod otel;
 mod pause_state;
@@ -83,22 +80,14 @@ pub use agent::{
 pub use agent_id::AgentId;
 pub use async_context_transformer::{AsyncContextTransformer, AsyncTransformFuture};
 pub use checkpoint::{Checkpoint, CheckpointFuture, CheckpointStore, LoopCheckpoint};
-pub use config::{
-    AgentConfig, ApprovalModeConfig, CacheConfigData, FollowUpModeConfig, RetryConfig,
-    SteeringModeConfig, StreamOptionsConfig,
-};
+pub use config::{AgentConfig, CacheConfigData, RetryConfig, StreamOptionsConfig};
 pub use context::CompactionReport;
-#[allow(deprecated)]
 pub use context::{
     DefaultTokenCounter, TokenCounter, estimate_context_tokens, estimate_tokens,
-    estimate_tool_schema_tokens, is_context_overflow, sliding_window,
+    estimate_tool_schema_tokens, is_context_overflow,
 };
 pub use context_cache::{CacheConfig, CacheHint, CacheState};
 pub use context_transformer::{ContextTransformer, SlidingWindowTransformer};
-pub use context_version::{
-    ContextSummarizer, ContextVersion, ContextVersionMeta, ContextVersionStore,
-    InMemoryVersionStore, VersioningTransformer,
-};
 pub use convert::{MessageConverter, ToolSchema, convert_messages, extract_tool_schemas};
 pub use credential::{
     AuthConfig, AuthScheme, AuthorizationHandler, Credential, CredentialError, CredentialFuture,
@@ -121,7 +110,6 @@ pub use message_provider::{
     ChannelMessageProvider, ComposedMessageProvider, MessageProvider, MessageSender, from_fns,
     message_channel,
 };
-pub use messaging::{AgentMailbox, send_to};
 pub use metrics::{MetricsCollector, MetricsFuture, ToolExecMetrics, TurnMetrics};
 pub use model_catalog::{
     ApiVersion, AuthMode, CatalogPreset, DEFAULT_PRICING_STALENESS_DAYS, ModelCatalog,
@@ -131,10 +119,6 @@ pub use model_catalog::{
 };
 pub use model_presets::{ModelConnection, ModelConnections, ModelConnectionsBuilder};
 pub use noop_tool::NoopTool;
-pub use orchestrator::{
-    AgentOrchestrator, AgentRequest, DefaultSupervisor, OrchestratedHandle, SupervisorAction,
-    SupervisorPolicy,
-};
 #[cfg(feature = "otel")]
 pub use otel::{OtelInitConfig, OtelInitError, init_otel_layer};
 pub use pricing::{CostCalculator, ModelRates, PricingTable};
@@ -193,5 +177,4 @@ pub use policy::{
     PreDispatchVerdict, PreTurnPolicy, ToolDispatchContext, TurnPolicyContext, run_policies,
     run_post_loop_policies, run_post_turn_policies, run_pre_dispatch_policies,
 };
-#[cfg(feature = "transfer")]
 pub use transfer::{TransferChain, TransferError, TransferSignal, TransferToAgentTool};

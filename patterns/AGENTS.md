@@ -2,7 +2,7 @@
 
 ## Scope
 
-`patterns/` — Composable multi-agent pipeline primitives: sequential, parallel, loop. Feature-gated behind `pipelines` (default-enabled).
+`patterns/` — Composable multi-agent pipeline primitives: sequential, parallel, loop.
 
 ## Key Facts
 

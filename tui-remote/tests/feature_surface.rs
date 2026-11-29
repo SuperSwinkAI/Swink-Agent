@@ -33,7 +33,7 @@ fn root_features_for(extra_args: &[&str]) -> String {
 fn remote_tui_does_not_enable_root_local_features() {
     for args in [&[][..], &["--no-default-features"][..]] {
         let tree = root_features_for(args);
-        for feature in ["builtin-tools", "transfer", "default"] {
+        for feature in ["builtin-tools", "default"] {
             let needle = format!("swink-agent feature \"{feature}\"");
             assert!(
                 !tree.lines().any(|line| line.starts_with(&needle)),

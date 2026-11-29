@@ -1,7 +1,7 @@
 #![cfg(not(feature = "builtin-tools"))]
 
 //! Regression test for issue #205: `--no-default-features` must not re-enable
-//! `builtin-tools` or `transfer` through dev-dependency feature unification.
+//! `builtin-tools` through dev-dependency feature unification.
 //!
 //! This file only compiles in the dedicated no-default-features regression run.
 //! That keeps default-feature workspace test commands from evaluating the
@@ -24,19 +24,6 @@ fn builtin_tools_feature_is_off() {
 fn builtin_tools_must_not_leak_into_no_default_features() {
     panic!(
         "builtin-tools feature is enabled but should not be. \
-         A dev-dependency is likely leaking features via Cargo unification."
-    );
-}
-
-#[cfg(not(feature = "transfer"))]
-#[test]
-fn transfer_feature_is_off() {}
-
-#[cfg(feature = "transfer")]
-#[test]
-fn transfer_must_not_leak_into_no_default_features() {
-    panic!(
-        "transfer feature is enabled but should not be. \
          A dev-dependency is likely leaking features via Cargo unification."
     );
 }

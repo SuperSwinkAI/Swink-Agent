@@ -120,14 +120,14 @@
 
 - [x] T034 [P] [US3] Write unit tests for `scroll_up()`: decrements offset (saturating at 0), disengages auto-scroll in `tui/src/ui/conversation.rs`
 - [x] T035 [P] [US3] Write unit tests for `scroll_down()`: increments offset, re-engages auto-scroll at bottom in `tui/src/ui/conversation.rs`
-- [x] T036 [P] [US3] Write unit tests for `scroll_to_bottom()`: sets offset to max, re-engages auto-scroll in `tui/src/ui/conversation.rs`
+- [x] T036 [P] [US3] Write unit tests for `scroll_to_bottom()`: sets offset to max, re-engages auto-scroll in `tui/src/ui/conversation.rs` — REMOVED 2026-11-28 (ponytail audit)
 - [x] T037 [P] [US3] Write unit tests for `clamp_scroll_offset()`: ensures offset <= rendered_lines - visible_height in `tui/src/ui/conversation.rs`
 
 ### Implementation for User Story 3
 
 - [x] T038 [US3] Implement `scroll_up()`: decrement by `n` (saturating), set `auto_scroll = false` in `tui/src/ui/conversation.rs`
 - [x] T039 [US3] Implement `scroll_down()`: increment by `n`, clamp to max, set `auto_scroll = true` if at bottom in `tui/src/ui/conversation.rs`
-- [x] T040 [US3] Implement `clamp_scroll_offset()` and `scroll_to_bottom()` in `tui/src/ui/conversation.rs`
+- [x] T040 [US3] Implement `clamp_scroll_offset()` and `scroll_to_bottom()` in `tui/src/ui/conversation.rs` — `scroll_to_bottom()` REMOVED 2026-11-28 (ponytail audit)
 - [x] T041 [US3] Add "scroll to bottom" indicator in conversation title when `auto_scroll` is false and offset < max in `tui/src/ui/conversation.rs`
 - [x] T042 [US3] Wire scroll key events in `tui/src/app/event_loop.rs`: Up/Down -> `scroll_up(1)`/`scroll_down(1)`, PageUp/PageDown -> `scroll_up(page)`/`scroll_down(page)` when conversation view has focus
 

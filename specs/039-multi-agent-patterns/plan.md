@@ -72,7 +72,7 @@ patterns/
         └── tool.rs          # PipelineTool (AgentTool impl)
 ```
 
-**Structure Decision**: Single `pipeline/` module directory with one file per concern. This mirrors `policies/src/` but uses a directory instead of flat files because the pipeline module has 7 distinct subcomponents that share types internally. The `lib.rs` re-exports everything behind `#[cfg(feature = "pipelines")]`.
+**Structure Decision**: Single `pipeline/` module directory with one file per concern. This mirrors `policies/src/` but uses a directory instead of flat files because the pipeline module has 7 distinct subcomponents that share types internally. The `lib.rs` re-exports everything behind `#[cfg(feature = "pipelines")]` (feature REMOVED 2026-11-28, ponytail audit; re-exports are unconditional).
 
 ## Complexity Tracking
 

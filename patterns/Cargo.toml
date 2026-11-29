@@ -11,8 +11,6 @@ categories = ["development-tools", "asynchronous"]
 readme = "README.md"
 
 [features]
-default = ["pipelines"]
-pipelines = []
 testkit = ["swink-agent/testkit"]
 
 [dependencies]

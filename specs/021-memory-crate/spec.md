@@ -119,7 +119,7 @@ A developer uses session versioning to enable schema migration and detect concur
 
 1. **Given** a new session, **When** saved, **Then** `version` is set to the current schema version and `sequence` is set to 1.
 2. **Given** a saved session with sequence N, **When** saved again, **Then** `sequence` is incremented to N+1.
-3. **Given** a session at version 1 and a migrator from v1→v2, **When** loaded, **Then** the session is transparently upgraded to version 2.
+3. ~~**Given** a session at version 1 and a migrator from v1→v2, **When** loaded, **Then** the session is transparently upgraded to version 2.~~ — REMOVED 2026-11-28 (ponytail audit)
 4. **Given** two writers saving with the same sequence number, **When** the second writer saves, **Then** a conflict error is returned (optimistic concurrency check).
 5. **Given** an old session without `version` or `sequence` fields, **When** loaded, **Then** defaults are applied (`version: 1`, `sequence: 0`) — backward compatible.
 
@@ -210,7 +210,7 @@ A developer searches persisted conversations for prior decisions, corrections, a
 - **FR-012**: Rich entry types (non-Message) MUST NOT be sent to the LLM — only `Message` entries participate in `convert_to_llm`.
 - **FR-013**: The JSONL format MUST use an `entry_type` discriminator field for rich entries, with backward compatibility for old-format sessions (lines without `entry_type` are interpreted as `Message`).
 - **FR-014**: `SessionMeta` MUST include `version: u32` (schema version) and `sequence: u64` (monotonic counter for optimistic concurrency).
-- **FR-015**: The system MUST support session migration via a `SessionMigrator` trait, running migrations transparently on load when the session version is older than the current version.
+- **FR-015**: The system MUST support session migration via a `SessionMigrator` trait, running migrations transparently on load when the session version is older than the current version. — REMOVED 2026-11-28 (ponytail audit); sessions whose version is not the current version are rejected with `InvalidData`.
 - **FR-016**: The system MUST reject saves where the session's `sequence` does not match the stored sequence (optimistic concurrency conflict detection).
 - **FR-017**: The system MUST support persisting and loading interrupt state (pending tool calls, context snapshot, system prompt, model) as a separate file alongside the session. (A separate `FileCheckpointStore` also ships in this crate for full conversation checkpoints, distinct from interrupt state — see Key Entities.)
 - **FR-018**: `save_interrupt`, `load_interrupt`, and `clear_interrupt` MUST be added to the `SessionStore` trait.
@@ -231,7 +231,7 @@ A developer searches persisted conversations for prior decisions, corrections, a
 - **SessionEntry**: Discriminated union of entry types persisted in a session: `Message`, `ModelChange`, `ThinkingLevelChange`, `Compaction`, `Label`, `Custom`.
 - **InterruptState**: Snapshot of agent state at an interrupt point: pending tool calls, context, system prompt, model.
 - **PendingToolCall**: A tool call awaiting approval: tool call ID, name, arguments.
-- **SessionMigrator**: Trait for upgrading old session formats to the current version.
+- ~~**SessionMigrator**: Trait for upgrading old session formats to the current version.~~ — REMOVED 2026-11-28 (ponytail audit)
 - **LoadOptions**: Filter parameters for partial session loading.
 - **SessionSearchOptions**: Filter and limit parameters for cross-session search.
 - **SessionHit**: A search result containing matched session metadata, entry, score, and snippet.
@@ -292,3 +292,10 @@ FR-004 is extended (**FR-004a**, implemented 2026-07-12): session load MUST tole
 - Session version starts at 1 for the original format. The current schema version is a constant in the crate.
 - The `sequence` field is incremented on every write (save or append). Optimistic concurrency is always checked by comparing `meta.sequence` against the stored sequence — callers use the loaded sequence, which matches unless another writer intervened. New sessions skip the check.
 - `LoadOptions` filtering is best-effort for JSONL — `last_n_entries` may require reading from the end of the file. Implementations may read the entire file and filter in memory if tail-reading is impractical.
+
+## Removed (2026-11-28)
+
+Unused over-engineering, removed in ponytail audit; no in-repo consumers.
+
+- `SessionMigrator` trait, the `run_migrations` runner, and `JsonlSessionStore::with_migrators`. No migrator ever shipped and the current schema version is `1`. Loading a session whose `version` is not the current version still fails with `io::ErrorKind::InvalidData` ("unsupported session version").
+- `SessionStoreFuture` type alias. `BlockingSessionStore` methods are plain `async fn`s returning `io::Result<T>`.

@@ -207,6 +207,10 @@ When the provider stops mid-response because it hit the output token limit and t
 - Q: What happens if the cancellation token fires during emergency overflow recovery? → A: The loop checks cancellation between compaction and the retry stream call. If cancelled, recovery aborts and emits `Aborted` stop reason. Consistent with existing cancellation semantics at turn boundaries.
 - Q: What if transformers run but report no compaction (both return `None`)? → A: Skip the retry and surface the error immediately. If compaction was ineffective, retrying would hit the same overflow — avoids a wasted API call.
 
+## Removed (2026-11-28)
+
+- `CONTEXT_OVERFLOW_SENTINEL` constant and its encoding path: superseded by in-place overflow recovery and deleted in an earlier commit; no in-repo consumers.
+
 ## Assumptions
 
 - The loop is stateless — all state is passed in via AgentLoopConfig and AgentContext. Mutable state lives in the caller (Agent struct).

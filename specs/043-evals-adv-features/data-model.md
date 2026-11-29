@@ -10,15 +10,13 @@ Entities grouped by scope item. Types use Rust-like pseudocode; trait methods sh
 
 ### `JudgeRegistry`
 
-Top-level configuration binding a judge model, retry policy, batch size, and cache to an `EvaluatorRegistry`. Constructor refuses to build without an explicit `model_id` (per Q9 clarification).
+Top-level configuration binding a judge model, retry policy, and URL filter to an `EvaluatorRegistry`. Constructor refuses to build without an explicit `model_id` (per Q9 clarification).
 
 ```rust
 pub struct JudgeRegistry {
     client: Arc<dyn JudgeClient>,     // concrete impl from eval-judges
     model_id: String,                  // REQUIRED — no default ships
     retry_policy: RetryPolicy,
-    batch_size: usize,
-    cache: Arc<JudgeCache>,
     url_filter: Arc<dyn UrlFilter>,    // for attachments
 }
 
@@ -31,13 +29,12 @@ pub struct RetryPolicy {
 impl JudgeRegistry {
     pub fn builder(client: Arc<dyn JudgeClient>, model_id: impl Into<String>) -> JudgeRegistryBuilder;
     // Builder methods return Self; build() returns Result to surface validation
-    // (e.g., batch_size == 0 is rejected).
+    // (e.g., an empty model_id is rejected).
 }
 ```
 
 **Validation rules**:
 - `model_id` is non-empty.
-- `batch_size` ∈ [1, 128] (upper bound pinned per FR-005 "bounded upper limit").
 - `retry_policy.max_attempts` ≤ 16 (ceiling — anything higher is almost certainly a misconfiguration).
 
 ### `JudgePromptTemplate`
@@ -88,7 +85,7 @@ impl PromptTemplateRegistry {
 }
 ```
 
-### `JudgeCache`
+### `JudgeCache` — REMOVED 2026-11-28 (ponytail audit)
 
 LRU cache of prompt + model → verdict. Default in-memory; optional disk-backed.
 
@@ -687,7 +684,6 @@ EvalSet ──owns*── EvalCase ──references── Attachment
 EvalRunner ──uses──── EvaluatorRegistry ──owns*── Evaluator
            ──uses──── JudgeRegistry    ──owns──── JudgeClient (from eval-judges)
                                        ──owns──── PromptTemplateRegistry
-                                       ──owns──── JudgeCache
            ──uses?─── EvaluationDataStore
            ──uses?─── EvalsTelemetry
            ──uses?─── CancellationToken
@@ -711,7 +707,6 @@ EvalSetResult ──rendered-by── Reporter (Console | Json | Markdown | Html
 | Entity | Rule | Surface |
 |---|---|---|
 | `JudgeRegistry` | `model_id` non-empty | Construction-time error |
-| `JudgeRegistry` | `batch_size` ∈ [1, 128] | Construction-time error |
 | `JudgePromptTemplate::render` | All named variables populated | Construction or evaluator-construction time |
 | `EvalCase` | `case_id` unique within `EvalSet` | Validation on `EvalSet::validate()` |
 | `EvalCase` | `session_id` is valid UUID (v5 when auto) | Serde parse time |

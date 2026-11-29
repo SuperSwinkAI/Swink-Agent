@@ -1,6 +1,6 @@
 //! Transport abstraction layer for the TUI.
 //!
-//! The [`TuiTransport`] trait decouples the TUI event loop from direct [`Agent`]
+//! The [`TuiTransport`] trait decouples the TUI event loop from direct [`Agent`](swink_agent::Agent)
 //! access.
 //!
 //! # Variants
@@ -28,24 +28,22 @@
 //! [`App`](crate::App) always reads agent events through a boxed
 //! `TuiTransport`. By default that is an [`InProcessTransport`] wrapped
 //! around the internal event channel the in-process agent bridge feeds, and
-//! prompts are started on the [`Agent`] directly — behavior is unchanged. A
+//! prompts are started on the [`Agent`](swink_agent::Agent) directly — behavior is unchanged. A
 //! host can replace the wiring with
 //! [`App::with_transport`](crate::App::with_transport), after which submitted
 //! prompts are delivered through [`TuiTransport::send`], the backend on
 //! the other side of the transport (e.g. a remote agent service) owns the
 //! turn lifecycle, and control operations (Ctrl-C abort, F4 model cycling,
 //! `#approval`/`#system`/`#reset`, plan mode, session save/load) are issued
-//! through [`TuiTransport::control`] instead of a local [`Agent`] handle.
+//! through [`TuiTransport::control`] instead of a local [`Agent`](swink_agent::Agent) handle.
 //! [`App::pump_transport_events`](crate::App::pump_transport_events)
 //! drives an `App` from a transport without a terminal, which is what a mock
 //! transport test wants.
 
-use futures::StreamExt as _;
 use tokio::sync::mpsc;
 
 use swink_agent::{
-    Agent, AgentEvent, AgentMessage, ApprovalMode, CompactionReport, ContentBlock, LlmMessage,
-    ModelSpec, ThinkingLevel, UserMessage,
+    AgentEvent, AgentMessage, ApprovalMode, CompactionReport, ModelSpec, ThinkingLevel,
 };
 
 /// Plain text input from the user, ready to be sent to the agent.
@@ -161,10 +159,6 @@ pub enum TransportError {
     #[error("transport channel closed")]
     ChannelClosed,
 
-    /// Agent failed to start a prompt stream.
-    #[error("failed to start agent stream: {0}")]
-    StreamStart(String),
-
     /// The transport does not support this operation.
     #[error("operation not supported by this transport")]
     Unsupported,
@@ -182,15 +176,6 @@ impl TransportError {
     #[must_use]
     pub const fn channel_closed() -> Self {
         Self::ChannelClosed
-    }
-
-    /// Create a [`TransportError::StreamStart`] with the given reason.
-    ///
-    /// For [`TuiTransport`] implementations reporting a failure to start the
-    /// agent prompt stream.
-    #[must_use]
-    pub fn stream_start(reason: impl Into<String>) -> Self {
-        Self::StreamStart(reason.into())
     }
 
     /// Create a [`TransportError::Unsupported`].
@@ -237,7 +222,7 @@ pub trait TuiTransport: Send {
     /// instead of pretending the operation happened.
     ///
     /// [`InProcessTransport`] deliberately keeps the default: in in-process
-    /// mode the `App` drives the [`Agent`] directly and never calls this.
+    /// mode the `App` drives the [`Agent`](swink_agent::Agent) directly and never calls this.
     fn control(
         &mut self,
         request: ControlRequest,
@@ -249,7 +234,7 @@ pub trait TuiTransport: Send {
     }
 }
 
-/// In-process transport that bridges user input to an [`Agent`] running in the
+/// In-process transport that bridges user input to an [`Agent`](swink_agent::Agent) running in the
 /// same process.
 ///
 /// This is the default transport. It preserves all existing behavior and is a
@@ -260,9 +245,8 @@ pub trait TuiTransport: Send {
 /// - An `mpsc::Receiver<AgentEvent>` that receives events emitted by the agent
 ///   loop task.
 ///
-/// A companion task spawned by [`InProcessTransport::spawn`] reads from the
-/// input channel, feeds messages to the [`Agent`], and forwards events to the
-/// event receiver.
+/// The caller owns the other ends of both channels via
+/// [`from_channels`](InProcessTransport::from_channels).
 pub struct InProcessTransport {
     /// Send side: the event loop pushes user input here.
     input_tx: mpsc::Sender<UserInput>,
@@ -271,46 +255,6 @@ pub struct InProcessTransport {
 }
 
 impl InProcessTransport {
-    /// Construct an `InProcessTransport` and spawn the background bridge task
-    /// that drives the provided [`Agent`].
-    ///
-    /// The returned transport is ready to use immediately. The background task
-    /// lives as long as the transport is alive (it exits when `input_tx` drops).
-    pub fn spawn(mut agent: Agent) -> Self {
-        let (input_tx, mut input_rx) = mpsc::channel::<UserInput>(64);
-        let (event_tx, event_rx) = mpsc::channel::<AgentEvent>(256);
-
-        tokio::spawn(async move {
-            while let Some(input) = input_rx.recv().await {
-                let user_msg = AgentMessage::Llm(LlmMessage::User(
-                    UserMessage::new(vec![ContentBlock::Text { text: input.text }])
-                        .with_timestamp(swink_agent::now_timestamp()),
-                ));
-
-                match agent.prompt_stream(vec![user_msg]) {
-                    Ok(stream) => {
-                        let mut stream = std::pin::pin!(stream);
-                        while let Some(event) = stream.next().await {
-                            if event_tx.send(event).await.is_err() {
-                                return;
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        let _ = event_tx
-                            .send(AgentEvent::AgentEnd {
-                                messages: std::sync::Arc::new(Vec::new()),
-                            })
-                            .await;
-                        tracing::error!("InProcessTransport: agent stream error: {e}");
-                    }
-                }
-            }
-        });
-
-        Self { input_tx, event_rx }
-    }
-
     /// Construct an `InProcessTransport` from raw channels.
     ///
     /// Use this when you need full control over the channel pair (e.g. for

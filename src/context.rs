@@ -225,15 +225,6 @@ impl CompactionReport {
 /// When `counter` is `None` the [`DefaultTokenCounter`] heuristic is used.
 ///
 /// Returns `Some(CompactionReport)` when messages were dropped, `None` otherwise.
-pub fn compact_sliding_window(
-    messages: &mut Vec<AgentMessage>,
-    budget: usize,
-    anchor: usize,
-) -> Option<CompactionReport> {
-    compact_sliding_window_with(messages, budget, anchor, None)
-}
-
-/// Like [`compact_sliding_window`] but accepts a pluggable [`TokenCounter`].
 pub fn compact_sliding_window_with(
     messages: &mut Vec<AgentMessage>,
     budget: usize,
@@ -309,30 +300,6 @@ pub fn compact_sliding_window_with(
         overflow: false,
         dropped_messages,
     })
-}
-
-/// Create a sliding-window context compaction function.
-///
-/// Keeps messages within an estimated token budget by removing older messages
-/// from the middle while preserving the first `anchor` messages and as many
-/// recent messages as fit.
-///
-/// When `overflow` is true (context window exceeded), uses `overflow_budget`
-/// instead of `normal_budget`.
-#[deprecated(since = "0.5.0", note = "Use SlidingWindowTransformer instead")]
-pub fn sliding_window(
-    normal_budget: usize,
-    overflow_budget: usize,
-    anchor: usize,
-) -> impl Fn(&mut Vec<AgentMessage>, bool) + Send + Sync {
-    move |messages: &mut Vec<AgentMessage>, overflow: bool| {
-        let budget = if overflow {
-            overflow_budget
-        } else {
-            normal_budget
-        };
-        compact_sliding_window(messages, budget, anchor);
-    }
 }
 
 /// Estimate whether the context exceeds the model's maximum context window.

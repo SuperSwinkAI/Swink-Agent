@@ -161,9 +161,8 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-default = ["builtin-tools", "transfer"]
+default = ["builtin-tools"]
 builtin-tools = ["dep:sha2"]
-transfer = []
 testkit = []
 artifact-store = ["dep:bytes"]
 artifact-tools = ["artifact-store"]

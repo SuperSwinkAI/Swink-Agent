@@ -15,7 +15,7 @@ pub struct SessionMeta {
     pub created_at: DateTime<Utc>,
     /// When the session was last updated.
     pub updated_at: DateTime<Utc>,
-    /// Schema version for migration support. Defaults to 1.
+    /// Schema version. Defaults to 1; other versions are rejected on load.
     #[serde(default = "default_version")]
     pub version: u32,
     /// Optimistic concurrency sequence number. Incremented on every write.

@@ -154,7 +154,7 @@ A library consumer building a monitoring dashboard wants to track pipeline execu
 - **FR-017**: System MUST provide a `PipelineTool` wrapper that implements the agent tool trait, allowing any pipeline to be exposed as a tool for other agents.
 - **FR-018**: Pipeline execution MUST emit events through the existing event system: PipelineStarted, PipelineStepStarted, PipelineStepCompleted, PipelineCompleted, and PipelineFailed.
 - **FR-019**: Pipeline types MUST be serializable and deserializable for persistence by downstream consumers.
-- **FR-020**: The pipeline module MUST be feature-gated under a `pipelines` feature flag (default-enabled). Future pattern modules MUST get their own independent feature gates.
+- ~~**FR-020**: The pipeline module MUST be feature-gated under a `pipelines` feature flag (default-enabled). Future pattern modules MUST get their own independent feature gates.~~ — REMOVED 2026-11-28 (ponytail audit); the pipeline module is always compiled.
 - **FR-021**: If any step in a sequential or loop pipeline errors, execution MUST halt immediately — no subsequent steps run.
 - **FR-022**: The crate MUST be added to the workspace members with its dependencies centralized in workspace dependency management.
 - **FR-023**: **TransferChain safety enforcement**: Agent transfer handoffs MUST enforce safety constraints via `TransferChain`. A transfer cannot target an agent that is already in the handoff chain (circular reference detection). The chain enforces a configurable maximum depth to prevent unbounded recursion. Violations return `TransferError::CircularTransfer` or `TransferError::MaxDepthExceeded` respectively. [implemented under spec 040-agent-transfer-handoff]
@@ -216,3 +216,9 @@ A library consumer building a monitoring dashboard wants to track pipeline execu
 - Q: How does the executor create fresh agent instances? → A: Locks the registered AgentRef, clones the config, constructs a new Agent from it. No registry API changes.
 - Q: How are branch outputs formatted for the Custom merge aggregator? → A: Labeled text sections — `[agent-name]: output` separated by blank lines — in a single user message.
 - Q: Concat merge — declaration order or completion order? → A: Declaration order for deterministic, predictable output.
+
+## Removed (2026-11-28)
+
+Unused over-engineering, removed in ponytail audit; no in-repo consumers.
+
+- The `pipelines` Cargo feature (default-on, gated the entire crate). The `pipeline` module and its re-exports are now unconditional.

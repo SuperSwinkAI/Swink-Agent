@@ -66,7 +66,6 @@ fn smollm3_preset_config_has_correct_defaults() {
     assert!(config.repo_id.contains("SmolLM3"));
     assert!(config.filename.contains("SmolLM3"));
     assert_eq!(config.context_length, 8192);
-    assert!(config.chat_template.is_none());
 }
 
 #[test]
@@ -79,7 +78,6 @@ fn embedding_gemma_preset_config() {
 fn embedding_gemma_embedding_config() {
     let config = ModelPreset::EmbeddingGemma300M.embedding_config();
     assert!(config.repo_id.contains("gemma"));
-    assert_eq!(config.dimensions, 768);
 }
 
 #[test]
@@ -142,7 +140,6 @@ fn embedding_model_config_matches_embedding_defaults() {
     assert_eq!(model_config.filename, embedding_config.filename);
     assert_eq!(model_config.context_length, 2048);
     assert_eq!(model_config.gpu_layers, 0);
-    assert!(model_config.chat_template.is_none());
 }
 
 #[cfg(feature = "gemma4")]
@@ -155,7 +152,6 @@ mod gemma4_tests {
         assert!(config.repo_id.contains("gemma-4-E2B"));
         assert!(config.filename.contains(".gguf"));
         assert_eq!(config.context_length, 131_072);
-        assert!(config.chat_template.is_none());
     }
 
     #[test]
@@ -186,7 +182,6 @@ mod gemma4_tests {
         assert!(config.repo_id.contains("gemma-4-31B"));
         assert!(config.filename.contains(".gguf"));
         assert_eq!(config.context_length, 262_144);
-        assert!(config.chat_template.is_none());
     }
 
     #[test]

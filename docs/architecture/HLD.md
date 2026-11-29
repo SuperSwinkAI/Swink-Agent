@@ -87,7 +87,7 @@ The C4-L1 diagram above shows the six most load-bearing crates; the full sixteen
 - **Context pipeline** (`src/context.rs`, `src/context_transformer.rs`, `src/async_context_transformer.rs`) — per-turn context snapshots, sliding-window compaction, the sync `ContextTransformer` and async `AsyncContextTransformer` hooks. See [agent-context/](agent-context/README.md).
 - **Tool system** (`src/tool.rs`, `src/tools/`, `src/tool_middleware.rs`, `src/sub_agent.rs`) — `AgentTool` trait, JSON-Schema argument validation, feature-gated built-in tools, decorator middleware, multi-agent composition via `SubAgent`.
 - **Streaming interface** (`src/stream.rs`, `src/stream_middleware.rs`, `src/retry.rs`) — the provider-agnostic `StreamFn` trait, stream middleware, and pluggable retry strategy.
-- **Infrastructure** — `AgentEvent` system, error taxonomy (`ContextWindowOverflow`, `ModelThrottled`, `StreamError`), `ModelCatalog` (TOML-driven), `AgentRegistry`, `AgentMailbox`, policy slots, `ModelFallback`, checkpoints, `MetricsCollector`, `ToolExecutionPolicy`.
+- **Infrastructure** — `AgentEvent` system, error taxonomy (`ContextWindowOverflow`, `ModelThrottled`, `StreamError`), `ModelCatalog` (TOML-driven), `AgentRegistry`, policy slots, `ModelFallback`, checkpoints, `MetricsCollector`, `ToolExecutionPolicy`.
 
 ---
 
@@ -142,7 +142,7 @@ flowchart TB
     rpc -.->|"cli feature"| adapters
     tui --> core
     tui --> memory
-    tui -.->|"adapters feature"| adapters
+    tui -.->|"cli feature"| adapters
     tui -.->|"local feature"| local_llm
 ```
 
@@ -158,7 +158,7 @@ flowchart TB
 
 **Local-llm is a separate crate.** On-device inference via llama.cpp lives in `swink-agent-local-llm`, keeping the heavy native dependencies (GGUF runtime, HuggingFace model downloads) out of the core and adapters crates. It provides `LocalStreamFn` (text generation with SmolLM3-3B) and `EmbeddingModel` (text vectorization with EmbeddingGemma-300M). Models are lazily downloaded and cached. TUI builds can opt into this crate via the `local` feature instead of pulling it into every default build.
 
-**Catalogs and registries are core concerns.** `ModelCatalog` loads provider and preset metadata from an embedded TOML file, enabling catalog-driven provider selection without hardcoding model details. `AgentRegistry` provides thread-safe named agent lookup for multi-agent systems. `AgentMailbox` enables asynchronous inter-agent messaging. These subsystems live in the core crate because they define coordination primitives that any agent-based application may need.
+**Catalogs and registries are core concerns.** `ModelCatalog` loads provider and preset metadata from an embedded TOML file, enabling catalog-driven provider selection without hardcoding model details. `AgentRegistry` provides thread-safe named agent lookup for multi-agent systems. These subsystems live in the core crate because they define coordination primitives that any agent-based application may need.
 
 **Policies control loop behavior.** Four configurable policy slots (`PreTurn`, `PreDispatch`, `PostTurn`, `PostLoop`) replace the previous scattered hooks (`LoopPolicy`, `BudgetGuard`, `PostTurnHook`, `ToolValidator`, `ToolCallTransformer`). Each slot accepts a `Vec` of policy implementations evaluated in order. Empty policy vecs mean anything goes — zero overhead when unused.
 
@@ -186,7 +186,7 @@ flowchart TB
 
 ## TUI Architecture
 
-The TUI is a separate binary crate (`swink-agent-tui`) that always depends on `swink-agent` (core) and `swink-agent-memory`, enables the remote adapters through its `cli`/`adapters` features, and enables local inference through its optional `local` feature. The default TUI feature set wires in Anthropic, OpenAI, Ollama, and proxy adapters; `full` adds local-llm support. It includes a first-run setup wizard for API key configuration, session persistence (via the memory crate's `SessionStore` trait), and credential management via the system keychain (`tui/src/credentials.rs`) — this is LLM provider API key storage, unrelated to the `swink-agent-auth` crate's tool-credential system described above. Both may now reach the OS keychain (the auth crate does so only under its optional `keychain` feature), but they remain separate systems: the TUI stores under the `swink-agent` service name, the auth crate under `swink-agent-auth`, and neither reads the other's entries.
+The TUI is a separate binary crate (`swink-agent-tui`) that always depends on `swink-agent` (core) and `swink-agent-memory`, enables the remote adapters through its `cli` feature, and enables local inference through its optional `local` feature. The default TUI feature set wires in Anthropic, OpenAI, Ollama, and proxy adapters; `full` adds local-llm support. It includes a first-run setup wizard for API key configuration, session persistence (via the memory crate's `SessionStore` trait), and credential management via the system keychain (`tui/src/credentials.rs`) — this is LLM provider API key storage, unrelated to the `swink-agent-auth` crate's tool-credential system described above. Both may now reach the OS keychain (the auth crate does so only under its optional `keychain` feature), but they remain separate systems: the TUI stores under the `swink-agent` service name, the auth crate under `swink-agent-auth`, and neither reads the other's entries.
 
 ### Provider Configuration
 

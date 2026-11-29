@@ -40,7 +40,6 @@ pub struct ModelConfig {
     pub repo_id: String,
     pub filename: String,
     pub context_length: usize,
-    pub chat_template: Option<String>,
 }
 ```
 

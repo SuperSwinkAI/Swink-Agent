@@ -1920,182 +1920,12 @@ fn save_interrupt_requires_existing_session() {
     assert_eq!(err.kind(), io::ErrorKind::NotFound);
 }
 
-/// Migrator that transforms the first `User` text content in every
-/// `Message` entry from lower-case to upper-case. Used to detect whether
-/// the migration pipeline actually ran against a given load path.
-struct UppercasingMigrator;
-
-impl crate::migrate::SessionMigrator for UppercasingMigrator {
-    fn source_version(&self) -> u32 {
-        0
-    }
-    fn target_version(&self) -> u32 {
-        1
-    }
-    fn migrate(
-        &self,
-        _meta: &SessionMeta,
-        entries: Vec<SessionEntry>,
-    ) -> io::Result<Vec<SessionEntry>> {
-        Ok(entries
-            .into_iter()
-            .map(|entry| match entry {
-                SessionEntry::Message(LlmMessage::User(mut m)) => {
-                    for block in &mut m.content {
-                        if let swink_agent::ContentBlock::Text { text } = block {
-                            *text = text.to_uppercase();
-                        }
-                    }
-                    SessionEntry::Message(LlmMessage::User(m))
-                }
-                other => other,
-            })
-            .collect())
-    }
-}
-
-/// Write a legacy (`version: 0`) session file containing both a
-/// migrateable raw-`LlmMessage` line AND a custom-message envelope, then
-/// assert that `load()` and `load_entries()` both observe the migrated
-/// shape and that `load()` returns the custom wrapper unchanged.
-///
-/// Regression for #522: `load()` previously bypassed the configured
-/// migrator pipeline, so it returned the raw pre-migration text while
-/// `load_entries()` returned the migrated text.
+/// A legacy-version file must fail `load()` with the same error that
+/// `load_entries()` emits — contract consistency between the two APIs.
 #[test]
-#[allow(clippy::too_many_lines)]
-fn load_applies_migrators_identically_to_load_entries() {
-    use swink_agent::{CustomMessage, CustomMessageRegistry};
-
-    #[derive(Debug)]
-    struct TestCustomMsg {
-        data: String,
-    }
-
-    impl CustomMessage for TestCustomMsg {
-        fn as_any(&self) -> &dyn std::any::Any {
-            self
-        }
-        fn type_name(&self) -> Option<&str> {
-            Some("TestCustomMsg")
-        }
-        fn to_json(&self) -> Option<serde_json::Value> {
-            Some(serde_json::json!({ "data": self.data }))
-        }
-    }
-
+fn load_rejects_legacy_version_like_load_entries() {
     let dir = tempfile::tempdir().unwrap();
-    let id = "legacy";
-
-    // Write a legacy-format file by hand: line 1 = meta @ version 0,
-    // line 2 = raw LlmMessage (migrateable), line 3 = _custom envelope
-    // (pass-through), line 4 = _state wrapper (pass-through, skipped by
-    // load but must not break migration).
-    let path = session_path(dir.path(), id);
-    let now = now_utc();
-    let meta = SessionMeta {
-        id: id.to_string(),
-        title: "legacy".to_string(),
-        created_at: now,
-        updated_at: now,
-        version: 0,
-        sequence: 0,
-    };
-
-    let raw_msg_line = serde_json::to_string(&LlmMessage::User(
-        swink_agent::UserMessage::new(vec![swink_agent::ContentBlock::Text {
-            text: "hello".to_string(),
-        }])
-        .with_timestamp(1),
-    ))
-    .unwrap();
-
-    let custom_envelope = serde_json::json!({
-        "type": "TestCustomMsg",
-        "data": { "data": "custom-payload" },
-        "_custom": true,
-    });
-    let custom_line = serde_json::to_string(&custom_envelope).unwrap();
-
-    let state_line = serde_json::json!({
-        "_state": true,
-        "data": { "cursor": 9 },
-    })
-    .to_string();
-
-    let contents = format!(
-        "{}\n{raw_msg_line}\n{custom_line}\n{state_line}\n",
-        serde_json::to_string(&meta).unwrap()
-    );
-    std::fs::write(&path, contents).unwrap();
-
-    let store = JsonlSessionStore::new(dir.path().to_path_buf())
-        .unwrap()
-        .with_migrators(vec![Box::new(UppercasingMigrator)]);
-
-    // load_entries() runs migrators — this is the pre-fix baseline.
-    let (entries_meta, entries) = store.load_entries(id).unwrap();
-    assert_eq!(entries_meta.version, crate::migrate::CURRENT_VERSION);
-    let entry_msg = entries
-        .iter()
-        .find_map(SessionEntry::as_message)
-        .expect("message entry present");
-    if let LlmMessage::User(user) = entry_msg
-        && let swink_agent::ContentBlock::Text { text } = &user.content[0]
-    {
-        assert_eq!(text, "HELLO", "load_entries must run migrator");
-    } else {
-        panic!("unexpected entry shape");
-    }
-
-    // load() must observe the same post-migration text AND still return
-    // the custom wrapper unchanged (requires the registry).
-    let mut registry = CustomMessageRegistry::new();
-    registry.register(
-        "TestCustomMsg",
-        Box::new(|val: serde_json::Value| {
-            let data = val
-                .get("data")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| "missing data".to_string())?;
-            Ok(Box::new(TestCustomMsg {
-                data: data.to_string(),
-            }) as Box<dyn CustomMessage>)
-        }),
-    );
-
-    let (load_meta, messages) = store.load(id, Some(&registry)).unwrap();
-    assert_eq!(load_meta.version, crate::migrate::CURRENT_VERSION);
-
-    let llm_text = messages
-        .iter()
-        .find_map(|m| match m {
-            AgentMessage::Llm(LlmMessage::User(u)) => u.content.iter().find_map(|b| match b {
-                swink_agent::ContentBlock::Text { text } => Some(text.clone()),
-                _ => None,
-            }),
-            _ => None,
-        })
-        .expect("user message present");
-    assert_eq!(
-        llm_text, "HELLO",
-        "load() must route through the migrator pipeline"
-    );
-
-    let custom = messages
-        .iter()
-        .find_map(|m| m.downcast_ref::<TestCustomMsg>().ok())
-        .expect("custom wrapper must pass through load() unchanged");
-    assert_eq!(custom.data, "custom-payload");
-}
-
-/// Without a registered migrator, a legacy-version file must still fail
-/// `load()` with the same error that `load_entries()` emits — contract
-/// consistency between the two APIs.
-#[test]
-fn load_rejects_legacy_version_without_migrator_like_load_entries() {
-    let dir = tempfile::tempdir().unwrap();
-    let id = "no-migrator";
+    let id = "legacy-version";
     let path = session_path(dir.path(), id);
     let now = now_utc();
     let meta = SessionMeta {
@@ -2114,8 +1944,16 @@ fn load_rejects_legacy_version_without_migrator_like_load_entries() {
     let entries_err = store.load_entries(id).unwrap_err();
     assert_eq!(load_err.kind(), io::ErrorKind::InvalidData);
     assert_eq!(entries_err.kind(), io::ErrorKind::InvalidData);
-    assert!(load_err.to_string().contains("no migrator found"));
-    assert!(entries_err.to_string().contains("no migrator found"));
+    assert!(
+        load_err
+            .to_string()
+            .contains("unsupported session version 0")
+    );
+    assert!(
+        entries_err
+            .to_string()
+            .contains("unsupported session version 0")
+    );
 }
 
 #[test]

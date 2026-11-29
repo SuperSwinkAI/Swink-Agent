@@ -55,8 +55,6 @@ impl JudgeRegistry {
 }
 impl JudgeRegistryBuilder {
     pub fn retry_policy(self, p: RetryPolicy) -> Self;
-    pub fn batch_size(self, n: usize) -> Self;                 // [1, 128]
-    pub fn cache(self, c: Arc<JudgeCache>) -> Self;
     pub fn url_filter(self, f: Arc<dyn UrlFilter>) -> Self;
     pub fn build(self) -> Result<JudgeRegistry, JudgeRegistryError>;
 }
@@ -64,15 +62,7 @@ impl JudgeRegistryBuilder {
 pub struct RetryPolicy { pub max_attempts: u32, pub max_delay: Duration, pub jitter: bool }
 impl Default for RetryPolicy { /* 6 attempts, 4 min, jitter=true */ }
 
-pub struct JudgeCache { /* ... */ }
-impl JudgeCache {
-    pub fn in_memory(capacity: usize) -> Arc<Self>;
-    pub fn with_disk(capacity: usize, path: PathBuf) -> Arc<Self>;
-    pub fn get(&self, key: &CacheKey) -> Option<JudgeVerdict>;
-    pub fn put(&self, key: CacheKey, verdict: JudgeVerdict);
-}
-
-pub struct CacheKey { pub prompt_hash: [u8; 32], pub model_id: String }
+// JudgeCache, judge CacheKey, and JudgeRegistry batch_size: REMOVED 2026-11-28 (ponytail audit)
 
 // UrlFilter actually lives at `swink_agent_eval::url_filter` — always-on top-level module,
 // not `swink_agent_eval::judge::url_filter` — so attachment materialization can use it
@@ -449,7 +439,7 @@ Exit codes:
 
 ```rust
 #[cfg(feature = "anthropic")] pub use self::anthropic::AnthropicJudgeClient;
-#[cfg(feature = "openai")]    pub use self::openai::OpenAIJudgeClient;
+#[cfg(feature = "openai")]    pub use self::openai::OpenAiJudgeClient;  // OpenAIJudgeClient alias REMOVED 2026-11-28
 #[cfg(feature = "bedrock")]   pub use self::bedrock::BedrockJudgeClient;
 #[cfg(feature = "gemini")]    pub use self::gemini::GeminiJudgeClient;
 #[cfg(feature = "mistral")]   pub use self::mistral::MistralJudgeClient;
@@ -465,13 +455,11 @@ Exit codes:
 pub struct AnthropicJudgeClient {
     adapter: Arc<swink_agent_adapters_anthropic::AnthropicAdapter>,
     retry_policy: RetryPolicy,
-    batch_size: usize,
 }
 
 impl AnthropicJudgeClient {
     pub fn new(adapter: Arc<swink_agent_adapters_anthropic::AnthropicAdapter>) -> Self;
     pub fn with_retry_policy(self, p: RetryPolicy) -> Self;
-    pub fn with_batch_size(self, n: usize) -> Self;
     pub fn blocking(&self) -> BlockingAnthropicJudgeClient;   // sync wrapper per FR-003
 }
 
@@ -484,7 +472,7 @@ pub struct BlockingAnthropicJudgeClient { inner: AnthropicJudgeClient }
 // Synchronous wrapper that does the right thing inside or outside a Tokio runtime (FR-048).
 ```
 
-Each of the 9 providers follows this exact shape: `<Provider>JudgeClient`, `Blocking<Provider>JudgeClient`, with `new`, `with_retry_policy`, `with_batch_size`, `blocking()`, and the `JudgeClient` trait impl.
+Each of the 9 providers follows this exact shape: `<Provider>JudgeClient`, `Blocking<Provider>JudgeClient`, with `new`, `with_retry_policy`, `blocking()`, and the `JudgeClient` trait impl. Per-provider `with_batch_size`, `BatchedJudgeClient`, and `BlockingExt`: REMOVED 2026-11-28 (ponytail audit).
 
 ---
 

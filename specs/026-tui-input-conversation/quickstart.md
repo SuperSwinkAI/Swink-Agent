@@ -86,7 +86,7 @@ view.scroll_up(5);
 assert!(!view.auto_scroll);
 
 // Scrolling back to bottom re-engages
-view.scroll_to_bottom(20); // 20 = visible height
+view.scroll_down(5, 20); // 20 = visible height
 assert!(view.auto_scroll);
 ```
 

@@ -45,14 +45,12 @@ tempfile.workspace = true
 serde_yaml_ng = { workspace = true, optional = true }
 
 [features]
-default = ["cli", "builtin-tools", "transfer"]
-cli = ["adapters"]
+default = ["cli", "builtin-tools"]
+cli = ["dep:swink-agent-adapters"]
 # Forward root local-execution features. Remote-only consumers (e.g.
 # `swink-agent-tui-remote`) disable TUI defaults to keep them off.
 builtin-tools = ["swink-agent/builtin-tools"]
-transfer = ["swink-agent/transfer"]
-adapters = ["dep:swink-agent-adapters"]
-full = ["local", "cli", "builtin-tools", "transfer"]
+full = ["local", "cli", "builtin-tools"]
 local = ["dep:swink-agent-local-llm"]
 # Filesystem-backed skills discovery (`TuiExtensions::with_skill_dirs`).
 skills = ["dep:serde_yaml_ng"]
