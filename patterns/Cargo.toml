@@ -14,7 +14,7 @@ readme = "README.md"
 testkit = ["swink-agent/testkit"]
 
 [dependencies]
-swink-agent = { path = "..", version = "0.14.4", default-features = false }
+swink-agent = { path = "..", version = "0.15.0", default-features = false }
 tokio = { workspace = true, features = ["macros", "rt", "sync"] }
 tokio-util = { workspace = true }
 futures = { workspace = true }
