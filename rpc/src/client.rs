@@ -38,23 +38,14 @@ impl AgentClient {
 
         let stream = UnixStream::connect(path.as_ref())
             .await
-            .map_err(|e| RpcError::unavailable(e.to_string()))?;
+            .map_err(|e| RpcError::new(RpcError::UNAVAILABLE, e.to_string()))?;
 
         let (read, write) = stream.into_split();
         let mut peer = JsonRpcPeer::new(read, write);
 
         // Send `initialize`.
         peer.sender()
-            .notify(
-                method::INITIALIZE,
-                &InitializeParams {
-                    protocol_version: PROTOCOL_VERSION.into(),
-                    client: crate::dto::ClientInfo {
-                        name: env!("CARGO_PKG_NAME").into(),
-                        version: env!("CARGO_PKG_VERSION").into(),
-                    },
-                },
-            )
+            .notify(method::INITIALIZE, &InitializeParams::new(PROTOCOL_VERSION))
             .await?;
 
         // Await `initialized`.
@@ -67,7 +58,8 @@ impl AgentClient {
             }
             Some(other) => {
                 warn!("unexpected message during handshake: {other:?}");
-                return Err(RpcError::invalid_request(
+                return Err(RpcError::new(
+                    RpcError::INVALID_REQUEST,
                     "expected 'initialized' from server",
                 ));
             }
@@ -84,7 +76,8 @@ impl AgentClient {
     #[cfg(not(unix))]
     pub async fn connect(_path: impl AsRef<Path>) -> Result<Self, RpcError> {
         std::future::ready(()).await;
-        Err(RpcError::unavailable(
+        Err(RpcError::new(
+            RpcError::UNAVAILABLE,
             "Unix socket transport requires a Unix host",
         ))
     }
@@ -142,10 +135,7 @@ impl AgentClient {
         text: String,
         on_event: &mut (dyn FnMut(AgentEvent) + Send),
     ) -> Result<(), RpcError> {
-        let params = PromptParams {
-            text,
-            session_id: None,
-        };
+        let params = PromptParams::new(text);
         let sender = self.peer.sender();
 
         // Start the prompt request in a background task so we can simultaneously

@@ -122,7 +122,7 @@ An operator has one client connected to the daemon. A second client (perhaps a s
 - **FR-001**: The crate MUST be a new workspace member that depends on the core agent crate's public APIs only.
 - **FR-002**: The crate MUST declare `#[forbid(unsafe_code)]` at the crate root. Its `Cargo.toml` MUST define feature gates (`client`, `server`, `cli`) consistent with the workspace pattern. Default features are `client` and `server`.
 - **FR-003**: The wire protocol MUST be newline-delimited JSON with one compact message per line. Maximum line length is 1 MiB. Lines exceeding the limit MUST cause the connection to close.
-- **FR-004**: The handshake MUST consist of: client sends an `initialize` notification with protocol version and client identity; server responds with an `initialized` notification with protocol version and server identity. Version mismatch MUST result in connection closure.
+- **FR-004**: The handshake MUST consist of: client sends an `initialize` notification with the protocol version; server responds with an `initialized` notification with the protocol version. Version mismatch MUST result in connection closure.
 - **FR-005**: The client MUST be able to send a `prompt` request containing a text string. The server MUST stream event notifications for each agent event and respond to the request with a turn identifier when the turn completes.
 - **FR-006**: The server MUST support tool approval requests sent to the client when the agent invokes a tool that requires approval. The client MUST be able to respond with approved, rejected, or approved-with-modification.
 - **FR-007**: The client MUST be able to send a `cancel` notification to abort the current turn at the next safe boundary.
@@ -167,3 +167,13 @@ An operator has one client connected to the daemon. A second client (perhaps a s
 - Authentication beyond peer-credential matching (tokens, TLS, certificates) is out of scope.
 - Windows named-pipe and HTTP/SSE transports are out of scope.
 - Reconnection and resumable sessions are out of scope.
+
+## Removed (2026-11-28)
+
+Reason for each: unused over-engineering, removed in ponytail audit; no in-repo consumers.
+
+- `RpcError::parse_error`, `RpcError::invalid_request`, `RpcError::internal`, `RpcError::protocol_mismatch`, `RpcError::unavailable` — replaced by `RpcError::new(code, message)`; the error code constants are unchanged.
+- `ClientInfo`, `ServerInfo`, `InitializeParams.client`, `InitializedParams.server`, `InitializeParams::with_client`, `InitializedParams::with_server` — handshake identity was parsed and discarded.
+- `PromptParams.session_id`, `PromptParams::with_session_id` — the server never read it.
+
+Wire compatibility: no DTO uses `deny_unknown_fields`, so peers ignore the legacy `client`, `server`, and `session_id` fields, and older peers default them when absent. `PROTOCOL_VERSION` is unchanged.

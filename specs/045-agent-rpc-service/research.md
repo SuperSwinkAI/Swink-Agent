@@ -46,6 +46,6 @@
 
 ## Platform Gating Strategy
 
-**Decision**: Server code, client Unix-socket code, and peer-credential code behind `#[cfg(unix)]`. Non-unix stubs return descriptive `RpcError::unavailable(...)`. The binary main is `#[cfg(unix)]` with a non-unix `main()` that prints an error and exits.
+**Decision**: Server code, client Unix-socket code, and peer-credential code behind `#[cfg(unix)]`. Non-unix stubs return descriptive `RpcError::new(RpcError::UNAVAILABLE, ...)`. The binary main is `#[cfg(unix)]` with a non-unix `main()` that prints an error and exits.
 **Rationale**: The workspace must build on Windows for the TUI. Feature gates at the module level keep the code clean — no `#[cfg]` sprinkled through function bodies.
 **Alternatives considered**: Entire crate behind `#[cfg(unix)]` — would require conditional workspace membership; runtime checks — wastes compilation time on dead code paths.

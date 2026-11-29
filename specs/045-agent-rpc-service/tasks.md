@@ -20,7 +20,7 @@
 - [x] T001 Create crate directory and `rpc/Cargo.toml` with `client`, `server`, `cli` feature gates and workspace dependencies
 - [x] T002 Add `"rpc"` to workspace members in root `Cargo.toml`
 - [x] T003 [P] Create `rpc/src/lib.rs` with `#![forbid(unsafe_code)]`, module declarations, and feature-gated re-exports
-- [x] T004 [P] Create `rpc/src/dto.rs` with wire DTOs (`InitializeParams`, `InitializedParams`, `PromptParams`, `PromptResult`, `ToolApprovalRequestDto`, `ToolApprovalDto`), `From` impls bridging to core types, `PROTOCOL_VERSION` constant, and `method` constants module
+- [x] T004 [P] Create `rpc/src/dto.rs` with wire DTOs (`InitializeParams`, `InitializedParams`, `PromptParams`, `PromptResult`, `ToolApprovalRequestDto`, `ToolApprovalDto`), `From` impls bridging to core types, `PROTOCOL_VERSION` constant, and `method` constants module — `ClientInfo`/`ServerInfo` handshake identity and `PromptParams.session_id` REMOVED 2026-11-28 (ponytail audit)
 
 ---
 
@@ -30,7 +30,7 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [x] T005 Create `rpc/src/jsonrpc/message.rs` with `RequestId` (serde untagged enum), `RpcError` (standard + application error codes, constructor helpers), `RawMessage` (flat serde struct with constructors for request/notification/success/error), and `MessageKind` classification enum
+- [x] T005 Create `rpc/src/jsonrpc/message.rs` with `RequestId` (serde untagged enum), `RpcError` (standard + application error codes, constructor helpers), `RawMessage` (flat serde struct with constructors for request/notification/success/error), and `MessageKind` classification enum — per-code constructor helpers `parse_error`/`invalid_request`/`internal`/`protocol_mismatch`/`unavailable` REMOVED 2026-11-28 (ponytail audit), replaced by `RpcError::new`
 - [x] T006 Create `rpc/src/jsonrpc/peer.rs` with `IncomingMessage` enum, `PeerInner` (outbound channel, pending request map, ID counter), `PeerSender` (Clone, `notify`/`request`/`respond_ok`/`respond_err`), `JsonRpcPeer` (spawns reader/writer tasks from generic `AsyncRead`/`AsyncWrite`), `dispatch_line` with struct destructuring to avoid borrow-after-move
 - [x] T007 Create `rpc/src/jsonrpc/mod.rs` re-exporting `RawMessage`, `RequestId`, `RpcError`, `IncomingMessage`, `JsonRpcPeer`, `PeerSender`, `MAX_LINE_BYTES`
 - [x] T008 Write peer unit tests in `rpc/tests/peer.rs`: notification round-trip, request/response correlation, error response surfaces as `Err`, pending requests fail on disconnect, concurrent request correlation, oversize line closes connection

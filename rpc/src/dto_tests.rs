@@ -98,7 +98,6 @@ fn initialize_params_accept_current_protocol_version() {
     let parsed = parse_initialize_params(Some(params)).unwrap();
 
     assert_eq!(parsed.protocol_version, PROTOCOL_VERSION);
-    assert_eq!(parsed.client.name, "test-client");
 }
 
 #[test]
@@ -146,19 +145,10 @@ fn handshake_params_reject_missing_protocol_version() {
 }
 
 #[test]
-fn prompt_params_omit_absent_session_id_and_round_trip_present_session_id() {
-    let params = PromptParams {
-        text: "hello rpc".into(),
-        session_id: None,
-    };
+fn prompt_params_ignore_legacy_session_id() {
+    let encoded = serde_json::to_value(PromptParams::new("hello rpc")).unwrap();
 
-    let encoded = serde_json::to_value(&params).unwrap();
-
-    assert_eq!(encoded["text"], "hello rpc");
-    assert!(
-        encoded.get("session_id").is_none(),
-        "empty session ids should stay off the wire"
-    );
+    assert_eq!(encoded, serde_json::json!({"text": "hello rpc"}));
 
     let decoded: PromptParams = serde_json::from_value(serde_json::json!({
         "text": "continue",
@@ -167,7 +157,6 @@ fn prompt_params_omit_absent_session_id_and_round_trip_present_session_id() {
     .unwrap();
 
     assert_eq!(decoded.text, "continue");
-    assert_eq!(decoded.session_id.as_deref(), Some("session-1"));
 }
 
 #[test]

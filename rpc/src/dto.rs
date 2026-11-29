@@ -19,25 +19,15 @@ use crate::jsonrpc::RpcError;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InitializeParams {
     pub protocol_version: String,
-    #[serde(default)]
-    pub client: ClientInfo,
 }
 
 impl InitializeParams {
-    /// Construct with the given protocol version and default `client` info.
+    /// Construct with the given protocol version.
     #[must_use]
     pub fn new(protocol_version: impl Into<String>) -> Self {
         Self {
             protocol_version: protocol_version.into(),
-            client: ClientInfo::default(),
         }
-    }
-
-    /// Set the client info.
-    #[must_use]
-    pub fn with_client(mut self, client: ClientInfo) -> Self {
-        self.client = client;
-        self
     }
 }
 
@@ -46,62 +36,14 @@ impl InitializeParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InitializedParams {
     pub protocol_version: String,
-    #[serde(default)]
-    pub server: ServerInfo,
 }
 
 impl InitializedParams {
-    /// Construct with the given protocol version and default `server` info.
+    /// Construct with the given protocol version.
     #[must_use]
     pub fn new(protocol_version: impl Into<String>) -> Self {
         Self {
             protocol_version: protocol_version.into(),
-            server: ServerInfo::default(),
-        }
-    }
-
-    /// Set the server info.
-    #[must_use]
-    pub fn with_server(mut self, server: ServerInfo) -> Self {
-        self.server = server;
-        self
-    }
-}
-
-#[non_exhaustive]
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ClientInfo {
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub version: String,
-}
-
-impl ClientInfo {
-    /// Construct a new `ClientInfo`.
-    #[must_use]
-    pub fn new(name: impl Into<String>, version: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            version: version.into(),
-        }
-    }
-}
-
-#[non_exhaustive]
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ServerInfo {
-    pub name: String,
-    pub version: String,
-}
-
-impl ServerInfo {
-    /// Construct a new `ServerInfo`.
-    #[must_use]
-    pub fn new(name: impl Into<String>, version: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            version: version.into(),
         }
     }
 }
@@ -135,12 +77,17 @@ where
     T: for<'de> Deserialize<'de>,
 {
     let Some(params) = params else {
-        return Err(RpcError::invalid_request(format!(
-            "missing {method} params"
-        )));
+        return Err(RpcError::new(
+            RpcError::INVALID_REQUEST,
+            format!("missing {method} params"),
+        ));
     };
-    serde_json::from_value(params)
-        .map_err(|e| RpcError::invalid_request(format!("invalid {method} params: {e}")))
+    serde_json::from_value(params).map_err(|e| {
+        RpcError::new(
+            RpcError::INVALID_REQUEST,
+            format!("invalid {method} params: {e}"),
+        )
+    })
 }
 
 // Shared by both handshake parsers above; live whenever either of them is.
@@ -150,9 +97,10 @@ fn ensure_protocol_version(actual: &str) -> Result<(), RpcError> {
         return Ok(());
     }
 
-    Err(RpcError::protocol_mismatch(format!(
-        "protocol version mismatch: expected {PROTOCOL_VERSION}, got {actual}"
-    )))
+    Err(RpcError::new(
+        RpcError::PROTOCOL_MISMATCH,
+        format!("protocol version mismatch: expected {PROTOCOL_VERSION}, got {actual}"),
+    ))
 }
 
 // ─── prompt ───────────────────────────────────────────────────────────────────
@@ -163,26 +111,13 @@ fn ensure_protocol_version(actual: &str) -> Result<(), RpcError> {
 pub struct PromptParams {
     /// The user's text message.
     pub text: String,
-    /// Optionally continue a previous session.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub session_id: Option<String>,
 }
 
 impl PromptParams {
-    /// Construct a new `PromptParams` with no session id.
+    /// Construct a new `PromptParams`.
     #[must_use]
     pub fn new(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            session_id: None,
-        }
-    }
-
-    /// Continue an existing session.
-    #[must_use]
-    pub fn with_session_id(mut self, session_id: impl Into<String>) -> Self {
-        self.session_id = Some(session_id.into());
-        self
+        Self { text: text.into() }
     }
 }
 
