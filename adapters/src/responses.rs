@@ -881,7 +881,7 @@ impl ResponsesAdapterShell {
 
         Box::pin(
             stream::once(async move {
-                let response = match crate::base::race_pre_stream_cancellation(
+                let response = match swink_agent::race_pre_stream_cancellation(
                     &cancellation_token,
                     "operation cancelled",
                     async {

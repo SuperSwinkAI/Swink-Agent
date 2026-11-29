@@ -241,7 +241,7 @@ fn ollama_stream<'a>(
     cancellation_token: CancellationToken,
 ) -> impl Stream<Item = AssistantMessageEvent> + Send + 'a {
     stream::once(async move {
-        let response = match crate::base::race_pre_stream_cancellation(
+        let response = match swink_agent::race_pre_stream_cancellation(
             &cancellation_token,
             "Ollama request cancelled",
             send_request(ollama, model, context, options),

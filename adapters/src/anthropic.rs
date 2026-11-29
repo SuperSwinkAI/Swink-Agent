@@ -201,7 +201,7 @@ fn anthropic_stream<'a>(
         let response = match tokio::select! {
             () = cancellation_token.cancelled() => {
                 return stream::iter(Vec::from(crate::base::pre_stream_error(
-                    crate::base::cancelled_error("operation cancelled"),
+                    AssistantMessageEvent::error_aborted("operation cancelled"),
                 )))
                 .left_stream();
             }

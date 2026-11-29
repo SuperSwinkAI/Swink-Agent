@@ -861,6 +861,20 @@ impl AssistantMessageEvent {
         }
     }
 
+    /// Create a cancellation error event.
+    ///
+    /// Sets [`StopReason::Aborted`] with no error classification, so the
+    /// agent loop treats it as a non-retryable cancellation terminal.
+    pub fn error_aborted(message: impl Into<String>) -> Self {
+        Self::Error {
+            stop_reason: StopReason::Aborted,
+            error_message: message.into(),
+            usage: None,
+            error_kind: None,
+            retry_after: None,
+        }
+    }
+
     /// Build a complete single-text-block response event sequence.
     ///
     /// Useful for testing and mock `StreamFn` implementations. Returns the
@@ -986,6 +1000,33 @@ pub fn stream_owned(
         }
     });
     Box::pin(futures::stream::poll_fn(move |cx| rx.poll_recv(cx)))
+}
+
+/// Race a pre-stream async operation against cancellation.
+///
+/// Returns [`AssistantMessageEvent::error_aborted`] with `cancelled_message`
+/// if `cancellation_token` is already cancelled or fires before `operation`
+/// completes; otherwise returns the operation's result. Stream
+/// implementations use this around setup work (the initial HTTP send, model
+/// loading) so cancellation can short-circuit before any output arrives.
+pub async fn race_pre_stream_cancellation<T, F>(
+    cancellation_token: &CancellationToken,
+    cancelled_message: &str,
+    operation: F,
+) -> Result<T, AssistantMessageEvent>
+where
+    F: std::future::Future<Output = Result<T, AssistantMessageEvent>>,
+{
+    if cancellation_token.is_cancelled() {
+        return Err(AssistantMessageEvent::error_aborted(cancelled_message));
+    }
+
+    tokio::select! {
+        () = cancellation_token.cancelled() => {
+            Err(AssistantMessageEvent::error_aborted(cancelled_message))
+        }
+        result = operation => result,
+    }
 }
 
 /// Outcome of a [`MapOptionsStreamFn`] rewrite callback.

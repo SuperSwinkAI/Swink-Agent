@@ -1,13 +1,5 @@
 #![forbid(unsafe_code)]
 
-#[cfg(any(
-    feature = "ollama",
-    feature = "azure",
-    feature = "proxy",
-    feature = "gemini",
-    feature = "bedrock"
-))]
-use std::future::Future;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
@@ -177,18 +169,6 @@ pub const fn pre_stream_error(
     [swink_agent::AssistantMessageEvent::Start, event]
 }
 
-/// Build a standard non-retryable cancellation terminal for pre-stream exits.
-#[must_use]
-pub fn cancelled_error(message: impl Into<String>) -> swink_agent::AssistantMessageEvent {
-    swink_agent::AssistantMessageEvent::Error {
-        stop_reason: swink_agent::StopReason::Aborted,
-        error_message: message.into(),
-        usage: None,
-        error_kind: None,
-        retry_after: None,
-    }
-}
-
 /// If `started` is false, mark it true and prefix `event` with a synthetic
 /// `Start` (via [`pre_stream_error`]); otherwise return `event` unprefixed.
 #[cfg(any(feature = "bedrock", feature = "proxy"))]
@@ -256,36 +236,6 @@ pub(crate) fn adapter_http_client_with_timeouts(
         .expect("adapter HTTP client builder should be valid")
 }
 
-/// Race a pre-stream async operation against cancellation.
-///
-/// Adapters should use this around the initial HTTP send so cancellation can
-/// short-circuit before any provider bytes arrive.
-#[cfg(any(
-    feature = "ollama",
-    feature = "azure",
-    feature = "proxy",
-    feature = "gemini",
-    feature = "bedrock",
-    feature = "responses"
-))]
-pub async fn race_pre_stream_cancellation<T, F>(
-    cancellation_token: &CancellationToken,
-    cancelled_message: &'static str,
-    operation: F,
-) -> Result<T, swink_agent::AssistantMessageEvent>
-where
-    F: Future<Output = Result<T, swink_agent::AssistantMessageEvent>>,
-{
-    if cancellation_token.is_cancelled() {
-        return Err(cancelled_error(cancelled_message));
-    }
-
-    tokio::select! {
-        () = cancellation_token.cancelled() => Err(cancelled_error(cancelled_message)),
-        result = operation => result,
-    }
-}
-
 /// Read an HTTP error response body without letting cancellation or very large
 /// bodies keep an adapter alive indefinitely.
 pub async fn read_error_body_or_cancelled(
@@ -300,7 +250,7 @@ pub async fn read_error_body_or_cancelled(
         tokio::select! {
             biased;
             () = cancellation_token.cancelled() => {
-                return Err(cancelled_error(cancelled_message));
+                return Err(swink_agent::AssistantMessageEvent::error_aborted(cancelled_message));
             }
             chunk = response.chunk() => {
                 match chunk {

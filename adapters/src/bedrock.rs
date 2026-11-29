@@ -441,13 +441,15 @@ impl BedrockStreamFn {
                             return Some((
                                 vec![
                                     AssistantMessageEvent::Start,
-                                    crate::base::cancelled_error("Bedrock request cancelled"),
+                                    AssistantMessageEvent::error_aborted(
+                                        "Bedrock request cancelled",
+                                    ),
                                 ],
                                 StreamUnfoldState::Done,
                             ));
                         }
 
-                        match crate::base::race_pre_stream_cancellation(
+                        match swink_agent::race_pre_stream_cancellation(
                             &cancellation_token,
                             "Bedrock request cancelled",
                             self.send_converse_stream(
@@ -541,7 +543,7 @@ impl BedrockStreamFn {
                                 biased;
                                 () = cancellation_token.cancelled() => {
                                     let mut events = finalize_blocks(state.as_mut());
-                                    events.push(crate::base::cancelled_error(
+                                    events.push(AssistantMessageEvent::error_aborted(
                                         "Bedrock stream cancelled",
                                     ));
                                     let events =

@@ -118,7 +118,7 @@ impl OaiAdapterShell {
     }
 
     /// Add one static header to every request this shell issues.
-    #[cfg(any(test, feature = "openai"))]
+    #[cfg(feature = "openai")]
     #[must_use]
     pub(crate) fn with_header(
         mut self,
@@ -411,7 +411,7 @@ pub(crate) fn oai_send_and_parse_with_options<'a>(
         let response = match tokio::select! {
             () = cancellation_token.cancelled() => {
                 return stream::iter(Vec::from(crate::base::pre_stream_error(
-                    crate::base::cancelled_error("operation cancelled"),
+                    AssistantMessageEvent::error_aborted("operation cancelled"),
                 )))
                 .left_stream();
             }

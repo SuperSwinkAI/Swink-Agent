@@ -979,40 +979,14 @@ impl StreamState {
     fn finalize_cancelled(mut self) -> Vec<AssistantMessageEvent> {
         self.flush_pending_parsers(false);
         self.events.extend(finalize_blocks(&mut self.blocks));
-        self.events
-            .push(cancelled_event("local inference cancelled"));
+        self.events.push(AssistantMessageEvent::error_aborted(
+            "local inference cancelled",
+        ));
         self.events
     }
 
     fn finalize_eof_without_done(self) -> Vec<AssistantMessageEvent> {
         self.finalize_error("local inference stream ended before completion")
-    }
-}
-
-fn cancelled_event(message: impl Into<String>) -> AssistantMessageEvent {
-    AssistantMessageEvent::Error {
-        stop_reason: StopReason::Aborted,
-        error_message: message.into(),
-        usage: None,
-        error_kind: None,
-        retry_after: None,
-    }
-}
-
-async fn race_pre_stream_cancellation<T, F>(
-    cancellation_token: &CancellationToken,
-    operation: F,
-) -> Result<T, AssistantMessageEvent>
-where
-    F: std::future::Future<Output = Result<T, AssistantMessageEvent>>,
-{
-    if cancellation_token.is_cancelled() {
-        return Err(cancelled_event("local inference cancelled"));
-    }
-
-    tokio::select! {
-        () = cancellation_token.cancelled() => Err(cancelled_event("local inference cancelled")),
-        result = operation => result,
     }
 }
 
@@ -1035,12 +1009,15 @@ fn local_stream<'a>(
     cancellation_token: CancellationToken,
 ) -> impl Stream<Item = AssistantMessageEvent> + Send + 'a {
     stream::once(async move {
-        if let Err(event) = race_pre_stream_cancellation(&cancellation_token, async {
-            local_model
-                .ensure_ready()
-                .await
-                .map_err(|e| AssistantMessageEvent::error(format!("local model not ready: {e}")))
-        })
+        if let Err(event) = swink_agent::race_pre_stream_cancellation(
+            &cancellation_token,
+            "local inference cancelled",
+            async {
+                local_model.ensure_ready().await.map_err(|e| {
+                    AssistantMessageEvent::error(format!("local model not ready: {e}"))
+                })
+            },
+        )
         .await
         {
             return boxed_event_stream(vec![AssistantMessageEvent::Start, event]);

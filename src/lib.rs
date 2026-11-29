@@ -147,7 +147,8 @@ pub use stream::{
     AssistantMessageDelta, AssistantMessageEvent, CacheStrategy, MapOptionsStreamFn, MappedOptions,
     OnRateLimit, OnRawPayload, RateLimitSnapshot, ReasoningEffort, ResponseFormat,
     ServingOptionSupport, ServingOptions, StreamErrorKind, StreamFn, StreamOptions,
-    StreamTransport, accumulate_message, sanitize_incomplete_tool_calls, stream_owned,
+    StreamTransport, accumulate_message, race_pre_stream_cancellation,
+    sanitize_incomplete_tool_calls, stream_owned,
 };
 pub use stream_middleware::StreamMiddleware;
 pub use sub_agent::SubAgent;

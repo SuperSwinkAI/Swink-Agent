@@ -71,42 +71,6 @@ fn pre_stream_error_prefixes_start() {
     ));
 }
 
-#[test]
-fn cancelled_error_uses_aborted_stop_reason() {
-    let event = cancelled_error("cancelled");
-    assert!(matches!(
-        event,
-        swink_agent::AssistantMessageEvent::Error {
-            stop_reason: swink_agent::StopReason::Aborted,
-            ..
-        }
-    ));
-}
-
-#[cfg(any(
-    feature = "ollama",
-    feature = "azure",
-    feature = "proxy",
-    feature = "gemini",
-    feature = "bedrock"
-))]
-#[tokio::test]
-async fn race_pre_stream_cancellation_short_circuits() {
-    let token = CancellationToken::new();
-    token.cancel();
-
-    let result =
-        race_pre_stream_cancellation(&token, "cancelled", async { Ok::<_, _>("ok") }).await;
-
-    assert!(matches!(
-        result,
-        Err(swink_agent::AssistantMessageEvent::Error {
-            stop_reason: swink_agent::StopReason::Aborted,
-            ..
-        })
-    ));
-}
-
 #[tokio::test]
 async fn read_error_body_returns_aborted_when_cancelled_mid_body() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
