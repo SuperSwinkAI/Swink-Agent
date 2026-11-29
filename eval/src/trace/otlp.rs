@@ -59,6 +59,7 @@ pub struct OtlpHttpTraceProvider {
     inner: Arc<Inner>,
 }
 
+#[derive(Clone)]
 struct Inner {
     http: Client,
     base_url: String,
@@ -154,23 +155,6 @@ impl OtlpHttpTraceProvider {
     #[must_use]
     pub fn session_attribute(&self) -> &str {
         &self.inner.session_attribute
-    }
-}
-
-// `Inner` holds no `reqwest`-owned mutex and each field is trivially clone.
-// Declaring Clone manually avoids the "cannot be automatically derived"
-// friction of having `Client` in the struct and keeps `Arc::make_mut`
-// happy in the builder methods above.
-impl Clone for Inner {
-    fn clone(&self) -> Self {
-        Self {
-            http: self.http.clone(),
-            base_url: self.base_url.clone(),
-            path: self.path.clone(),
-            session_attribute: self.session_attribute.clone(),
-            session_query_param: self.session_query_param.clone(),
-            bearer_token: self.bearer_token.clone(),
-        }
     }
 }
 
@@ -448,9 +432,9 @@ fn otlp_span_to_span_data(
     scope_name: &str,
     scope_version: Option<&str>,
 ) -> SpanData {
-    let trace_id = hex_trace_id(&span.trace_id).unwrap_or(TraceId::INVALID);
-    let span_id = hex_span_id(&span.span_id).unwrap_or(SpanId::INVALID);
-    let parent_span_id = hex_span_id(&span.parent_span_id).unwrap_or(SpanId::INVALID);
+    let trace_id = TraceId::from_hex(&span.trace_id).unwrap_or(TraceId::INVALID);
+    let span_id = SpanId::from_hex(&span.span_id).unwrap_or(SpanId::INVALID);
+    let parent_span_id = SpanId::from_hex(&span.parent_span_id).unwrap_or(SpanId::INVALID);
     let span_context = SpanContext::new(
         trace_id,
         span_id,
@@ -519,59 +503,6 @@ fn kv_to_keyvalue(kv: OtlpKeyValue) -> Option<KeyValue> {
 
 fn nanos_to_systime(ns: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_nanos(ns)
-}
-
-fn hex_trace_id(hex: &str) -> Option<TraceId> {
-    if hex.is_empty() {
-        return None;
-    }
-    let bytes = decode_hex::<16>(hex)?;
-    Some(TraceId::from_bytes(bytes))
-}
-
-fn hex_span_id(hex: &str) -> Option<SpanId> {
-    if hex.is_empty() {
-        return None;
-    }
-    let bytes = decode_hex::<8>(hex)?;
-    Some(SpanId::from_bytes(bytes))
-}
-
-fn decode_hex<const N: usize>(hex: &str) -> Option<[u8; N]> {
-    // OTLP-JSON encodes ids as lowercase hex without a `0x` prefix,
-    // `2*N` chars wide. Strings shorter than `2*N` are left-padded with
-    // zeros; longer strings fail.
-    if hex.len() > 2 * N {
-        return None;
-    }
-    let mut out = [0u8; N];
-    // Right-align: parse from the back so a short hex id fills the
-    // low-order bytes (matches the OTel big-endian convention).
-    let bytes = hex.as_bytes();
-    let mut i = bytes.len();
-    let mut j = N;
-    while i >= 2 && j >= 1 {
-        let byte = &bytes[i - 2..i];
-        let hi = hex_digit(byte[0])?;
-        let lo = hex_digit(byte[1])?;
-        out[j - 1] = (hi << 4) | lo;
-        i -= 2;
-        j -= 1;
-    }
-    if i == 1 && j >= 1 {
-        let lo = hex_digit(bytes[0])?;
-        out[j - 1] = lo;
-    }
-    Some(out)
-}
-
-fn hex_digit(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

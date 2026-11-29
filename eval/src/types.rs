@@ -14,6 +14,7 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::error::EvalError;
+use crate::hex::hex_lower;
 use crate::score::{Score, Verdict};
 use crate::url_filter::UrlFilter;
 
@@ -893,16 +894,6 @@ impl From<&Attachment> for AttachmentFingerprint {
             Attachment::Url(url) => Self::Url(url.clone()),
         }
     }
-}
-
-fn hex_lower(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        out.push(HEX[(byte >> 4) as usize] as char);
-        out.push(HEX[(byte & 0x0f) as usize] as char);
-    }
-    out
 }
 
 /// Budget constraints for cost and latency governance.

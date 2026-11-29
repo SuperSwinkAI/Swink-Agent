@@ -85,7 +85,7 @@ cargo eval-advanced-no-default-features              # eval advanced-feature no-
 cargo publish --workspace --dry-run --locked --allow-dirty  # packaging / publish-surface preflight
 ```
 
-`just validate` and `just check` run the same canonical gate.
+`just validate` runs the canonical gate.
 
 All commands must pass. Do not edit `CHANGELOG.md` — entries are added by maintainers.
 

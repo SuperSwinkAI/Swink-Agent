@@ -56,6 +56,7 @@ pub mod evaluators;
 mod gate;
 #[cfg(feature = "generation")]
 pub mod generation;
+mod hex;
 pub mod judge;
 mod match_;
 #[cfg(feature = "judge-core")]

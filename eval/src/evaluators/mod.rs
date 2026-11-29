@@ -613,44 +613,7 @@ where
     F: std::future::Future<Output = T> + Send,
     T: Send,
 {
-    use tokio::runtime::{Handle, RuntimeFlavor};
-
-    if Handle::try_current()
-        .is_ok_and(|handle| handle.runtime_flavor() == RuntimeFlavor::MultiThread)
-    {
-        return crate::blocking::block_in_place_on(future);
-    }
-
-    if Handle::try_current().is_ok() {
-        // The scoped judge cancellation lives in a thread-local (see
-        // `crate::judge::with_scoped_judge_cancellation`); capture it here and
-        // re-install it on the helper thread so `judge_with_retry` still
-        // observes runner cancellation when the future is polled over there.
-        let scoped_cancel = crate::judge::scoped_judge_cancellation();
-        return std::thread::scope(|scope| {
-            scope
-                .spawn(move || {
-                    crate::judge::with_scoped_judge_cancellation(scoped_cancel.as_ref(), || {
-                        block_on_future(future)
-                    })
-                })
-                .join()
-                .expect("current-thread evaluator helper panicked")
-        });
-    }
-
-    block_on_future(future)
-}
-
-fn block_on_future<F, T>(future: F) -> T
-where
-    F: std::future::Future<Output = T>,
-{
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("build ephemeral current-thread runtime");
-    rt.block_on(future)
+    crate::blocking::block_on_any(future)
 }
 
 /// Materialize every attachment on the case through the shared attachment
@@ -713,44 +676,7 @@ where
     Fut: std::future::Future<Output = T> + Send,
     T: Send,
 {
-    use tokio::runtime::{Handle, RuntimeFlavor};
-
-    if Handle::try_current()
-        .is_ok_and(|handle| handle.runtime_flavor() == RuntimeFlavor::MultiThread)
-    {
-        return crate::blocking::block_in_place_on(make_future());
-    }
-
-    if Handle::try_current().is_ok() {
-        // Same thread-local hand-off as `block_on`: the scoped judge
-        // cancellation must be re-installed on the helper thread or
-        // `judge_with_retry` sees `None` and ignores runner cancellation.
-        let scoped_cancel = crate::judge::scoped_judge_cancellation();
-        return std::thread::scope(|scope| {
-            scope
-                .spawn(move || {
-                    crate::judge::with_scoped_judge_cancellation(scoped_cancel.as_ref(), || {
-                        block_on_judge_future(make_future)
-                    })
-                })
-                .join()
-                .expect("current-thread judge helper panicked")
-        });
-    }
-
-    block_on_judge_future(make_future)
-}
-
-fn block_on_judge_future<F, Fut, T>(make_future: F) -> T
-where
-    F: FnOnce() -> Fut,
-    Fut: std::future::Future<Output = T>,
-{
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("build current-thread runtime for judge calls");
-    rt.block_on(make_future())
+    crate::blocking::block_on_any(make_future())
 }
 
 /// Sync helper for judge-backed evaluators.

@@ -2,7 +2,7 @@
 #![cfg(test)]
 
 use super::delimiter::partial_prefix_at_end;
-use super::think_tags::ThinkTagParser;
+use super::thought_tags::ThoughtParser;
 use super::*;
 
 fn local_message(role: &str, content: &str) -> crate::convert::LocalMessage {
@@ -230,7 +230,7 @@ async fn token_event_stream_yields_text_before_done() {
 
 #[test]
 fn think_tag_single_chunk() {
-    let mut parser = ThinkTagParser::new();
+    let mut parser = ThoughtParser::think_tags();
     let (thinking, text) =
         parser.process("<think>I need to reason about this.</think>The answer is 42.");
     assert_eq!(thinking.as_deref(), Some("I need to reason about this."));
@@ -239,7 +239,7 @@ fn think_tag_single_chunk() {
 
 #[test]
 fn think_tag_no_tags() {
-    let mut parser = ThinkTagParser::new();
+    let mut parser = ThoughtParser::think_tags();
     let (thinking, text) = parser.process("Hello, world!");
     assert!(thinking.is_none());
     assert_eq!(text.as_deref(), Some("Hello, world!"));
@@ -247,7 +247,7 @@ fn think_tag_no_tags() {
 
 #[test]
 fn think_tag_empty_tags() {
-    let mut parser = ThinkTagParser::new();
+    let mut parser = ThoughtParser::think_tags();
     let (thinking, text) = parser.process("<think></think>Just text.");
     assert!(thinking.is_none());
     assert_eq!(text.as_deref(), Some("Just text."));
@@ -255,7 +255,7 @@ fn think_tag_empty_tags() {
 
 #[test]
 fn think_tag_with_content_before() {
-    let mut parser = ThinkTagParser::new();
+    let mut parser = ThoughtParser::think_tags();
     let (thinking, text) = parser.process("Before <think>reasoning</think> after");
     assert_eq!(thinking.as_deref(), Some("reasoning"));
     assert_eq!(text.as_deref(), Some("Before  after"));
@@ -263,7 +263,7 @@ fn think_tag_with_content_before() {
 
 #[test]
 fn think_tag_cross_chunk_open_and_close() {
-    let mut parser = ThinkTagParser::new();
+    let mut parser = ThoughtParser::think_tags();
     let (t1, txt1) = parser.process("<th");
     assert!(t1.is_none());
     assert!(txt1.is_none());
@@ -283,7 +283,7 @@ fn think_tag_cross_chunk_open_and_close() {
 
 #[test]
 fn think_tag_cross_chunk_with_text_before_open() {
-    let mut parser = ThinkTagParser::new();
+    let mut parser = ThoughtParser::think_tags();
     let (t1, txt1) = parser.process("Before <thi");
     assert!(t1.is_none());
     assert_eq!(txt1.as_deref(), Some("Before "));
@@ -298,7 +298,7 @@ fn think_tag_partial_match_is_utf8_safe() {
     let haystack = "alpha🙂<thi";
     assert_eq!(partial_prefix_at_end(haystack, "<think>"), Some(4));
 
-    let mut parser = ThinkTagParser::new();
+    let mut parser = ThoughtParser::think_tags();
     let (t1, txt1) = parser.process("alpha🙂<thi");
     assert!(t1.is_none());
     assert_eq!(txt1.as_deref(), Some("alpha🙂"));
@@ -790,13 +790,13 @@ fn stream_options_max_tokens_saturates_to_u32() {
 
 #[cfg(feature = "gemma4")]
 mod gemma4_tests {
-    use super::super::channel_thought::ChannelThoughtParser;
     use super::super::delimiter::partial_prefix_at_end;
+    use super::super::thought_tags::ThoughtParser;
     use super::*;
 
     #[test]
     fn channel_thought_single_chunk() {
-        let mut parser = ChannelThoughtParser::new();
+        let mut parser = ThoughtParser::channel_thought();
         let (thinking, text) = parser.process("<|channel>thought\nreasoning here<channel|>");
         assert_eq!(thinking.as_deref(), Some("reasoning here"));
         assert!(text.is_none());
@@ -804,7 +804,7 @@ mod gemma4_tests {
 
     #[test]
     fn channel_thought_cross_chunk_open() {
-        let mut parser = ChannelThoughtParser::new();
+        let mut parser = ThoughtParser::channel_thought();
         let (t1, txt1) = parser.process("<|channel>");
         assert!(t1.is_none());
         assert!(txt1.is_none());
@@ -816,7 +816,7 @@ mod gemma4_tests {
 
     #[test]
     fn channel_thought_cross_chunk_close() {
-        let mut parser = ChannelThoughtParser::new();
+        let mut parser = ThoughtParser::channel_thought();
         let (t1, txt1) = parser.process("<|channel>thought\nsome reasoning<chan");
         assert_eq!(t1.as_deref(), Some("some reasoning"));
         assert!(txt1.is_none());
@@ -828,7 +828,7 @@ mod gemma4_tests {
 
     #[test]
     fn channel_thought_finish_flushes_unclosed_thinking() {
-        let mut parser = ChannelThoughtParser::new();
+        let mut parser = ThoughtParser::channel_thought();
         let (thinking, text) = parser.process("<|channel>thought\nreasoning<chan");
         assert_eq!(thinking.as_deref(), Some("reasoning"));
         assert!(text.is_none());
@@ -846,7 +846,7 @@ mod gemma4_tests {
             Some(6)
         );
 
-        let mut parser = ChannelThoughtParser::new();
+        let mut parser = ThoughtParser::channel_thought();
         let (t1, txt1) = parser.process("alpha🙂<|chan");
         assert!(t1.is_none());
         assert_eq!(txt1.as_deref(), Some("alpha🙂"));
@@ -858,7 +858,7 @@ mod gemma4_tests {
 
     #[test]
     fn channel_thought_no_delimiters() {
-        let mut parser = ChannelThoughtParser::new();
+        let mut parser = ThoughtParser::channel_thought();
         let (thinking, text) = parser.process("Hello, world!");
         assert!(thinking.is_none());
         assert_eq!(text.as_deref(), Some("Hello, world!"));
@@ -866,7 +866,7 @@ mod gemma4_tests {
 
     #[test]
     fn channel_thought_multiple_blocks() {
-        let mut parser = ChannelThoughtParser::new();
+        let mut parser = ThoughtParser::channel_thought();
         let input = "<|channel>thought\nfirst<channel|><|channel>thought\nsecond<channel|>";
         let (thinking, text) = parser.process(input);
         assert_eq!(thinking.as_deref(), Some("firstsecond"));
@@ -875,7 +875,7 @@ mod gemma4_tests {
 
     #[test]
     fn channel_thought_mixed_text_and_thinking() {
-        let mut parser = ChannelThoughtParser::new();
+        let mut parser = ThoughtParser::channel_thought();
 
         let (t1, txt1) = parser.process("before ");
         assert!(t1.is_none());
@@ -984,7 +984,7 @@ mod gemma4_tests {
 
     #[test]
     fn tool_call_with_thinking() {
-        let mut think_parser = ChannelThoughtParser::new();
+        let mut think_parser = ThoughtParser::channel_thought();
         let input = r#"<|channel>thought
 reasoning<channel|><|tool_call>call:read_file{"path":"foo.rs"}<tool_call|>"#;
         let (thinking, text_opt) = think_parser.process(input);
@@ -1070,7 +1070,7 @@ reasoning<channel|><|tool_call>call:read_file{"path":"foo.rs"}<tool_call|>"#;
 
     #[test]
     fn channel_thought_delimiter_in_text() {
-        let mut parser = ChannelThoughtParser::new();
+        let mut parser = ThoughtParser::channel_thought();
         let (thinking, text) = parser.process("The format is <|channel>thought end");
         assert!(thinking.is_none());
         assert!(text.is_some());

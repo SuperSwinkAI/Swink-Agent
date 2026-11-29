@@ -1,7 +1,7 @@
 //! Shared OpenAI-compatible transport layer.
 //!
 //! Provides [`prepare_oai_request`] for building standard request bodies and
-//! [`oai_send_and_parse`] for the shared HTTP send → error classification →
+//! [`oai_send_and_parse_with_options`] for the shared HTTP send → error classification →
 //! SSE parsing pipeline. Together they eliminate the duplicated request/send/
 //! status/parse shell across OpenAI-protocol adapters (`OpenAI`, Azure, Mistral,
 //! xAI).
@@ -185,14 +185,17 @@ impl OaiAdapterShell {
         );
 
         let provider = self.provider;
-        Box::pin(oai_send_and_parse(
+        Box::pin(oai_send_and_parse_with_options(
             request,
             provider,
-            Some(model.model_id.as_str()),
             cancellation_token,
-            options.on_raw_payload.clone(),
-            options.on_rate_limit.clone(),
             move |status, body| classify_oai_error_body(status, body, provider),
+            OaiTransportOptions {
+                model_id: Some(model.model_id.as_str()),
+                on_raw_payload: options.on_raw_payload.clone(),
+                on_rate_limit: options.on_rate_limit.clone(),
+                parser_options: OaiParserOptions::default(),
+            },
         ))
     }
 }
@@ -334,7 +337,7 @@ fn oai_response_format(options: &StreamOptions) -> Option<serde_json::Value> {
 ///
 /// `allow(dead_code)`: live only when a consuming adapter feature is enabled,
 /// so it is dead under feature combinations that pull in none of them (same
-/// rationale as [`oai_send_and_parse`] below). This also keeps the
+/// rationale as [`oai_send_and_parse_with_options`] below). This also keeps the
 /// `OaiChatRequest`/`OaiStreamOptions` bodies it constructs reachable.
 #[allow(dead_code)]
 pub fn prepare_oai_request(
@@ -397,30 +400,6 @@ pub fn prepare_oai_request(
 /// error conditions (e.g., Azure content filter violations). Return
 /// `Some(event)` to override the default classification, `None` to fall
 /// through to standard HTTP status mapping.
-#[allow(dead_code)]
-pub fn oai_send_and_parse<'a>(
-    request: reqwest::RequestBuilder,
-    provider: &'static str,
-    model_id: Option<&'a str>,
-    cancellation_token: tokio_util::sync::CancellationToken,
-    on_raw_payload: Option<swink_agent::OnRawPayload>,
-    on_rate_limit: Option<swink_agent::OnRateLimit>,
-    classify_error: impl Fn(u16, &str) -> Option<AssistantMessageEvent> + Send + 'a,
-) -> impl Stream<Item = AssistantMessageEvent> + Send + 'a {
-    oai_send_and_parse_with_options(
-        request,
-        provider,
-        cancellation_token,
-        classify_error,
-        OaiTransportOptions {
-            model_id,
-            on_raw_payload,
-            on_rate_limit,
-            parser_options: OaiParserOptions::default(),
-        },
-    )
-}
-
 pub(crate) fn oai_send_and_parse_with_options<'a>(
     request: reqwest::RequestBuilder,
     provider: &'static str,

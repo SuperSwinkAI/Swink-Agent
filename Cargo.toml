@@ -180,11 +180,9 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "rt-multi-thread", "sync", "time"] }
 tokio-util.workspace = true
 futures.workspace = true
-tokio-stream.workspace = true
 jsonschema.workspace = true
 schemars.workspace = true
 regex.workspace = true
-rand.workspace = true
 tracing.workspace = true
 bytes = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }

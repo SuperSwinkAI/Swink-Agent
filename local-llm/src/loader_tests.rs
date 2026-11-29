@@ -24,21 +24,21 @@ impl LoaderBackend for FailingBackend {
     fn download(
         config: &Self::Config,
         _progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Artifact, LocalModelError>> + Send + '_>> {
+    ) -> impl Future<Output = Result<Self::Artifact, LocalModelError>> + Send {
         config.download_attempts.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async {
+        async {
             Err(LocalModelError::download(io::Error::other(
                 "synthetic download failure",
             )))
-        })
+        }
     }
 
-    fn build(
+    async fn build(
         _config: &Self::Config,
         _artifact: Self::Artifact,
         _progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Runner, LocalModelError>> + Send + '_>> {
-        Box::pin(async { unreachable!("failing backend never builds") })
+    ) -> Result<Self::Runner, LocalModelError> {
+        unreachable!("failing backend never builds")
     }
 
     fn label() -> &'static str {
@@ -61,9 +61,9 @@ impl LoaderBackend for FlakyBackend {
     fn download(
         config: &Self::Config,
         _progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Artifact, LocalModelError>> + Send + '_>> {
+    ) -> impl Future<Output = Result<Self::Artifact, LocalModelError>> + Send {
         let attempt = config.download_attempts.fetch_add(1, Ordering::SeqCst) + 1;
-        Box::pin(async move {
+        async move {
             if attempt == 1 {
                 Err(LocalModelError::download(io::Error::other(
                     "synthetic transient failure",
@@ -71,15 +71,15 @@ impl LoaderBackend for FlakyBackend {
             } else {
                 Ok(())
             }
-        })
+        }
     }
 
-    fn build(
+    async fn build(
         _config: &Self::Config,
         _artifact: Self::Artifact,
         _progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Runner, LocalModelError>> + Send + '_>> {
-        Box::pin(async { Ok(()) })
+    ) -> Result<Self::Runner, LocalModelError> {
+        Ok(())
     }
 
     fn label() -> &'static str {
@@ -124,30 +124,30 @@ impl LoaderBackend for BlockingBackend {
     fn download(
         config: &Self::Config,
         _progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Artifact, LocalModelError>> + Send + '_>> {
+    ) -> impl Future<Output = Result<Self::Artifact, LocalModelError>> + Send {
         config.download_attempts.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async move {
+        async move {
             if config.block_download_once.swap(false, Ordering::SeqCst) {
                 config.download_started.notify_waiters();
                 config.release_download.notified().await;
             }
             Ok(())
-        })
+        }
     }
 
     fn build(
         config: &Self::Config,
         _artifact: Self::Artifact,
         _progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Runner, LocalModelError>> + Send + '_>> {
+    ) -> impl Future<Output = Result<Self::Runner, LocalModelError>> + Send {
         config.build_attempts.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async move {
+        async move {
             if config.block_build_once.swap(false, Ordering::SeqCst) {
                 config.build_started.notify_waiters();
                 config.release_build.notified().await;
             }
             Ok(())
-        })
+        }
     }
 
     fn label() -> &'static str {
@@ -171,37 +171,6 @@ fn loader_state_debug() {
     }
 }
 
-#[test]
-fn public_loader_state_eq() {
-    assert_eq!(PublicLoaderState::Unloaded, PublicLoaderState::Unloaded);
-    assert_eq!(PublicLoaderState::Ready, PublicLoaderState::Ready);
-    assert_eq!(
-        PublicLoaderState::Failed("x".into()),
-        PublicLoaderState::Failed("x".into())
-    );
-    assert_ne!(PublicLoaderState::Unloaded, PublicLoaderState::Ready);
-}
-
-#[test]
-fn classify_states() {
-    assert!(matches!(
-        classify::<()>(&LoaderState::Unloaded),
-        StateClass::Unloaded
-    ));
-    assert!(matches!(
-        classify::<()>(&LoaderState::Downloading),
-        StateClass::Waiting
-    ));
-    assert!(matches!(
-        classify::<()>(&LoaderState::Loading),
-        StateClass::Waiting
-    ));
-    assert!(matches!(
-        classify::<()>(&LoaderState::Failed { error: "e".into() }),
-        StateClass::Failed
-    ));
-}
-
 #[tokio::test]
 async fn wait_until_ready_returns_when_unload_resets_loader() {
     let loader = LazyLoader::<FailingBackend>::new(FailingConfig {
@@ -223,7 +192,7 @@ async fn wait_until_ready_returns_when_unload_resets_loader() {
 
     let result = waiter.await.expect("wait task should join");
     assert!(result.is_ok(), "wait_until_ready() timed out after unload");
-    assert_eq!(loader.public_state().await, PublicLoaderState::Unloaded);
+    assert_eq!(loader.public_state().await, ModelState::Unloaded);
 }
 
 #[tokio::test]
@@ -357,7 +326,7 @@ async fn cancelling_download_wakes_waiters_and_allows_retry() {
         .await
         .expect("cancelled download state should allow retry");
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
-    assert_eq!(loader.public_state().await, PublicLoaderState::Ready);
+    assert_eq!(loader.public_state().await, ModelState::Ready);
 }
 
 #[tokio::test]
@@ -401,5 +370,5 @@ async fn cancelling_build_wakes_waiters_and_allows_retry() {
         .await
         .expect("cancelled build state should allow retry");
     assert_eq!(builds.load(Ordering::SeqCst), 2);
-    assert_eq!(loader.public_state().await, PublicLoaderState::Ready);
+    assert_eq!(loader.public_state().await, ModelState::Ready);
 }

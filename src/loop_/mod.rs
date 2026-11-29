@@ -22,7 +22,6 @@ use std::sync::Arc;
 
 use futures::Stream;
 use tokio::sync::mpsc;
-use tokio_stream::wrappers::ReceiverStream;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, info, info_span};
 
@@ -32,14 +31,6 @@ use crate::types::{AgentMessage, AssistantMessage, ModelSpec, StopReason};
 use crate::util::now_timestamp;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-
-/// Sentinel value used to signal context overflow between `handle_stream_result`
-/// and `run_single_turn`.
-#[deprecated(
-    note = "Overflow recovery now happens in-place in run_single_turn. Retained for backward compatibility."
-)]
-#[allow(dead_code)]
-pub const CONTEXT_OVERFLOW_SENTINEL: &str = "__context_overflow__";
 
 /// Channel capacity for agent events. Sized to handle burst streaming
 /// without backpressure under normal operation.
@@ -116,7 +107,7 @@ fn run_loop(
     config: AgentLoopConfig,
     cancellation_token: CancellationToken,
 ) -> Pin<Box<dyn Stream<Item = AgentEvent> + Send>> {
-    let (tx, rx) = mpsc::channel::<AgentEvent>(EVENT_CHANNEL_CAPACITY);
+    let (tx, mut rx) = mpsc::channel::<AgentEvent>(EVENT_CHANNEL_CAPACITY);
 
     tokio::spawn(async move {
         run_loop_inner(
@@ -130,7 +121,7 @@ fn run_loop(
         .await;
     });
 
-    Box::pin(ReceiverStream::new(rx))
+    Box::pin(futures::stream::poll_fn(move |cx| rx.poll_recv(cx)))
 }
 
 /// Send an event through the channel. Returns false if the receiver is dropped.

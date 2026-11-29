@@ -200,7 +200,7 @@ struct GeminiToolCallState {
 #[derive(Debug, Default)]
 struct GeminiStreamState {
     /// Shared block lifecycle accumulator (index allocation, open/close, drain).
-    blocks: crate::block_accumulator::BlockAccumulator,
+    blocks: swink_agent::stream_assembly::BlockAccumulator,
     /// Provider tool-call identity → harness state.  Kept for argument diffing
     /// and delta event emission; block lifecycle is owned by `blocks`.
     tool_calls: HashMap<String, GeminiToolCallState>,
@@ -668,7 +668,7 @@ fn parse_sse_stream(
                     );
                 }
                 let mut events = state.emit_final_tool_deltas();
-                events.extend(crate::finalize::finalize_blocks(state));
+                events.extend(swink_agent::stream_assembly::finalize_blocks(state));
                 events.push(AssistantMessageEvent::Done {
                     stop_reason: state.stop_reason.unwrap_or(StopReason::Stop),
                     usage: state.usage.clone(),
@@ -683,7 +683,7 @@ fn parse_sse_stream(
                     return SseAction::Done(Vec::new());
                 }
                 let mut events = state.emit_final_tool_deltas();
-                events.extend(crate::finalize::finalize_blocks(state));
+                events.extend(swink_agent::stream_assembly::finalize_blocks(state));
                 events.push(AssistantMessageEvent::Done {
                     stop_reason: state.stop_reason.unwrap_or({
                         if state.saw_tool_call {
@@ -944,7 +944,7 @@ impl GeminiStreamState {
         } else {
             Vec::new()
         };
-        events.extend(crate::finalize::finalize_blocks(self));
+        events.extend(swink_agent::stream_assembly::finalize_blocks(self));
         events.push(event);
         events
     }
@@ -962,7 +962,7 @@ impl GeminiStreamState {
 
     /// Emit a single [`AssistantMessageEvent::ToolCallDelta`] per buffered tool
     /// call carrying the complete final arguments snapshot.  Must be called
-    /// **before** [`finalize_blocks`](crate::finalize::finalize_blocks) (which
+    /// **before** [`finalize_blocks`](swink_agent::stream_assembly::finalize_blocks) (which
     /// drains and clears the tool-call map).
     fn emit_final_tool_deltas(&self) -> Vec<AssistantMessageEvent> {
         let mut ordered_tool_calls: Vec<_> = self
@@ -982,11 +982,11 @@ impl GeminiStreamState {
     }
 }
 
-impl crate::finalize::StreamFinalize for GeminiStreamState {
-    fn drain_open_blocks(&mut self) -> Vec<crate::finalize::OpenBlock> {
+impl swink_agent::stream_assembly::StreamFinalize for GeminiStreamState {
+    fn drain_open_blocks(&mut self) -> Vec<swink_agent::stream_assembly::OpenBlock> {
         // Clear per-chunk bookkeeping; block lifecycle is owned by `blocks`.
         self.tool_calls.clear();
-        crate::finalize::StreamFinalize::drain_open_blocks(&mut self.blocks)
+        swink_agent::stream_assembly::StreamFinalize::drain_open_blocks(&mut self.blocks)
     }
 }
 

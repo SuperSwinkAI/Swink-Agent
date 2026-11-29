@@ -139,10 +139,7 @@ impl EvalsTelemetry {
             ]);
         let span = self.tracer.build_with_context(builder, &parent);
         let cx = parent.with_span(span);
-        RunSetSpan {
-            context: cx,
-            set_id: eval_set.id.clone(),
-        }
+        RunSetSpan { context: cx }
     }
 
     /// Start a per-case span as a child of the supplied run-set context.
@@ -191,8 +188,6 @@ impl EvalsTelemetry {
 /// RAII-style handle for the root `swink.eval.run_set` span.
 pub(crate) struct RunSetSpan {
     context: Context,
-    #[allow(dead_code)] // stashed for future per-span correlation logging
-    set_id: String,
 }
 
 /// Cloneable reference to the run-set context used by per-case futures.
@@ -239,13 +234,6 @@ pub(crate) struct CaseSpan {
 }
 
 impl CaseSpan {
-    /// Borrow the underlying OTel [`Context`]. Exposed so the runner can
-    /// parent evaluator spans off the case span.
-    #[allow(dead_code)]
-    pub(crate) fn context(&self) -> &Context {
-        &self.context
-    }
-
     /// Record the final verdict + duration and end the span. On failure the
     /// span receives `Status::error` plus an `exception` event whose message
     /// summarises every failing metric (FR-035).

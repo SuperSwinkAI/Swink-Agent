@@ -22,7 +22,7 @@ required-features = ["cli"]
 
 [features]
 default = ["cli"]
-cli = ["dep:clap", "dep:tracing-subscriber", "dep:tracing-appender", "dep:dirs"]
+cli = ["dep:clap"]
 
 [dependencies]
 swink-agent = { path = "..", version = "0.14.4", default-features = false }
@@ -32,9 +32,6 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
 serde_json.workspace = true
 tracing.workspace = true
 clap = { workspace = true, optional = true }
-tracing-subscriber = { workspace = true, features = ["env-filter"], optional = true }
-tracing-appender = { workspace = true, optional = true }
-dirs = { workspace = true, optional = true }
 
 [dev-dependencies]
 swink-agent = { path = "..", default-features = false, features = ["testkit"] }

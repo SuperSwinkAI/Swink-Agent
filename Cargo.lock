@@ -4971,7 +4971,6 @@ dependencies = [
  "opentelemetry_sdk",
  "pretty_assertions",
  "proptest",
- "rand 0.10.4",
  "regex",
  "schemars",
  "serde",
@@ -4982,7 +4981,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tiktoken-rs",
  "tokio",
- "tokio-stream",
  "tokio-util",
  "toml",
  "tracing",
@@ -5069,6 +5067,7 @@ version = "0.14.4"
 dependencies = [
  "askama",
  "backon",
+ "chrono",
  "clap",
  "futures",
  "jsonschema",
@@ -5322,7 +5321,6 @@ name = "swink-agent-tui-remote"
 version = "0.14.4"
 dependencies = [
  "clap",
- "dirs",
  "serde_json",
  "swink-agent",
  "swink-agent-rpc",
@@ -5330,8 +5328,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-appender",
- "tracing-subscriber",
 ]
 
 [[package]]

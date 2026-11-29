@@ -31,7 +31,7 @@ use tokio_util::sync::CancellationToken;
 
 use swink_agent::{AssistantMessageEvent, StopReason};
 
-use crate::finalize::StreamFinalize;
+use swink_agent::stream_assembly::StreamFinalize;
 
 /// Parsed SSE line.
 #[non_exhaustive]
@@ -518,7 +518,7 @@ where
         state,
         on_item,
         move |state| {
-            let mut events = crate::finalize::finalize_blocks(state);
+            let mut events = swink_agent::stream_assembly::finalize_blocks(state);
             events.push(AssistantMessageEvent::Error {
                 stop_reason: StopReason::Aborted,
                 error_message: cancel_message.to_string(),

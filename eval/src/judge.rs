@@ -45,6 +45,8 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
+use crate::hex::hex_lower;
+
 pub use crate::url_filter::{DefaultUrlFilter, UrlFilter};
 
 /// Maximum retry attempts allowed for judge dispatch.
@@ -358,16 +360,6 @@ impl Drop for JudgeCache {
 fn update_with_len_prefixed_bytes(hasher: &mut Sha256, bytes: &[u8]) {
     hasher.update(bytes.len().to_le_bytes());
     hasher.update(bytes);
-}
-
-fn hex_lower(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        out.push(HEX[(byte >> 4) as usize] as char);
-        out.push(HEX[(byte & 0x0f) as usize] as char);
-    }
-    out
 }
 
 fn cache_key_from_path(path: &Path) -> Option<CacheKey> {

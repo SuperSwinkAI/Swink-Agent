@@ -38,11 +38,11 @@ use swink_agent::{
 };
 
 use crate::base::AdapterBase;
-use crate::block_accumulator::BlockAccumulator;
 use crate::sse::{
     SSE_PROTOCOL_ERROR_EVENT, SSE_TRANSPORT_ERROR_EVENT, SseAction, SseEvent, sse_adapter_stream,
     sse_paired_events_with_callback,
 };
+use swink_agent::stream_assembly::BlockAccumulator;
 
 /// Default `instructions` when the context carries no system prompt. The
 /// Codex backend rejects an empty string, so this is never omitted.
@@ -436,17 +436,17 @@ struct ResponsesState {
     finished: bool,
 }
 
-impl crate::finalize::StreamFinalize for ResponsesState {
-    fn drain_open_blocks(&mut self) -> Vec<crate::finalize::OpenBlock> {
+impl swink_agent::stream_assembly::StreamFinalize for ResponsesState {
+    fn drain_open_blocks(&mut self) -> Vec<swink_agent::stream_assembly::OpenBlock> {
         self.tools.clear();
-        crate::finalize::StreamFinalize::drain_open_blocks(&mut self.blocks)
+        swink_agent::stream_assembly::StreamFinalize::drain_open_blocks(&mut self.blocks)
     }
 }
 
 impl ResponsesState {
     fn terminal(&mut self, event: AssistantMessageEvent) -> Vec<AssistantMessageEvent> {
         self.finished = true;
-        let mut events = crate::finalize::finalize_blocks(self);
+        let mut events = swink_agent::stream_assembly::finalize_blocks(self);
         events.push(event);
         events
     }

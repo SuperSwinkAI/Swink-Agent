@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::hex::hex_lower;
 use crate::types::Invocation;
 
 /// An [`Invocation`] wrapped with a hash chain for tamper detection.
@@ -67,15 +68,7 @@ impl AuditedInvocation {
 }
 
 fn hex_sha256(data: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(data);
-    let hash = hasher.finalize();
-    let mut out = String::with_capacity(hash.len() * 2);
-    for byte in hash {
-        use std::fmt::Write as _;
-        let _ = write!(&mut out, "{byte:02x}");
-    }
-    out
+    hex_lower(&Sha256::digest(data))
 }
 
 fn compute_chain_hash(turn_hashes: &[String]) -> String {

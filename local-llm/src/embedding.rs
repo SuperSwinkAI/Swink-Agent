@@ -4,15 +4,13 @@
 //! providing the embedding-specific build logic (via `llama-cpp-2`) as a
 //! `LoaderBackend` implementation.
 
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 
-use tracing::{debug, error, info};
+use tracing::debug;
 
-use crate::download::resolve_model_path;
 use crate::error::LocalModelError;
 use crate::loader::{LazyLoader, LoaderBackend, LoaderState};
+use crate::model::{download_gguf, load_runner};
 use crate::preset::{ModelPreset, default_embedding_config};
 use crate::progress::ProgressCallbackFn;
 use crate::runner::{LlamaRunner, RunnerConfig};
@@ -69,56 +67,30 @@ impl LoaderBackend for EmbeddingBackend {
     type Artifact = std::path::PathBuf;
     type Runner = Arc<LlamaRunner>;
 
-    fn download(
+    async fn download(
         config: &EmbeddingConfig,
         progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Artifact, LocalModelError>> + Send + '_>> {
-        Box::pin(async move {
-            info!(repo = %config.repo_id, "downloading embedding model");
-
-            let model_path = resolve_model_path(&config.repo_id, &config.filename, progress_cb)
-                .await
-                .map_err(|e| {
-                    error!(error = %e, "embedding model download failed");
-                    LocalModelError::download(e)
-                })?;
-
-            debug!(path = %model_path.display(), "embedding model downloaded");
-            Ok(model_path)
-        })
+    ) -> Result<Self::Artifact, LocalModelError> {
+        download_gguf(
+            &config.repo_id,
+            &config.filename,
+            progress_cb,
+            Self::label(),
+        )
+        .await
     }
 
-    fn build(
+    async fn build(
         _config: &EmbeddingConfig,
         artifact: Self::Artifact,
         progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Runner, LocalModelError>> + Send + '_>> {
-        Box::pin(async move {
-            let runner_config = RunnerConfig {
-                context_length: 2048,
-                gpu_layers: 0,
-                ..RunnerConfig::default()
-            };
-
-            let model_path = artifact;
-            let build_result = tokio::task::spawn_blocking(move || {
-                LlamaRunner::load_with_progress(&model_path, runner_config, progress_cb.as_ref())
-            })
-            .await;
-
-            match build_result {
-                Ok(Ok(runner)) => Ok(Arc::new(runner)),
-                Ok(Err(e)) => {
-                    error!(error = %e, "embedding model loading failed");
-                    Err(e)
-                }
-                Err(join_err) => {
-                    let msg = format!("embedding model loading panicked: {join_err}");
-                    error!(%msg);
-                    Err(LocalModelError::loading_message(msg))
-                }
-            }
-        })
+    ) -> Result<Self::Runner, LocalModelError> {
+        let runner_config = RunnerConfig {
+            context_length: 2048,
+            gpu_layers: 0,
+            ..RunnerConfig::default()
+        };
+        load_runner(artifact, runner_config, progress_cb, Self::label()).await
     }
 
     fn label() -> &'static str {

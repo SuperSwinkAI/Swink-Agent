@@ -6,40 +6,6 @@ use std::sync::Arc as StdArc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Notify;
 
-struct CountingJudge {
-    calls: AtomicUsize,
-}
-
-impl JudgeClient for CountingJudge {
-    fn judge<'a>(&'a self, _prompt: &'a str) -> swink_agent_eval::JudgeFuture<'a> {
-        Box::pin(async move {
-            self.calls.fetch_add(1, Ordering::SeqCst);
-            Ok(JudgeVerdict::new(1.0, true))
-        })
-    }
-}
-
-#[tokio::test]
-async fn batched_dispatch_preserves_order_and_chunks() {
-    let inner = Arc::new(CountingJudge {
-        calls: AtomicUsize::new(0),
-    });
-    let batched = BatchedJudgeClient::new(inner.clone(), 2).expect("valid batch size");
-    let prompts = vec![
-        "a".to_string(),
-        "b".to_string(),
-        "c".to_string(),
-        "d".to_string(),
-        "e".to_string(),
-    ];
-    let results = batched.judge_batch(&prompts).await;
-    assert_eq!(results.len(), prompts.len());
-    assert_eq!(inner.calls.load(Ordering::SeqCst), prompts.len());
-    for r in results {
-        assert!(r.is_ok());
-    }
-}
-
 #[test]
 fn block_on_judge_owns_runtime_without_ambient_tokio() {
     let result = block_on_judge(async { Ok(JudgeVerdict::new(0.7, true).with_reason("ok")) })
@@ -63,30 +29,6 @@ fn block_on_judge_owns_runtime_inside_current_thread_runtime() {
 
     assert!(result.pass);
     assert!((result.score - 1.0).abs() < f64::EPSILON);
-}
-
-#[test]
-fn batch_size_zero_rejected() {
-    let inner: Arc<dyn JudgeClient> = Arc::new(CountingJudge {
-        calls: AtomicUsize::new(0),
-    });
-    let err = BatchedJudgeClient::new(inner, 0).expect_err("must reject zero");
-    match err {
-        JudgeError::Other(msg) => assert!(msg.contains("batch_size")),
-        other => panic!("unexpected error: {other:?}"),
-    }
-}
-
-#[test]
-fn batch_size_above_cap_rejected() {
-    let inner: Arc<dyn JudgeClient> = Arc::new(CountingJudge {
-        calls: AtomicUsize::new(0),
-    });
-    let err = BatchedJudgeClient::new(inner, MAX_BATCH_SIZE + 1).expect_err("must reject");
-    match err {
-        JudgeError::Other(msg) => assert!(msg.contains("batch_size")),
-        other => panic!("unexpected error: {other:?}"),
-    }
 }
 
 #[test]

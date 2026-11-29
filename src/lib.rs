@@ -43,8 +43,7 @@ mod noop_tool;
 mod orchestrator;
 #[cfg(feature = "otel")]
 pub mod otel;
-#[doc(hidden)]
-pub mod pause_state;
+mod pause_state;
 #[cfg(feature = "plugins")]
 pub(crate) mod plugin;
 pub(crate) mod policy;

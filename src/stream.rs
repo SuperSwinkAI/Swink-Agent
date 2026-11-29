@@ -975,7 +975,7 @@ pub fn stream_owned(
     options: StreamOptions,
     cancellation_token: CancellationToken,
 ) -> Pin<Box<dyn Stream<Item = AssistantMessageEvent> + Send + 'static>> {
-    let (tx, rx) = tokio::sync::mpsc::channel(16);
+    let (tx, mut rx) = tokio::sync::mpsc::channel(16);
     tokio::spawn(async move {
         use futures::StreamExt as _;
         let mut events = stream_fn.stream(&model, &context, &options, cancellation_token);
@@ -985,7 +985,7 @@ pub fn stream_owned(
             }
         }
     });
-    Box::pin(tokio_stream::wrappers::ReceiverStream::new(rx))
+    Box::pin(futures::stream::poll_fn(move |cx| rx.poll_recv(cx)))
 }
 
 /// Outcome of a [`MapOptionsStreamFn`] rewrite callback.

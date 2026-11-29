@@ -17,7 +17,7 @@
 - **Terminal finalization** — all exit paths (done, error, cancel, EOF) must drain parser buffers. `FinishReason::Length` preserves incomplete tool calls for core recovery. `TokenEvent::Error` drains open blocks before emitting.
 - **Cancellation** — check token before `ensure_ready()`, race readiness via `tokio::select!`, emit `StopReason::Aborted`.
 - **SmolLM3 `<think>` parsing** is stateful across chunks — flushes partial delimiter fragments on terminal paths.
-- **Gemma 4 thinking** — `ChannelThoughtParser` handles `<|channel>thought\n...<channel|>` (4-state machine).
+- **Gemma 4 thinking** — `ThoughtParser::channel_thought()` (same 4-state machine as `<think>`) handles `<|channel>thought\n...<channel|>`.
 - **Gemma 4 tool calls** — `ToolCallParser` handles `<|tool_call>call:{name}{args}<tool_call|>`. IDs are UUIDs.
 - **Partial delimiter matching must be UTF-8 safe** — only slice at character boundaries.
 - **`LazyLoader` waiters** — `wait_until_ready()` returns on `Unloaded`/`Failed`/`Ready`; `ensure_ready()` re-checks after every wakeup.

@@ -1,6 +1,8 @@
 //! Tests for `langfuse`.
 #![cfg(test)]
 
+use opentelemetry::Value;
+
 use super::*;
 
 #[test]

@@ -38,9 +38,6 @@ mod credentials;
 
 #[cfg(feature = "cli")]
 pub mod wizard;
-#[cfg(not(feature = "cli"))]
-#[allow(dead_code)]
-mod wizard;
 
 use crossterm::{
     event::{DisableMouseCapture, EnableMouseCapture},
@@ -48,7 +45,8 @@ use crossterm::{
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 use ratatui::{Terminal, backend::CrosstermBackend};
-use std::io;
+use std::io::{self, IsTerminal};
+use std::path::PathBuf;
 use std::pin::Pin;
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
@@ -113,6 +111,45 @@ pub fn restore_terminal() -> io::Result<()> {
     disable_raw_mode()?;
     execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
     Ok(())
+}
+
+/// Prepare a terminal binary to run the TUI.
+///
+/// Exits with an error if stdout is not a TTY, routes `tracing` output to a
+/// daily-rolling `log_file` under the `swink-agent/logs` config directory
+/// (the TUI owns stdout), and installs a panic hook that restores the
+/// terminal before the panic message is printed. Keep the returned guard
+/// alive for the life of the program so buffered log lines are flushed.
+#[must_use]
+pub fn init_cli(binary: &str, log_file: &str) -> impl Sized {
+    if !io::stdout().is_terminal() {
+        eprintln!("Error: {binary} requires an interactive terminal (TTY).");
+        eprintln!("Cannot run in a non-interactive environment (e.g., piped input/output).");
+        std::process::exit(1);
+    }
+
+    let log_dir = dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("swink-agent")
+        .join("logs");
+    let (non_blocking, guard) =
+        tracing_appender::non_blocking(tracing_appender::rolling::daily(log_dir, log_file));
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::from_default_env()
+                .add_directive("swink_agent=info".parse().unwrap()),
+        )
+        .with_writer(non_blocking)
+        .with_ansi(false)
+        .init();
+
+    let original_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = restore_terminal();
+        original_hook(info);
+    }));
+
+    guard
 }
 
 /// Resolve the system prompt from multiple sources.

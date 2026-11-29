@@ -20,9 +20,9 @@ use swink_agent::{
 };
 
 use crate::base::AdapterBase;
-use crate::block_accumulator::BlockAccumulator;
 use crate::convert::extract_tool_schemas;
 use crate::sse::{SseAction, SseEvent, sse_paired_events_with_callback};
+use swink_agent::stream_assembly::BlockAccumulator;
 
 // ─── Request types ──────────────────────────────────────────────────────────
 
@@ -570,7 +570,7 @@ fn parse_sse_stream(
         "operation cancelled",
         |item, state| match item {
             None => {
-                let mut events = crate::finalize::finalize_blocks(state);
+                let mut events = swink_agent::stream_assembly::finalize_blocks(state);
                 events.push(AssistantMessageEvent::error_network(
                     "Anthropic stream ended unexpectedly",
                 ));
@@ -579,7 +579,7 @@ fn parse_sse_stream(
             Some(SseEvent { event_type, data })
                 if event_type == crate::sse::SSE_TRANSPORT_ERROR_EVENT =>
             {
-                let mut events = crate::finalize::finalize_blocks(state);
+                let mut events = swink_agent::stream_assembly::finalize_blocks(state);
                 events.push(AssistantMessageEvent::error_network(format!(
                     "Anthropic {data}",
                 )));
@@ -588,7 +588,7 @@ fn parse_sse_stream(
             Some(SseEvent { event_type, data })
                 if event_type == crate::sse::SSE_PROTOCOL_ERROR_EVENT =>
             {
-                let mut events = crate::finalize::finalize_blocks(state);
+                let mut events = swink_agent::stream_assembly::finalize_blocks(state);
                 events.push(AssistantMessageEvent::error(format!("Anthropic {data}")));
                 SseAction::Done(events)
             }
@@ -611,7 +611,7 @@ fn malformed_event_parse_error(
     error: &serde_json::Error,
 ) -> Vec<AssistantMessageEvent> {
     error!(event_type, error = %error, "Anthropic SSE JSON parse error");
-    let mut events = crate::finalize::finalize_blocks(state);
+    let mut events = swink_agent::stream_assembly::finalize_blocks(state);
     events.push(AssistantMessageEvent::error(format!(
         "Anthropic {event_type} JSON parse error: {error}",
     )));
@@ -624,7 +624,7 @@ fn malformed_event_protocol_error(
     message: impl std::fmt::Display,
 ) -> Vec<AssistantMessageEvent> {
     error!(event_type, error = %message, "Anthropic SSE protocol error");
-    let mut events = crate::finalize::finalize_blocks(state);
+    let mut events = swink_agent::stream_assembly::finalize_blocks(state);
     events.push(AssistantMessageEvent::error(format!(
         "Anthropic {event_type} protocol error: {message}",
     )));
@@ -902,7 +902,7 @@ fn process_sse_event(
 
         "message_stop" => {
             *done = true;
-            events.extend(crate::finalize::finalize_blocks(state));
+            events.extend(swink_agent::stream_assembly::finalize_blocks(state));
 
             let stop_reason = state.stop_reason.unwrap_or(StopReason::Stop);
             state.usage.total = state.usage.input
@@ -925,7 +925,7 @@ fn process_sse_event(
                     return malformed_event_parse_error(state, event_type, &parse_error);
                 }
             };
-            events.extend(crate::finalize::finalize_blocks(state));
+            events.extend(swink_agent::stream_assembly::finalize_blocks(state));
             let msg = parsed
                 .as_ref()
                 .and_then(|v| {
@@ -970,10 +970,10 @@ fn process_sse_event(
     events
 }
 
-impl crate::finalize::StreamFinalize for SseStreamState {
-    fn drain_open_blocks(&mut self) -> Vec<crate::finalize::OpenBlock> {
+impl swink_agent::stream_assembly::StreamFinalize for SseStreamState {
+    fn drain_open_blocks(&mut self) -> Vec<swink_agent::stream_assembly::OpenBlock> {
         self.provider_blocks.clear();
-        crate::finalize::StreamFinalize::drain_open_blocks(&mut self.blocks)
+        swink_agent::stream_assembly::StreamFinalize::drain_open_blocks(&mut self.blocks)
     }
 }
 

@@ -26,7 +26,7 @@
 //! - **`content-filter`**: `ContentFilter` — keyword/regex blocklist for assistant output
 //! - **`audit`**: `AuditLogger` — records every turn to a pluggable sink
 //! - **`memory-nudge`**: `MemoryNudgePolicy` — heuristic detection of save-worthy content in agent turns
-#[cfg(any(feature = "prompt-guard", feature = "pii", feature = "content-filter"))]
+#[cfg(feature = "pii")]
 mod patterns;
 
 // ── Core policies ───────────────────────────────────────────────────────────

@@ -18,12 +18,12 @@ The crate is fully opt-in. Enable only the providers you ship.
 | Feature | Exposes | Endpoint shape | Auth |
 | --- | --- | --- | --- |
 | `anthropic` | `AnthropicJudgeClient`, `BlockingAnthropicJudgeClient` | `POST /v1/messages` | `x-api-key` header |
-| `openai` | `OpenAiJudgeClient`, `OpenAIJudgeClient`, `BlockingOpenAiJudgeClient`, `BlockingOpenAIJudgeClient` | `POST /v1/chat/completions` | Bearer token |
+| `openai` | `OpenAiJudgeClient`, `BlockingOpenAiJudgeClient` | `POST /v1/chat/completions` | Bearer token |
 | `bedrock` | `BedrockJudgeClient`, `BlockingBedrockJudgeClient` | `POST /model/<model>/invoke` | Bearer token / pre-signed upstream credential |
 | `gemini` | `GeminiJudgeClient`, `BlockingGeminiJudgeClient` | `POST /v1beta/models/<model>:generateContent?key=...` | API key query parameter |
-| `mistral` | `MistralJudgeClient`, `BlockingMistralJudgeClient` | `POST /v1/chat/completions` | Bearer token |
+| `mistral` | `MistralJudgeClient`, `BlockingMistralJudgeClient` (aliases of the OpenAI client; enables `openai`) | `POST /v1/chat/completions` | Bearer token |
 | `azure` | `AzureJudgeClient`, `BlockingAzureJudgeClient` | `POST /chat/completions?api-version=...` on a deployment URL | `api-key` header |
-| `xai` | `XaiJudgeClient`, `BlockingXaiJudgeClient` | `POST /v1/chat/completions` | Bearer token |
+| `xai` | `XaiJudgeClient`, `BlockingXaiJudgeClient` (aliases of the OpenAI client; enables `openai`) | `POST /v1/chat/completions` | Bearer token |
 | `ollama` | `OllamaJudgeClient`, `BlockingOllamaJudgeClient` | `POST /api/chat` | None |
 | `proxy` | `ProxyJudgeClient`, `BlockingProxyJudgeClient` | `POST` to your configured judge URL | Bearer token |
 | `all-judges` | All provider features above | Mixed | Mixed |
@@ -34,7 +34,7 @@ Every provider client uses the same shared retry builder from
 
 - default retry policy: 6 total attempts, exponential backoff, 4 minute max delay, jitter on
 - cancellation: every attempt races the supplied `CancellationToken`
-- batching: `BatchedJudgeClient` enforces `batch_size` in `1..=128` and falls back to sequential dispatch for providers without native batch APIs
+- blocking: every `Blocking*JudgeClient` is an alias of the generic `client::BlockingJudgeClient<C>`
 
 ## Installation
 
@@ -51,9 +51,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 use std::sync::Arc;
 
 use swink_agent_eval::judge::JudgeRegistry;
-use swink_agent_eval_judges::OpenAIJudgeClient;
+use swink_agent_eval_judges::OpenAiJudgeClient;
 
-let client = OpenAIJudgeClient::new(
+let client = OpenAiJudgeClient::new(
     "https://api.openai.com",
     std::env::var("OPENAI_API_KEY")?,
     "gpt-4o-mini",

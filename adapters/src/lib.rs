@@ -50,38 +50,8 @@ mod base;
 // re-exported so callers need not depend on `reqwest` directly.
 pub use base::ensure_default_crypto_provider;
 pub use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
-#[cfg_attr(
-    not(any(
-        feature = "anthropic",
-        feature = "openai",
-        feature = "ollama",
-        feature = "gemini",
-        feature = "proxy",
-        feature = "azure",
-        feature = "bedrock",
-        feature = "mistral",
-        feature = "xai",
-    )),
-    allow(dead_code)
-)]
-mod block_accumulator;
 pub mod classify;
 pub mod convert;
-#[cfg_attr(
-    not(any(
-        feature = "anthropic",
-        feature = "openai",
-        feature = "ollama",
-        feature = "gemini",
-        feature = "proxy",
-        feature = "azure",
-        feature = "bedrock",
-        feature = "mistral",
-        feature = "xai",
-    )),
-    allow(dead_code)
-)]
-mod finalize;
 // These two carry the adapters' shared OAI protocol plumbing, so they are dead
 // unless an adapter that speaks that protocol is enabled. The consumers are
 // `openai`, `xai`, `azure` and `mistral` — *not* `openai-compat`, which is an
