@@ -4,8 +4,6 @@ use std::collections::HashSet;
 
 use regex::Regex;
 
-use crate::patterns::compile_regex;
-
 use swink_agent::{ContentBlock, PolicyContext, PolicyVerdict, PostTurnPolicy, TurnPolicyContext};
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -35,11 +33,10 @@ impl FilterRule {
     /// Returns [`ContentFilterError::InvalidRegex`] if the pattern fails to
     /// compile.
     pub fn new(pattern: &str) -> Result<Self, ContentFilterError> {
-        let compiled =
-            compile_regex(pattern).map_err(|source| ContentFilterError::InvalidRegex {
-                pattern: pattern.to_string(),
-                source,
-            })?;
+        let compiled = Regex::new(pattern).map_err(|source| ContentFilterError::InvalidRegex {
+            pattern: pattern.to_string(),
+            source,
+        })?;
         Ok(Self {
             pattern: compiled,
             display_name: pattern.to_string(),
@@ -230,7 +227,7 @@ impl ContentFilter {
         if self.whole_word {
             let escaped = regex::escape(&word);
             let pattern_str = self.build_pattern(&escaped);
-            let pattern = compile_regex(&pattern_str)
+            let pattern = Regex::new(&pattern_str)
                 .expect("escaped keyword should always produce valid regex");
             self.regex_rules.push(FilterRule {
                 pattern,

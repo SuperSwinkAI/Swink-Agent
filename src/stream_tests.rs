@@ -965,3 +965,73 @@ fn accumulate_plus_sanitize_yields_adapter_safe_tool_call() {
         other => panic!("expected ToolCall, got {other:?}"),
     }
 }
+
+#[test]
+fn error_aborted_constructor_sets_aborted_stop_reason() {
+    let event = AssistantMessageEvent::error_aborted("cancelled");
+
+    match event {
+        AssistantMessageEvent::Error {
+            stop_reason,
+            error_message,
+            usage,
+            error_kind,
+            retry_after: _,
+        } => {
+            assert_eq!(stop_reason, StopReason::Aborted);
+            assert_eq!(error_message, "cancelled");
+            assert!(usage.is_none());
+            assert!(error_kind.is_none());
+        }
+        other => panic!("expected Error terminal, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn race_pre_stream_cancellation_short_circuits() {
+    let token = CancellationToken::new();
+    token.cancel();
+
+    let result = race_pre_stream_cancellation(&token, "cancelled", async {
+        Ok::<_, AssistantMessageEvent>("ok")
+    })
+    .await;
+
+    assert!(matches!(
+        result,
+        Err(AssistantMessageEvent::Error {
+            stop_reason: StopReason::Aborted,
+            ..
+        })
+    ));
+}
+
+#[tokio::test]
+async fn race_pre_stream_cancellation_aborts_in_flight_operation() {
+    let token = CancellationToken::new();
+    let readiness_started = Arc::new(tokio::sync::Notify::new());
+    let cancel_token = token.clone();
+    let cancel_on_readiness = Arc::clone(&readiness_started);
+    tokio::spawn(async move {
+        cancel_on_readiness.notified().await;
+        cancel_token.cancel();
+    });
+
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        race_pre_stream_cancellation(&token, "cancelled", async {
+            readiness_started.notify_one();
+            std::future::pending::<Result<&str, AssistantMessageEvent>>().await
+        }),
+    )
+    .await
+    .expect("cancellation should resolve promptly");
+
+    assert!(matches!(
+        result,
+        Err(AssistantMessageEvent::Error {
+            stop_reason: StopReason::Aborted,
+            ..
+        })
+    ));
+}

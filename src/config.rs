@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::agent::{FollowUpMode, SteeringMode};
 use crate::stream::StreamTransport;
 use crate::tool::ApprovalMode;
 use crate::types::ModelSpec;
@@ -203,75 +204,6 @@ impl StreamOptionsConfig {
     }
 }
 
-// ─── SteeringMode / FollowUpMode serde wrappers ─────────────────────────────
-
-/// Serializable mirror of [`SteeringMode`](crate::SteeringMode).
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SteeringModeConfig {
-    All,
-    #[default]
-    OneAtATime,
-}
-
-impl From<crate::agent::SteeringMode> for SteeringModeConfig {
-    fn from(m: crate::agent::SteeringMode) -> Self {
-        match m {
-            crate::agent::SteeringMode::All => Self::All,
-            crate::agent::SteeringMode::OneAtATime => Self::OneAtATime,
-        }
-    }
-}
-
-impl From<SteeringModeConfig> for crate::agent::SteeringMode {
-    fn from(m: SteeringModeConfig) -> Self {
-        match m {
-            SteeringModeConfig::All => Self::All,
-            SteeringModeConfig::OneAtATime => Self::OneAtATime,
-        }
-    }
-}
-
-/// Serializable mirror of [`FollowUpMode`](crate::FollowUpMode).
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FollowUpModeConfig {
-    All,
-    #[default]
-    OneAtATime,
-}
-
-impl From<crate::agent::FollowUpMode> for FollowUpModeConfig {
-    fn from(m: crate::agent::FollowUpMode) -> Self {
-        match m {
-            crate::agent::FollowUpMode::All => Self::All,
-            crate::agent::FollowUpMode::OneAtATime => Self::OneAtATime,
-        }
-    }
-}
-
-impl From<FollowUpModeConfig> for crate::agent::FollowUpMode {
-    fn from(m: FollowUpModeConfig) -> Self {
-        match m {
-            FollowUpModeConfig::All => Self::All,
-            FollowUpModeConfig::OneAtATime => Self::OneAtATime,
-        }
-    }
-}
-
-/// Serializable mirror of [`ApprovalMode`](crate::ApprovalMode).
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ApprovalModeConfig {
-    #[default]
-    Enabled,
-    Smart,
-    Bypassed,
-}
-
 // ─── CacheConfigData ────────────────────────────────────────────────────────
 
 /// Serializable representation of [`CacheConfig`](crate::context_cache::CacheConfig).
@@ -317,26 +249,6 @@ impl CacheConfigData {
             self.min_tokens,
             self.cache_intervals,
         )
-    }
-}
-
-impl From<ApprovalMode> for ApprovalModeConfig {
-    fn from(m: ApprovalMode) -> Self {
-        match m {
-            ApprovalMode::Enabled => Self::Enabled,
-            ApprovalMode::Smart => Self::Smart,
-            ApprovalMode::Bypassed => Self::Bypassed,
-        }
-    }
-}
-
-impl From<ApprovalModeConfig> for ApprovalMode {
-    fn from(m: ApprovalModeConfig) -> Self {
-        match m {
-            ApprovalModeConfig::Enabled => Self::Enabled,
-            ApprovalModeConfig::Smart => Self::Smart,
-            ApprovalModeConfig::Bypassed => Self::Bypassed,
-        }
     }
 }
 
@@ -400,19 +312,19 @@ pub struct AgentConfig {
 
     /// Steering queue drain mode.
     #[serde(default)]
-    pub steering_mode: SteeringModeConfig,
+    pub steering_mode: SteeringMode,
 
     /// Follow-up queue drain mode.
     #[serde(default)]
-    pub follow_up_mode: FollowUpModeConfig,
+    pub follow_up_mode: FollowUpMode,
 
     /// Max retries for structured output validation.
     #[serde(default = "default_structured_output_max_retries")]
     pub structured_output_max_retries: usize,
 
     /// Approval mode for the tool gate.
-    #[serde(default)]
-    pub approval_mode: ApprovalModeConfig,
+    #[serde(default = "default_approval_mode")]
+    pub approval_mode: ApprovalMode,
 
     /// Optional plan mode addendum appended to the system prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -435,6 +347,10 @@ const fn default_structured_output_max_retries() -> usize {
     3
 }
 
+const fn default_approval_mode() -> ApprovalMode {
+    ApprovalMode::Enabled
+}
+
 impl AgentConfig {
     /// Create a new config with the required fields; everything else takes
     /// its default value (matching the serde defaults used on deserialize).
@@ -446,10 +362,10 @@ impl AgentConfig {
             tool_names: Vec::new(),
             retry: RetryConfig::default(),
             stream_options: StreamOptionsConfig::default(),
-            steering_mode: SteeringModeConfig::default(),
-            follow_up_mode: FollowUpModeConfig::default(),
+            steering_mode: SteeringMode::default(),
+            follow_up_mode: FollowUpMode::default(),
             structured_output_max_retries: default_structured_output_max_retries(),
-            approval_mode: ApprovalModeConfig::default(),
+            approval_mode: default_approval_mode(),
             plan_mode_addendum: None,
             cache_config: None,
             extra: serde_json::Value::Null,
@@ -479,14 +395,14 @@ impl AgentConfig {
 
     /// Set the steering queue drain mode.
     #[must_use]
-    pub const fn with_steering_mode(mut self, steering_mode: SteeringModeConfig) -> Self {
+    pub const fn with_steering_mode(mut self, steering_mode: SteeringMode) -> Self {
         self.steering_mode = steering_mode;
         self
     }
 
     /// Set the follow-up queue drain mode.
     #[must_use]
-    pub const fn with_follow_up_mode(mut self, follow_up_mode: FollowUpModeConfig) -> Self {
+    pub const fn with_follow_up_mode(mut self, follow_up_mode: FollowUpMode) -> Self {
         self.follow_up_mode = follow_up_mode;
         self
     }
@@ -500,7 +416,7 @@ impl AgentConfig {
 
     /// Set the approval mode for the tool gate.
     #[must_use]
-    pub const fn with_approval_mode(mut self, approval_mode: ApprovalModeConfig) -> Self {
+    pub const fn with_approval_mode(mut self, approval_mode: ApprovalMode) -> Self {
         self.approval_mode = approval_mode;
         self
     }
@@ -549,10 +465,10 @@ impl AgentConfig {
 
         opts.retry_strategy = Box::new(self.retry.to_retry_strategy());
         opts.stream_options = self.stream_options.to_stream_options();
-        opts.steering_mode = self.steering_mode.into();
-        opts.follow_up_mode = self.follow_up_mode.into();
+        opts.steering_mode = self.steering_mode;
+        opts.follow_up_mode = self.follow_up_mode;
         opts.structured_output_max_retries = self.structured_output_max_retries;
-        opts.approval_mode = self.approval_mode.into();
+        opts.approval_mode = self.approval_mode;
         opts.plan_mode_addendum = self.plan_mode_addendum;
         opts.cache_config = self.cache_config.map(|c| c.to_cache_config());
 
@@ -586,10 +502,10 @@ impl crate::agent::AgentOptions {
             tool_names,
             retry,
             stream_options: StreamOptionsConfig::from(&self.stream_options),
-            steering_mode: self.steering_mode.into(),
-            follow_up_mode: self.follow_up_mode.into(),
+            steering_mode: self.steering_mode,
+            follow_up_mode: self.follow_up_mode,
             structured_output_max_retries: self.structured_output_max_retries,
-            approval_mode: self.approval_mode.into(),
+            approval_mode: self.approval_mode,
             plan_mode_addendum: self.plan_mode_addendum.clone(),
             cache_config: self.cache_config.as_ref().map(CacheConfigData::from),
             extra: serde_json::Value::Null,
@@ -629,9 +545,6 @@ const _: () = {
     assert_send_sync::<AgentConfig>();
     assert_send_sync::<RetryConfig>();
     assert_send_sync::<StreamOptionsConfig>();
-    assert_send_sync::<SteeringModeConfig>();
-    assert_send_sync::<FollowUpModeConfig>();
-    assert_send_sync::<ApprovalModeConfig>();
 };
 
 // ─── Tests ───────────────────────────────────────────────────────────────────

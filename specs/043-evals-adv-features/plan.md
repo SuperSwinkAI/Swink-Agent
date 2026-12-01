@@ -53,7 +53,7 @@ No formal `constitution.md` exists in this repository. Prior plans (042, 023, 02
 |---|---|---|
 | I. Library-First | **PASS** | `swink-agent-eval-judges` is a new independent crate depending on `swink-agent-eval` + per-provider adapter crates. `swink-agent-eval` extensions are additive and feature-gated. Neither crate takes a reverse dep from core. |
 | II. Test-Driven | **PASS** | Per FR-050, the default test suite uses `MockJudge` and HTTP test doubles — no live LLM calls. A `live-judges` feature opts into a tiny canary suite. Every new evaluator and simulator ships with contract tests before implementation. |
-| III. Efficiency & Performance | **PASS** | Runner gains structured parallelism (bounded semaphore); `EvaluationDataStore` avoids agent re-invocations; `JudgeCache` avoids duplicate prompt dispatches; `JudgeClient` supports request batching. SC-002/SC-003 measurable. |
+| III. Efficiency & Performance | **PASS** | Runner gains structured parallelism (bounded semaphore); `EvaluationDataStore` avoids agent re-invocations. SC-002/SC-003 measurable. |
 | IV. Leverage the Ecosystem | **PASS** | `minijinja`, `backoff`, `strsim`, `jsonschema`, `opentelemetry`, `handlebars`/`askama`, `clap`, `libc`, `wiremock` — all well-maintained crates. No hand-rolled alternatives. |
 | V. Provider Agnosticism | **PASS** | `JudgeClient` trait is the only interface evaluators depend on. Per-provider implementations live in `eval-judges` behind feature flags and wrap adapter crates without polluting them. |
 | VI. Safety & Correctness | **PASS** | `#![forbid(unsafe_code)]` on both crate roots; sandbox uses POSIX rlimit/setrlimit via `libc` (the only FFI surface), localized to `evaluators::code::sandbox::posix` and explicitly permitted by FR-049's carve-out (which pins the `cfg(target_family = "unix")` and `// SAFETY:` requirements). SSRF guards on `Attachment::Url`. Panic isolation per FR-021, which also mandates score clamping to `[0.0, 1.0]`. Cancellation propagates cooperatively per FR-040. |
@@ -96,7 +96,7 @@ eval/                                     # existing crate, extended
 │   │   ├── templates.rs                  # Built-in templates (quality/safety/RAG/agent/structured/code)
 │   │   └── version.rs                    # Version suffix helpers (_v0, _v1)
 │   ├── judge/
-│   │   ├── mod.rs                        # JudgeRegistry, JudgeCache, retry policy
+│   │   ├── mod.rs                        # JudgeRegistry, retry policy
 │   │   └── cache.rs                      # In-memory LRU + optional disk-backed cache
 │   ├── aggregator/
 │   │   └── mod.rs                        # Aggregator trait + Average/AllPass/AnyPass/Weighted built-ins

@@ -54,16 +54,16 @@
 
 ### Implementation for User Story 2
 
-- [x] T014 [US2] Implement `AgentMailbox` struct with `Arc<Mutex<Vec<AgentMessage>>>` inbox in `src/messaging.rs`
-- [x] T015 [US2] Implement `AgentMailbox::new()`, `Default`, `Clone` in `src/messaging.rs`
-- [x] T016 [US2] Implement `AgentMailbox::send(message)` — non-blocking push to inbox in `src/messaging.rs`
-- [x] T017 [US2] Implement `AgentMailbox::drain() -> Vec<AgentMessage>` using `std::mem::take` in `src/messaging.rs`
-- [x] T018 [P] [US2] Implement inspection methods `has_messages()`, `len()`, `is_empty()` in `src/messaging.rs`
-- [x] T019 [US2] Add `PoisonError::into_inner()` recovery on all mutex acquisitions in `src/messaging.rs`
-- [x] T020 [US2] Implement `send_to(registry, agent_name, message)` async free function — lookup agent, acquire tokio mutex, call `steer()` in `src/messaging.rs`
-- [x] T021 [US2] Return `AgentError::Plugin` from `send_to` when agent not found in registry in `src/messaging.rs`
-- [x] T022 [US2] Re-export `AgentMailbox`, `send_to` from `src/lib.rs`
-- [x] T023 [US2] Add integration tests for messaging: mailbox send/drain, send_to delivery, send_to nonexistent agent error in `tests/messaging.rs`
+- [x] T014 [US2] Implement `AgentMailbox` struct with `Arc<Mutex<Vec<AgentMessage>>>` inbox in `src/messaging.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T015 [US2] Implement `AgentMailbox::new()`, `Default`, `Clone` in `src/messaging.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T016 [US2] Implement `AgentMailbox::send(message)` — non-blocking push to inbox in `src/messaging.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T017 [US2] Implement `AgentMailbox::drain() -> Vec<AgentMessage>` using `std::mem::take` in `src/messaging.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T018 [P] [US2] Implement inspection methods `has_messages()`, `len()`, `is_empty()` in `src/messaging.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T019 [US2] Add `PoisonError::into_inner()` recovery on all mutex acquisitions in `src/messaging.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T020 [US2] Implement `send_to(registry, agent_name, message)` async free function — lookup agent, acquire tokio mutex, call `steer()` in `src/messaging.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T021 [US2] Return `AgentError::Plugin` from `send_to` when agent not found in registry in `src/messaging.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T022 [US2] Re-export `AgentMailbox`, `send_to` from `src/lib.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T023 [US2] Add integration tests for messaging: mailbox send/drain, send_to delivery, send_to nonexistent agent error in `tests/messaging.rs` — REMOVED 2026-11-28 (ponytail audit)
 
 **Checkpoint**: Inter-agent messaging works independently via mailbox and registry-based send_to
 
@@ -101,26 +101,26 @@
 
 ### Implementation for User Story 4
 
-- [x] T035 [P] [US4] Implement `SupervisorAction` enum (`Restart`, `Stop`, `Escalate`) with `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq` in `src/orchestrator.rs`
-- [x] T036 [P] [US4] Implement `SupervisorPolicy` trait with `on_agent_error(name, error) -> SupervisorAction` in `src/orchestrator.rs`
-- [x] T037 [US4] Implement `DefaultSupervisor` — restart on retryable errors, stop otherwise in `src/orchestrator.rs`
-- [x] T038 [P] [US4] Implement `AgentRequest` struct with `messages: Vec<AgentMessage>` and `reply: oneshot::Sender` in `src/orchestrator.rs`
-- [x] T039 [US4] Implement `AgentEntry` internal struct with options_factory, parent, children, max_restarts fields in `src/orchestrator.rs`
-- [x] T040 [US4] Implement `AgentOrchestrator` struct with entries map, supervisor, channel_buffer, default_max_restarts in `src/orchestrator.rs`
-- [x] T041 [US4] Implement `AgentOrchestrator::new()`, `Default`, builder methods `with_supervisor()`, `with_channel_buffer()`, `with_max_restarts()` in `src/orchestrator.rs`
-- [x] T042 [US4] Implement `add_agent(name, factory)` — register top-level agent in `src/orchestrator.rs`
-- [x] T043 [US4] Implement `add_child(name, parent, factory)` — register child, update parent's children list, panic if parent missing in `src/orchestrator.rs`
-- [x] T044 [P] [US4] Implement hierarchy inspection: `parent_of()`, `children_of()`, `names()`, `contains()` in `src/orchestrator.rs`
-- [x] T045 [US4] Implement `OrchestratedHandle` struct with name, request_tx, cancellation_token, join_handle, status in `src/orchestrator.rs`
-- [x] T046 [US4] Implement `OrchestratedHandle::send_message(text)` and `send_messages(messages)` with oneshot reply in `src/orchestrator.rs`
-- [x] T047 [US4] Implement `OrchestratedHandle::await_result()` — drop channel, await join handle in `src/orchestrator.rs`
-- [x] T048 [P] [US4] Implement `OrchestratedHandle::cancel()`, `status()`, `is_done()`, `name()`, `Debug` in `src/orchestrator.rs`
-- [x] T049 [US4] Implement `run_agent_loop` async function — receive requests, process with agent, handle cancellation via `tokio::select!` in `src/orchestrator.rs`
-- [x] T050 [US4] Implement supervisor policy integration in `run_agent_loop` — Restart (with counter), Escalate, Stop actions in `src/orchestrator.rs`
-- [x] T051 [US4] Implement `AgentOrchestrator::spawn(name)` — create channel, token, status, launch `run_agent_loop` via `tokio::spawn` in `src/orchestrator.rs`
-- [x] T052 [P] [US4] Implement `Debug` for `AgentOrchestrator` in `src/orchestrator.rs`
-- [x] T053 [US4] Re-export `AgentOrchestrator`, `OrchestratedHandle`, `AgentRequest`, `SupervisorPolicy`, `SupervisorAction`, `DefaultSupervisor` from `src/lib.rs`
-- [x] T054 [US4] Add unit tests in `src/orchestrator.rs`: add_agent/names, contains, parent/child hierarchy, grandchild hierarchy, missing parent panic, spawn unregistered error, supervisor actions, builder methods, custom policy, debug format, default impl
+- [x] T035 [P] [US4] Implement `SupervisorAction` enum (`Restart`, `Stop`, `Escalate`) with `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq` in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T036 [P] [US4] Implement `SupervisorPolicy` trait with `on_agent_error(name, error) -> SupervisorAction` in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T037 [US4] Implement `DefaultSupervisor` — restart on retryable errors, stop otherwise in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T038 [P] [US4] Implement `AgentRequest` struct with `messages: Vec<AgentMessage>` and `reply: oneshot::Sender` in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T039 [US4] Implement `AgentEntry` internal struct with options_factory, parent, children, max_restarts fields in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T040 [US4] Implement `AgentOrchestrator` struct with entries map, supervisor, channel_buffer, default_max_restarts in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T041 [US4] Implement `AgentOrchestrator::new()`, `Default`, builder methods `with_supervisor()`, `with_channel_buffer()`, `with_max_restarts()` in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T042 [US4] Implement `add_agent(name, factory)` — register top-level agent in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T043 [US4] Implement `add_child(name, parent, factory)` — register child, update parent's children list, panic if parent missing in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T044 [P] [US4] Implement hierarchy inspection: `parent_of()`, `children_of()`, `names()`, `contains()` in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T045 [US4] Implement `OrchestratedHandle` struct with name, request_tx, cancellation_token, join_handle, status in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T046 [US4] Implement `OrchestratedHandle::send_message(text)` and `send_messages(messages)` with oneshot reply in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T047 [US4] Implement `OrchestratedHandle::await_result()` — drop channel, await join handle in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T048 [P] [US4] Implement `OrchestratedHandle::cancel()`, `status()`, `is_done()`, `name()`, `Debug` in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T049 [US4] Implement `run_agent_loop` async function — receive requests, process with agent, handle cancellation via `tokio::select!` in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T050 [US4] Implement supervisor policy integration in `run_agent_loop` — Restart (with counter), Escalate, Stop actions in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T051 [US4] Implement `AgentOrchestrator::spawn(name)` — create channel, token, status, launch `run_agent_loop` via `tokio::spawn` in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T052 [P] [US4] Implement `Debug` for `AgentOrchestrator` in `src/orchestrator.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T053 [US4] Re-export `AgentOrchestrator`, `OrchestratedHandle`, `AgentRequest`, `SupervisorPolicy`, `SupervisorAction`, `DefaultSupervisor` from `src/lib.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T054 [US4] Add unit tests in `src/orchestrator.rs`: add_agent/names, contains, parent/child hierarchy, grandchild hierarchy, missing parent panic, spawn unregistered error, supervisor actions, builder methods, custom policy, debug format, default impl — REMOVED 2026-11-28 (ponytail audit)
 
 **Checkpoint**: Full orchestration with supervision, hierarchy, and lifecycle management
 

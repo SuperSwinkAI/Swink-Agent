@@ -207,49 +207,6 @@ impl DisplayMessage {
         self
     }
 
-    /// Mark the message as still streaming in.
-    #[must_use]
-    pub fn with_is_streaming(mut self, is_streaming: bool) -> Self {
-        self.is_streaming = is_streaming;
-        self
-    }
-
-    /// Collapse the message, showing `summary` in its place until expanded.
-    #[must_use]
-    pub fn with_collapsed(mut self, summary: impl Into<String>) -> Self {
-        self.collapsed = true;
-        self.summary = summary.into();
-        self
-    }
-
-    /// Mark the message as manually expanded by the user (prevents auto-collapse).
-    #[must_use]
-    pub fn with_user_expanded(mut self, user_expanded: bool) -> Self {
-        self.user_expanded = user_expanded;
-        self
-    }
-
-    /// Record when the message was expanded, for auto-collapse timing.
-    #[must_use]
-    pub fn with_expanded_at(mut self, expanded_at: Instant) -> Self {
-        self.expanded_at = Some(expanded_at);
-        self
-    }
-
-    /// Mark the message as produced in plan mode.
-    #[must_use]
-    pub fn with_plan_mode(mut self, plan_mode: bool) -> Self {
-        self.plan_mode = plan_mode;
-        self
-    }
-
-    /// Attach diff data for a file modification tool result.
-    #[must_use]
-    pub fn with_diff_data(mut self, diff_data: crate::ui::diff::DiffData) -> Self {
-        self.diff_data = Some(diff_data);
-        self
-    }
-
     /// Extract the assistant text/thinking payload shown by the TUI.
     pub fn assistant_content(message: &AssistantMessage) -> (String, Option<String>) {
         let mut text_parts = Vec::new();

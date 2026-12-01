@@ -40,10 +40,8 @@ Config file: `~/.config/swink-agent/tui.toml` (macOS/Linux) or `%APPDATA%/swink-
 ```toml
 # Example configuration
 show_thinking = true
-auto_scroll = true
 tick_rate_ms = 33         # 30 FPS (default)
 default_model = "gpt-4o"
-theme = "default"
 color_mode = "custom"     # "custom", "mono-white", "mono-black"
 # system_prompt = "You are a coding assistant."
 # editor_command = "nano"

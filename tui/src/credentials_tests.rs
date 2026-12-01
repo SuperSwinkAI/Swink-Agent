@@ -54,15 +54,13 @@ fn test_builds_cannot_reach_the_real_keychain() {
 }
 
 #[test]
-fn store_then_delete_round_trips_through_the_fake() {
+fn store_round_trips_through_the_fake() {
     reset_fake_keychain();
     let provider = test_provider();
 
     assert_eq!(credential(&provider), None, "starts empty");
     store_credential(provider.key_name, "secret-value").unwrap();
     assert_eq!(credential(&provider).as_deref(), Some("secret-value"));
-    delete_credential(provider.key_name).unwrap();
-    assert_eq!(credential(&provider), None, "delete removes the entry");
 }
 
 #[test]

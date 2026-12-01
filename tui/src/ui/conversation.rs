@@ -127,16 +127,6 @@ impl ConversationView {
         self.rendered_lines = rendered_lines;
     }
 
-    /// Scroll to bottom and re-engage auto-scroll.
-    ///
-    /// Reserved for future use by keyboard shortcut (e.g. Ctrl+End).
-    #[allow(dead_code)]
-    pub const fn scroll_to_bottom(&mut self, visible_height: usize) {
-        let max = self.rendered_lines.saturating_sub(visible_height);
-        self.scroll_offset = max;
-        self.auto_scroll = true;
-    }
-
     /// Render the conversation view.
     ///
     /// Inline visibility of hidden channels is controlled by the

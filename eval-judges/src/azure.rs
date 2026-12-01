@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use swink_agent_eval::judge::{JudgeClient, JudgeError, JudgeVerdict, RetryPolicy};
 
-use crate::client::{block_on_judge, is_retryable, parse_verdict_text, retry_with_cancel};
+use crate::client::{is_retryable, parse_verdict_text, retry_with_cancel};
 use crate::util::truncate_http_body;
 
 const DEFAULT_API_VERSION: &str = "2024-10-21";
@@ -31,6 +31,7 @@ pub struct AzureJudgeClient {
     inner: Arc<Inner>,
 }
 
+#[derive(Clone)]
 struct Inner {
     base_url: String,
     api_key: String,
@@ -40,21 +41,6 @@ struct Inner {
     retry_policy: RetryPolicy,
     cancel: CancellationToken,
     http: Client,
-}
-
-impl Clone for Inner {
-    fn clone(&self) -> Self {
-        Self {
-            base_url: self.base_url.clone(),
-            api_key: self.api_key.clone(),
-            model: self.model.clone(),
-            api_version: self.api_version.clone(),
-            temperature: self.temperature,
-            retry_policy: self.retry_policy.clone(),
-            cancel: self.cancel.clone(),
-            http: self.http.clone(),
-        }
-    }
 }
 
 impl std::fmt::Debug for AzureJudgeClient {
@@ -185,31 +171,7 @@ impl JudgeClient for AzureJudgeClient {
 }
 
 /// Blocking convenience wrapper around [`AzureJudgeClient`].
-#[derive(Clone, Debug)]
-pub struct BlockingAzureJudgeClient {
-    inner: AzureJudgeClient,
-}
-
-impl BlockingAzureJudgeClient {
-    /// Wrap an existing [`AzureJudgeClient`].
-    #[must_use]
-    pub const fn new(inner: AzureJudgeClient) -> Self {
-        Self { inner }
-    }
-
-    /// Run a single judge call synchronously.
-    pub fn judge(&self, prompt: &str) -> Result<JudgeVerdict, JudgeError> {
-        let client = self.inner.clone();
-        let prompt = prompt.to_string();
-        block_on_judge(async move { client.judge(&prompt).await })
-    }
-
-    /// Borrow the underlying async client for mixed sync/async call sites.
-    #[must_use]
-    pub const fn inner(&self) -> &AzureJudgeClient {
-        &self.inner
-    }
-}
+pub type BlockingAzureJudgeClient = crate::client::BlockingJudgeClient<AzureJudgeClient>;
 
 #[derive(Serialize)]
 struct AzureRequest<'a> {

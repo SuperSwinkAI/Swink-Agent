@@ -32,7 +32,7 @@
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
 - [x] T004 Verify `TuiError` enum has `Io`, `Agent`, and `Other` variants with correct `#[from]` derives in tui/src/error.rs
-- [x] T005 [P] Verify `TuiConfig` struct has all fields from data-model.md (`show_thinking`, `auto_scroll`, `tick_rate_ms`, `default_model`, `theme`, `system_prompt`, `editor_command`, `color_mode`) with `#[serde(default)]` in tui/src/config.rs
+- [x] T005 [P] Verify `TuiConfig` struct has all fields from data-model.md (`show_thinking`, `auto_scroll`, `tick_rate_ms`, `default_model`, `theme`, `system_prompt`, `editor_command`, `color_mode`) with `#[serde(default)]` in tui/src/config.rs — `auto_scroll`, `theme` REMOVED 2026-11-28 (ponytail audit)
 - [x] T006 Update `TuiConfig::default()` tick_rate_ms from 100 to 33 to match spec (30 FPS = ~33ms) in tui/src/config.rs
 - [x] T007 Update existing `TuiConfig` unit tests to expect `tick_rate_ms = 33` instead of 100 in tui/src/config.rs
 - [x] T008 [P] Verify `ColorMode` enum with `Custom`, `MonoWhite`, `MonoBlack` variants and `AtomicU8` global in tui/src/theme.rs
@@ -187,7 +187,7 @@
 - [X] T059 [US7] Add `SocketTransport` stub in `tui/src/transport.rs` behind `#[cfg(feature = "remote")]` feature gate (can use `unimplemented!()` or return `TransportError::Unavailable` for now) [superseded by spec 045 T026-T029: SocketTransport removed from TUI; remote access lives in the rpc crate]
 - [X] T060 [US7] Add `[features] remote = []` to `tui/Cargo.toml` [superseded by spec 045 T026-T029: SocketTransport removed from TUI; remote access lives in the rpc crate]
 - [X] T061 [US7] Register `transport` module in `tui/src/lib.rs` and re-export `TuiTransport`, `InProcessTransport`, `TransportError`, `UserInput` types
-- [X] T062 [US7] Add unit test: `InProcessTransport` send produces an agent event via mock agent
+- [X] T062 [US7] Add unit test: `InProcessTransport` send produces an agent event via mock agent — REMOVED 2026-11-28 (ponytail audit)
 - [X] T063 [US7] Add unit test: mock `TuiTransport` implementation verifies trait object usage
 
 **Checkpoint**: Transport trait compiles, InProcessTransport passes tests, SocketTransport stub compiles behind feature gate

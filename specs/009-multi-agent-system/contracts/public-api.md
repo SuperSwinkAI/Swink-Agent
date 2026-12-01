@@ -41,36 +41,9 @@ registry.len() -> usize
 registry.is_empty() -> bool
 ```
 
-## AgentMailbox
+## AgentMailbox / send_to
 
-```rust
-// Constructor
-AgentMailbox::new() -> AgentMailbox
-AgentMailbox::default() -> AgentMailbox
-
-// Send
-mailbox.send(message: AgentMessage)             // non-blocking push
-
-// Receive
-mailbox.drain() -> Vec<AgentMessage>            // takes all, leaves empty
-
-// Inspection
-mailbox.has_messages() -> bool
-mailbox.len() -> usize
-mailbox.is_empty() -> bool
-```
-
-## send_to (free function)
-
-```rust
-pub async fn send_to(
-    registry: &AgentRegistry,
-    agent_name: &str,
-    message: AgentMessage,
-) -> Result<(), AgentError>
-```
-
-Looks up agent by name, acquires lock, calls `steer(message)`. Returns `AgentError::Plugin` if agent not found.
+REMOVED 2026-11-28 (ponytail audit): `AgentMailbox`, `send_to` — unused over-engineering, removed in ponytail audit; no in-repo consumers.
 
 ## SubAgent
 
@@ -110,79 +83,7 @@ Default parameter schema:
 
 ## AgentOrchestrator
 
-```rust
-// Constructor
-AgentOrchestrator::new() -> AgentOrchestrator
-AgentOrchestrator::default() -> AgentOrchestrator
-
-// Builder methods
-.with_supervisor(policy: impl SupervisorPolicy) -> Self
-.with_channel_buffer(size: usize) -> Self
-.with_max_restarts(max: u32) -> Self
-
-// Agent registration
-orchestrator.add_agent(name, options_factory: impl Fn() -> AgentOptions)
-orchestrator.add_child(name, parent, options_factory: impl Fn() -> AgentOptions)
-
-// Hierarchy inspection
-orchestrator.parent_of(name) -> Option<&str>
-orchestrator.children_of(name) -> Option<&[String]>
-orchestrator.names() -> Vec<&str>
-orchestrator.contains(name) -> bool
-
-// Spawning
-orchestrator.spawn(name) -> Result<OrchestratedHandle, AgentError>
-```
-
-## OrchestratedHandle
-
-```rust
-// Identity
-handle.name() -> &str
-
-// Messaging
-handle.send_message(text) -> Result<AgentResult, AgentError>       // async
-handle.send_messages(messages) -> Result<AgentResult, AgentError>  // async
-
-// Lifecycle
-handle.await_result() -> Result<AgentResult, AgentError>           // async, consumes self
-handle.cancel()
-handle.status() -> AgentStatus
-handle.is_done() -> bool
-```
-
-## AgentRequest
-
-```rust
-pub struct AgentRequest {
-    pub messages: Vec<AgentMessage>,
-    pub reply: oneshot::Sender<Result<AgentResult, AgentError>>,
-}
-```
-
-## SupervisorPolicy (trait)
-
-```rust
-pub trait SupervisorPolicy: Send + Sync {
-    fn on_agent_error(&self, name: &str, error: &AgentError) -> SupervisorAction;
-}
-```
-
-## DefaultSupervisor
-
-```rust
-DefaultSupervisor::new(max_restarts: u32) -> DefaultSupervisor
-DefaultSupervisor::default() -> DefaultSupervisor     // max_restarts = 3
-supervisor.max_restarts() -> u32
-```
-
-## SupervisorAction
-
-| Variant | Description |
-|---------|-------------|
-| `Restart` | Restart agent with fresh state |
-| `Stop` | Stop agent permanently |
-| `Escalate` | Report error, keep agent alive |
+REMOVED 2026-11-28 (ponytail audit): `AgentOrchestrator`, `OrchestratedHandle`, `AgentRequest`, `SupervisorPolicy`, `DefaultSupervisor`, `SupervisorAction` — unused over-engineering, removed in ponytail audit; no in-repo consumers.
 
 ## AgentStatus
 
@@ -197,6 +98,4 @@ supervisor.max_restarts() -> u32
 
 | Error | Trigger |
 |-------|---------|
-| `AgentError::Plugin { source, context }` | Agent not found in registry (messaging), agent not registered (orchestrator), channel closed |
 | `AgentError::Aborted` | Agent cancelled via CancellationToken |
-| `AgentError::Stream(err)` | JoinHandle panic in orchestrator |

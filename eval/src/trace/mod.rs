@@ -59,6 +59,12 @@ pub mod opensearch;
 #[cfg(feature = "trace-otlp")]
 pub mod otlp;
 pub mod provider;
+#[cfg(any(
+    feature = "trace-cloudwatch",
+    feature = "trace-langfuse",
+    feature = "trace-opensearch"
+))]
+mod util;
 
 #[cfg(feature = "trace-cloudwatch")]
 pub use cloudwatch::{CloudWatchLogsFetcher, CloudWatchTraceProvider};

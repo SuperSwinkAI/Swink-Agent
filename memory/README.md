@@ -11,7 +11,6 @@ Session persistence and context management for [`swink-agent`](https://crates.io
 - **`JsonlSessionStore`** — append-only JSONL session storage with atomic writes and a resumable sequence counter
 - **`FileCheckpointStore`** — durable agent-state checkpoints between turns (for crash recovery and mid-run inspection)
 - **`SummarizingCompactor`** — LLM-driven context compaction that preserves recent turns and summarizes older ones
-- **`SessionMigrator`** — forward-compatible session schema migration with versioned meta headers
 - **`InterruptState`** / **`PendingToolCall`** — capture in-flight tool calls across restarts
 - **`BlockingSessionStore`** — sync wrapper for non-async callers
 - `format_session_id()` produces sortable, timestamped IDs like `20260320_143000_6f00bfe3f7c54b2f86d780df58ccf0a1`

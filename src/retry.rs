@@ -5,6 +5,7 @@
 //! attempt. [`DefaultRetryStrategy`] provides exponential back-off with
 //! optional jitter, a configurable attempt cap, and a maximum delay ceiling.
 
+use std::hash::{BuildHasher, RandomState};
 use std::time::Duration;
 
 use crate::error::AgentError;
@@ -153,7 +154,8 @@ impl RetryStrategy for DefaultRetryStrategy {
 
         // Optionally apply jitter: multiply by a random factor in [0.5, 1.5).
         let final_secs = if self.jitter {
-            let jitter_factor = 0.5 + rand::random::<f64>(); // [0.5, 1.5)
+            let bits = RandomState::new().hash_one(std::time::Instant::now()) >> 12;
+            let jitter_factor = f64::from_bits(0x3FF0_0000_0000_0000 | bits) - 0.5;
             capped_secs * jitter_factor
         } else {
             capped_secs

@@ -28,7 +28,13 @@ fn reasoning_content_emits_thinking_events() {
         },
         None,
     );
-    process_oai_chunk(&chunk, &mut state, &mut events, "test");
+    process_oai_chunk_with_options(
+        &chunk,
+        &mut state,
+        &mut events,
+        "test",
+        OaiParserOptions::default(),
+    );
 
     assert_eq!(events.len(), 2);
     assert!(matches!(
@@ -48,7 +54,13 @@ fn reasoning_content_emits_thinking_events() {
         },
         None,
     );
-    process_oai_chunk(&chunk, &mut state, &mut events, "test");
+    process_oai_chunk_with_options(
+        &chunk,
+        &mut state,
+        &mut events,
+        "test",
+        OaiParserOptions::default(),
+    );
 
     assert_eq!(events.len(), 1);
     assert!(
@@ -69,7 +81,13 @@ fn reasoning_to_content_transition_closes_thinking() {
         },
         None,
     );
-    process_oai_chunk(&chunk, &mut state, &mut events, "test");
+    process_oai_chunk_with_options(
+        &chunk,
+        &mut state,
+        &mut events,
+        "test",
+        OaiParserOptions::default(),
+    );
     assert_eq!(events.len(), 2); // ThinkingStart + ThinkingDelta
 
     // Now regular content arrives → should close thinking, then open text
@@ -81,7 +99,13 @@ fn reasoning_to_content_transition_closes_thinking() {
         },
         None,
     );
-    process_oai_chunk(&chunk, &mut state, &mut events, "test");
+    process_oai_chunk_with_options(
+        &chunk,
+        &mut state,
+        &mut events,
+        "test",
+        OaiParserOptions::default(),
+    );
 
     // ThinkingEnd + TextStart + TextDelta
     assert_eq!(events.len(), 3);
@@ -115,7 +139,13 @@ fn reasoning_to_tool_call_closes_thinking() {
         },
         None,
     );
-    process_oai_chunk(&chunk, &mut state, &mut events, "test");
+    process_oai_chunk_with_options(
+        &chunk,
+        &mut state,
+        &mut events,
+        "test",
+        OaiParserOptions::default(),
+    );
     events.clear();
 
     // Tool call arrives
@@ -133,7 +163,13 @@ fn reasoning_to_tool_call_closes_thinking() {
         },
         None,
     );
-    process_oai_chunk(&chunk, &mut state, &mut events, "test");
+    process_oai_chunk_with_options(
+        &chunk,
+        &mut state,
+        &mut events,
+        "test",
+        OaiParserOptions::default(),
+    );
 
     // First event should be ThinkingEnd
     assert!(matches!(
@@ -166,7 +202,13 @@ fn chunks_without_reasoning_work_normally() {
         },
         None,
     );
-    process_oai_chunk(&chunk, &mut state, &mut events, "test");
+    process_oai_chunk_with_options(
+        &chunk,
+        &mut state,
+        &mut events,
+        "test",
+        OaiParserOptions::default(),
+    );
 
     assert_eq!(events.len(), 2); // TextStart + TextDelta
     assert!(matches!(
@@ -191,7 +233,13 @@ fn empty_reasoning_content_ignored() {
         },
         None,
     );
-    process_oai_chunk(&chunk, &mut state, &mut events, "test");
+    process_oai_chunk_with_options(
+        &chunk,
+        &mut state,
+        &mut events,
+        "test",
+        OaiParserOptions::default(),
+    );
 
     assert!(events.is_empty());
 }
@@ -209,7 +257,13 @@ fn null_reasoning_content_ignored() {
         },
         None,
     );
-    process_oai_chunk(&chunk, &mut state, &mut events, "test");
+    process_oai_chunk_with_options(
+        &chunk,
+        &mut state,
+        &mut events,
+        "test",
+        OaiParserOptions::default(),
+    );
 
     // Should just get text events, no thinking
     assert_eq!(events.len(), 2);

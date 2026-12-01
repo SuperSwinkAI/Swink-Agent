@@ -7,6 +7,21 @@ use crate::types::{
     UserMessage,
 };
 
+fn sliding_window(
+    normal_budget: usize,
+    overflow_budget: usize,
+    anchor: usize,
+) -> impl Fn(&mut Vec<AgentMessage>, bool) {
+    move |messages: &mut Vec<AgentMessage>, overflow: bool| {
+        let budget = if overflow {
+            overflow_budget
+        } else {
+            normal_budget
+        };
+        compact_sliding_window_with(messages, budget, anchor, None);
+    }
+}
+
 fn text_message(text: &str) -> AgentMessage {
     AgentMessage::Llm(LlmMessage::User(UserMessage {
         content: vec![ContentBlock::Text {
@@ -74,7 +89,6 @@ fn tool_result_message(id: &str, text: &str) -> AgentMessage {
 }
 
 #[test]
-#[allow(deprecated)]
 fn under_budget_no_change() {
     let compact = sliding_window(10_000, 5_000, 1);
     let mut messages = vec![text_message("hello"), text_message("world")];
@@ -83,7 +97,6 @@ fn under_budget_no_change() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn over_budget_trims_middle() {
     // Each message: 400 chars / 4 = 100 tokens.
     let body = "x".repeat(400);
@@ -101,7 +114,6 @@ fn over_budget_trims_middle() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn overflow_uses_smaller_budget() {
     let body = "x".repeat(400);
     let compact = sliding_window(1000, 150, 1);
@@ -121,7 +133,6 @@ fn overflow_uses_smaller_budget() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn preserves_tool_result_pair() {
     let compact = sliding_window(300, 100, 1);
 
@@ -152,7 +163,6 @@ fn preserves_tool_result_pair() {
 // ── New edge case tests ─────────────────────────────────────────────────
 
 #[test]
-#[allow(deprecated)]
 fn empty_messages_no_change() {
     let compact = sliding_window(100, 50, 1);
     let mut messages: Vec<AgentMessage> = vec![];
@@ -161,7 +171,6 @@ fn empty_messages_no_change() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn single_message_preserved() {
     // A single message should never be trimmed, even if it exceeds the budget.
     // With anchor=1, this message is the anchor and tail_start <= effective_anchor
@@ -174,7 +183,6 @@ fn single_message_preserved() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn anchor_messages_always_kept() {
     // Even when anchors alone exceed the budget, they must be preserved.
     let body = "x".repeat(400); // 100 tokens each
@@ -201,7 +209,6 @@ fn anchor_messages_always_kept() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn all_messages_under_budget_with_large_system_prompt() {
     // The sliding_window function operates on messages only; the system prompt
     // is not passed to it. Verify that when total message tokens are under
@@ -217,7 +224,6 @@ fn all_messages_under_budget_with_large_system_prompt() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn tool_result_at_boundary_preserved() {
     // When the natural trim point falls exactly on a tool-result message,
     // the preceding tool-call must also be kept.
@@ -247,7 +253,6 @@ fn tool_result_at_boundary_preserved() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn anchor_boundary_keeps_result_with_anchor_tool_call() {
     let body = "x".repeat(400); // 100 tokens each
     let compact = sliding_window(250, 100, 2);
@@ -287,7 +292,6 @@ fn anchor_boundary_keeps_result_with_anchor_tool_call() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn anchor_boundary_keeps_all_results_for_multi_tool_call_message() {
     let body = "x".repeat(400); // 100 tokens each
     let compact = sliding_window(250, 100, 2);
@@ -313,7 +317,6 @@ fn anchor_boundary_keeps_all_results_for_multi_tool_call_message() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn anchor_boundary_inside_multi_tool_results_keeps_whole_group() {
     let body = "x".repeat(400); // 100 tokens each
     let compact = sliding_window(250, 100, 3);
@@ -339,7 +342,6 @@ fn anchor_boundary_inside_multi_tool_results_keeps_whole_group() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn consecutive_tool_pairs_preserved() {
     // Multiple consecutive tool call/result pairs at the tail should all
     // be kept together: if any tool result is included, its call is too.
@@ -373,7 +375,6 @@ fn consecutive_tool_pairs_preserved() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn custom_messages_token_estimation() {
     // CustomMessage uses 100 tokens flat, regardless of content.
     // Create a custom message and verify it contributes to budget.
@@ -399,7 +400,6 @@ fn custom_messages_token_estimation() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn overflow_budget_smaller_than_normal() {
     // Verify that overflow mode trims more aggressively.
     let body = "x".repeat(400); // 100 tokens each
@@ -504,20 +504,6 @@ fn custom_counter_no_compaction_when_under_budget() {
 
     let result = compact_sliding_window_with(&mut messages, 500, 1, Some(&CharCounter));
     assert!(result.is_none());
-    assert_eq!(messages.len(), 2);
-}
-
-#[test]
-fn compact_sliding_window_backward_compat() {
-    // The original compact_sliding_window still works with DefaultTokenCounter.
-    let body = "x".repeat(400); // 100 tokens each
-    let mut messages = vec![
-        text_message(&body),
-        text_message(&body),
-        text_message(&body),
-    ];
-    let result = compact_sliding_window(&mut messages, 250, 1);
-    assert!(result.is_some());
     assert_eq!(messages.len(), 2);
 }
 

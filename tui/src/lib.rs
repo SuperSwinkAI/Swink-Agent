@@ -38,9 +38,6 @@ mod credentials;
 
 #[cfg(feature = "cli")]
 pub mod wizard;
-#[cfg(not(feature = "cli"))]
-#[allow(dead_code)]
-mod wizard;
 
 use crossterm::{
     event::{DisableMouseCapture, EnableMouseCapture},
@@ -48,7 +45,8 @@ use crossterm::{
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 use ratatui::{Terminal, backend::CrosstermBackend};
-use std::io;
+use std::io::{self, IsTerminal};
+use std::path::PathBuf;
 use std::pin::Pin;
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
@@ -115,6 +113,45 @@ pub fn restore_terminal() -> io::Result<()> {
     Ok(())
 }
 
+/// Prepare a terminal binary to run the TUI.
+///
+/// Exits with an error if stdout is not a TTY, routes `tracing` output to a
+/// daily-rolling `log_file` under the `swink-agent/logs` config directory
+/// (the TUI owns stdout), and installs a panic hook that restores the
+/// terminal before the panic message is printed. Keep the returned guard
+/// alive for the life of the program so buffered log lines are flushed.
+#[must_use]
+pub fn init_cli(binary: &str, log_file: &str) -> impl Sized {
+    if !io::stdout().is_terminal() {
+        eprintln!("Error: {binary} requires an interactive terminal (TTY).");
+        eprintln!("Cannot run in a non-interactive environment (e.g., piped input/output).");
+        std::process::exit(1);
+    }
+
+    let log_dir = dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("swink-agent")
+        .join("logs");
+    let (non_blocking, guard) =
+        tracing_appender::non_blocking(tracing_appender::rolling::daily(log_dir, log_file));
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::from_default_env()
+                .add_directive("swink_agent=info".parse().unwrap()),
+        )
+        .with_writer(non_blocking)
+        .with_ansi(false)
+        .init();
+
+    let original_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = restore_terminal();
+        original_hook(info);
+    }));
+
+    guard
+}
+
 /// Resolve the system prompt from multiple sources.
 ///
 /// Priority: explicit parameter > `LLM_SYSTEM_PROMPT` env var > config file > default constant.
@@ -166,54 +203,13 @@ pub async fn launch(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     options: swink_agent::AgentOptions,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    launch_with_extensions(config, terminal, options, TuiExtensions::new()).await
-}
-
-/// Like [`launch`], but with host-supplied [`TuiExtensions`].
-///
-/// This is the seam for embedding: anything a host wants to contribute *in
-/// code* — today, custom slash commands — is registered on `TuiExtensions`
-/// rather than on [`TuiConfig`], which is deserialized from `tui.toml` and so
-/// can only hold data.
-///
-/// # Example
-/// ```no_run
-/// # use swink_agent::{AgentOptions, ModelSpec, testing::SimpleMockStreamFn};
-/// # use swink_agent_tui::{CustomCommandOutcome, TuiConfig, TuiExtensions, launch_with_extensions, setup_terminal};
-/// # use std::sync::Arc;
-/// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-/// # let options = AgentOptions::new_simple("system", ModelSpec::new("mock", "test"), Arc::new(SimpleMockStreamFn::from_text("hi")));
-/// let extensions = TuiExtensions::new().with_command("spend", |app, _args| {
-///     CustomCommandOutcome::Feedback(format!(
-///         "{} turn(s), ${:.4}",
-///         app.usage.turn_usage.len(),
-///         app.usage.total_cost
-///     ))
-/// });
-///
-/// let mut terminal = setup_terminal()?;
-/// launch_with_extensions(TuiConfig::load(), &mut terminal, options, extensions).await
-/// # }
-/// ```
-pub async fn launch_with_extensions(
-    config: TuiConfig,
-    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
-    options: swink_agent::AgentOptions,
-    extensions: TuiExtensions,
-) -> Result<(), Box<dyn std::error::Error>> {
-    TuiLauncher::new(config)
-        .with_extensions(extensions)
-        .launch(terminal, options)
-        .await
+    TuiLauncher::new(config).launch(terminal, options).await
 }
 
 /// Composable launcher: one place that owns the `App` assembly sequence.
 ///
-/// The free-function launchers each accept a fixed combination of seams
-/// ([`launch_with_extensions`] takes extensions, [`launch_with_session`]
-/// takes a store) and there is no function for every combination — hosts
-/// that needed both had to open-code the assembly steps and silently drift
-/// from upstream. The builder composes all seams:
+/// Use this instead of [`launch`] to register [`TuiExtensions`], inject a
+/// session store, or resume a prior session. The builder composes all seams:
 ///
 /// ```no_run
 /// # use swink_agent::{AgentOptions, ModelSpec, testing::SimpleMockStreamFn};
@@ -314,36 +310,6 @@ impl TuiLauncher {
     ) -> Result<(), Box<dyn std::error::Error>> {
         self.build(options)?.run(terminal).await
     }
-}
-
-/// Like [`launch`], but with an injectable session store, session ID, and optional resume.
-///
-/// Use this when embedding the TUI in a host binary that needs to control where sessions
-/// are stored (e.g. `~/.config/myapp/sessions/`) or resume a prior transcript before the
-/// event loop starts.
-///
-/// # Arguments
-/// - `store` — session store to use instead of the default `JsonlSessionStore` location.
-/// - `session_id` — ID for the new session (e.g. `tui_chat_<uuid-v7>`).
-/// - `resume_id` — if `Some(id)`, load that prior session before starting the event loop.
-///   Returns [`io::Error`] if the session is not found.
-///
-/// As with [`launch`], any `[pricing]` rates declared in `config` are applied to
-/// `options`. To also register [`TuiExtensions`], use [`TuiLauncher`], which
-/// composes every seam.
-pub async fn launch_with_session(
-    config: TuiConfig,
-    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
-    options: swink_agent::AgentOptions,
-    store: JsonlSessionStore,
-    session_id: String,
-    resume_id: Option<&str>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let mut launcher = TuiLauncher::new(config).with_session_store(store, session_id);
-    if let Some(id) = resume_id {
-        launcher = launcher.with_resume(id.to_string());
-    }
-    launcher.launch(terminal, options).await
 }
 
 #[cfg(test)]

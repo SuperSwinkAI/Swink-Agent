@@ -59,7 +59,8 @@ pub use crate::agent_subscriptions::SubscriptionId;
 
 /// Controls how steering messages are drained from the queue.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SteeringMode {
     /// Drain all pending steering messages at once.
     All,
@@ -70,7 +71,8 @@ pub enum SteeringMode {
 
 /// Controls how follow-up messages are drained from the queue.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum FollowUpMode {
     /// Drain all pending follow-up messages at once.
     All,

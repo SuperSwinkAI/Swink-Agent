@@ -33,7 +33,7 @@
 - [x] T004 Add new workspace-level dependencies per research.md §R-025 to root `Cargo.toml` `[workspace.dependencies]`: `minijinja` 2, `backon` 1, `strsim` 0.12, `jsonschema` 0.30, `opentelemetry` 0.31, `opentelemetry-sdk` 0.31, `opentelemetry-otlp` 0.31, `askama` 0.13, `clap` 4, `libc` 0.2
 - [x] T005 Update `eval/Cargo.toml`: add optional deps (`minijinja`, `backon`, `strsim`, `jsonschema`, `opentelemetry`, `opentelemetry-sdk`, `opentelemetry-otlp`, `opentelemetry-stdout`, `askama`, `clap`, `libc`, `reqwest`, `bincode`, `lru`), declare all 22 features from plan.md §Project Structure §Structure Decision (4) — each feature gates only the crates it needs
 - [x] T006 Create `eval-judges/src/lib.rs` with `#![forbid(unsafe_code)]`, module declarations (`client`, and one `cfg`-gated module per provider), public re-exports of each `<Provider>JudgeClient` and its `Blocking<Provider>JudgeClient` wrapper behind their feature flags
-- [x] T007 Create `eval-judges/src/client.rs` stub with `BlockingExt` helper + `build_retry(policy: &RetryPolicy) -> ExponentialBuilder` used by every provider impl
+- [x] T007 Create `eval-judges/src/client.rs` stub with `BlockingExt` helper + `build_retry(policy: &RetryPolicy) -> ExponentialBuilder` used by every provider impl — REMOVED 2026-11-28 (ponytail audit)
 - [x] T008 Create stub files (empty `pub struct` + empty `impl JudgeClient`) for each provider in `eval-judges/src/`: `anthropic.rs`, `openai.rs`, `bedrock.rs`, `gemini.rs`, `mistral.rs`, `azure.rs`, `xai.rs`, `ollama.rs`, `proxy.rs` — one per feature, each with `#[cfg(feature = "<name>")]`
 - [x] T009 Extend `eval/src/lib.rs` module declarations: add `prompt`, `judge`, `aggregator`, `evaluators`, `simulation`, `generation`, `trace`, `telemetry`, `cache`, `report` modules, each gated appropriately
 - [x] T010 Verify `cargo build --workspace --no-default-features` succeeds (default build, no new surfaces active; FR-047 baseline validated)
@@ -73,10 +73,10 @@
 ### Judge infrastructure
 
 - [x] T026 Implement `RetryPolicy` struct + `Default` impl (6 attempts / 4 min / jitter true) in `eval/src/judge/mod.rs`
-- [x] T027 Implement `JudgeCache` + `CacheKey` with in-memory LRU (capacity 1024 default), SHA-256 prompt+model key, put/get/evict in `eval/src/judge/cache.rs`
-- [x] T028 Implement disk-backed `JudgeCache` variant (`with_disk(path)` constructor; JSON files per key; warm-load on construction; flush on `Drop`) in `eval/src/judge/cache.rs`
-- [x] T029 Implement `JudgeRegistry` + `JudgeRegistryBuilder` + `JudgeRegistryError` in `eval/src/judge/mod.rs` — constructor requires explicit `model_id` (Q9 clarification); validates `batch_size ∈ [1,128]` and `max_attempts ≤ 16`
-- [x] T030 [P] Write tests in `eval/tests/judge_registry_test.rs`: `model_id` empty rejected, `batch_size=0` rejected, `batch_size=129` rejected, default retry policy values, cache get/put/evict on LRU bound
+- [x] T027 Implement `JudgeCache` + `CacheKey` with in-memory LRU (capacity 1024 default), SHA-256 prompt+model key, put/get/evict in `eval/src/judge/cache.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T028 Implement disk-backed `JudgeCache` variant (`with_disk(path)` constructor; JSON files per key; warm-load on construction; flush on `Drop`) in `eval/src/judge/cache.rs` — REMOVED 2026-11-28 (ponytail audit)
+- [x] T029 Implement `JudgeRegistry` + `JudgeRegistryBuilder` + `JudgeRegistryError` in `eval/src/judge/mod.rs` — constructor requires explicit `model_id` (Q9 clarification); validates `batch_size ∈ [1,128]` and `max_attempts ≤ 16` — `batch_size` validation REMOVED 2026-11-28 (ponytail audit)
+- [x] T030 [P] Write tests in `eval/tests/judge_registry_test.rs`: `model_id` empty rejected, `batch_size=0` rejected, `batch_size=129` rejected, default retry policy values, cache get/put/evict on LRU bound — `batch_size` and cache tests REMOVED 2026-11-28 (ponytail audit)
 
 ### EvalCase extensions
 
@@ -107,7 +107,7 @@
 
 - [x] T037 [P] [US1] Write `eval-judges/tests/anthropic_test.rs` covering: `wiremock`-backed happy path, rate-limit 429 absorbed by retry, exhausted retries surface `JudgeError::RateLimitExhausted`, malformed response → `JudgeError::MalformedResponse`, cancellation propagation
 - [x] T038 [P] [US1] Implement `AnthropicJudgeClient` + `BlockingAnthropicJudgeClient` in `eval-judges/src/anthropic.rs` — wraps `AnthropicAdapter`, exposes retry policy, batch size, async + blocking interfaces
-- [x] T039 [P] [US1] Implement `OpenAIJudgeClient` + blocking wrapper in `eval-judges/src/openai.rs` with matching test file `eval-judges/tests/openai_test.rs`
+- [x] T039 [P] [US1] Implement `OpenAIJudgeClient` + blocking wrapper in `eval-judges/src/openai.rs` with matching test file `eval-judges/tests/openai_test.rs` — `OpenAIJudgeClient` alias REMOVED 2026-11-28 (ponytail audit); type is `OpenAiJudgeClient`
 - [x] T040 [P] [US1] Implement `BedrockJudgeClient` + blocking wrapper in `eval-judges/src/bedrock.rs` with test file `eval-judges/tests/bedrock_test.rs`
 - [x] T041 [P] [US1] Implement `GeminiJudgeClient` + blocking wrapper in `eval-judges/src/gemini.rs` with test file `eval-judges/tests/gemini_test.rs`
 - [x] T042 [P] [US1] Implement `MistralJudgeClient` + blocking wrapper in `eval-judges/src/mistral.rs` with test file `eval-judges/tests/mistral_test.rs`
@@ -116,7 +116,7 @@
 - [x] T045 [P] [US1] Implement `OllamaJudgeClient` + blocking wrapper in `eval-judges/src/ollama.rs` with test file `eval-judges/tests/ollama_test.rs`
 - [x] T046 [P] [US1] Implement `ProxyJudgeClient` + blocking wrapper in `eval-judges/src/proxy.rs` with test file `eval-judges/tests/proxy_test.rs`
 - [x] T047 [US1] Implement shared `backon`-based retry + cancellation wiring in `eval-judges/src/client.rs` (6 attempts / 4 min max / jitter / `CancellationToken`-aware) used by every provider
-- [x] T048 [US1] Implement request-batching wrapper in `eval-judges/src/client.rs` with configurable batch size ∈ [1, 128]; providers that don't support native batching fall through to sequential dispatch
+- [x] T048 [US1] Implement request-batching wrapper in `eval-judges/src/client.rs` with configurable batch size ∈ [1, 128]; providers that don't support native batching fall through to sequential dispatch — REMOVED 2026-11-28 (ponytail audit)
 
 ### Prompt templates (built-in _v0, feature `judge-core`)
 

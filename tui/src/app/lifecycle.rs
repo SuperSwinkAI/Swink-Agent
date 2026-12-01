@@ -55,8 +55,7 @@ impl App {
     /// Consuming builder so it chains after `App::new(config)`, alongside
     /// [`with_session_store`](Self::with_session_store). See
     /// [`TuiExtensions`](crate::TuiExtensions) for what can be registered, and
-    /// [`launch_with_extensions`](crate::launch_with_extensions) for the
-    /// one-call path.
+    /// [`TuiLauncher`](crate::TuiLauncher) for the one-call path.
     ///
     /// # Example
     /// ```rust

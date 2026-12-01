@@ -22,6 +22,72 @@ pub(crate) fn block_in_place_on<F: Future>(future: F) -> F::Output {
     tokio::task::block_in_place(|| futures::executor::block_on(future))
 }
 
+/// Drive `future` to completion from a sync entry point, regardless of the
+/// caller's Tokio runtime state.
+///
+/// Multi-thread runtime active → [`block_in_place_on`]. Current-thread
+/// runtime active → offload to a scoped helper thread with its own
+/// current-thread runtime, re-installing the scoped judge cancellation
+/// (see `crate::judge::with_scoped_judge_cancellation`) so runner
+/// cancellation is still observed there. No runtime active → build an
+/// ephemeral current-thread runtime and `block_on` it.
+pub(crate) fn block_on_any<F>(future: F) -> F::Output
+where
+    F: Future + Send,
+    F::Output: Send,
+{
+    use tokio::runtime::{Handle, RuntimeFlavor};
+
+    match Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == RuntimeFlavor::MultiThread => {
+            block_in_place_on(future)
+        }
+        Ok(_) => on_helper_thread(future),
+        Err(_) => block_on_owned_runtime(future),
+    }
+}
+
+#[cfg(feature = "judge-core")]
+fn on_helper_thread<F>(future: F) -> F::Output
+where
+    F: Future + Send,
+    F::Output: Send,
+{
+    let scoped_cancel = crate::judge::scoped_judge_cancellation();
+    std::thread::scope(|scope| {
+        scope
+            .spawn(move || {
+                crate::judge::with_scoped_judge_cancellation(scoped_cancel.as_ref(), || {
+                    block_on_owned_runtime(future)
+                })
+            })
+            .join()
+            .expect("current-thread runtime helper panicked")
+    })
+}
+
+#[cfg(not(feature = "judge-core"))]
+fn on_helper_thread<F>(future: F) -> F::Output
+where
+    F: Future + Send,
+    F::Output: Send,
+{
+    std::thread::scope(|scope| {
+        scope
+            .spawn(move || block_on_owned_runtime(future))
+            .join()
+            .expect("current-thread runtime helper panicked")
+    })
+}
+
+fn block_on_owned_runtime<F: Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build ephemeral current-thread runtime")
+        .block_on(future)
+}
+
 #[cfg(test)]
 #[path = "blocking_tests.rs"]
 mod tests;

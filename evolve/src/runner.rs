@@ -26,8 +26,6 @@ pub struct EvolutionRunner {
     pub(crate) target: OptimizationTarget,
     pub(crate) config: OptimizationConfig,
     pub(crate) factory: Arc<dyn AgentFactory>,
-    #[allow(dead_code)]
-    pub(crate) judge: Option<Arc<dyn JudgeClient>>,
     pub(crate) eval_runner: EvalRunner,
     pub(crate) cycle_number: u32,
 }
@@ -40,8 +38,8 @@ impl EvolutionRunner {
         judge: Option<Arc<dyn JudgeClient>>,
     ) -> Self {
         let parallelism = config.parallelism;
-        let registry = match &judge {
-            Some(j) => EvaluatorRegistry::with_defaults_and_judge(Arc::clone(j)),
+        let registry = match judge {
+            Some(j) => EvaluatorRegistry::with_defaults_and_judge(j),
             None => EvaluatorRegistry::with_defaults(),
         };
         let eval_runner = EvalRunner::new(registry).with_parallelism(parallelism);
@@ -49,7 +47,6 @@ impl EvolutionRunner {
             target,
             config,
             factory,
-            judge,
             eval_runner,
             cycle_number: 0,
         }

@@ -196,3 +196,14 @@ A developer integrates the TUI into their own application. The TUI communicates 
 - The prioritized provider fallback order is a fixed default that can be overridden in the config file.
 - The minimum usable terminal size is 120 columns by 30 rows.
 - The TUI is a separate binary that depends on the core agent library — it is not embedded in the library.
+
+## Removed (2026-11-28)
+
+- `TuiConfig::theme` and `TuiConfig::auto_scroll`: parsed from `tui.toml` but never read (`ConversationView` owns its own `auto_scroll`). Existing `tui.toml` files containing these keys still parse; the keys are ignored.
+- `InProcessTransport::spawn`: the `App` builds its transport with `InProcessTransport::from_channels`.
+- `TransportError::StreamStart` and `TransportError::stream_start()`: never constructed.
+- `credentials::delete_credential`: no caller.
+- Free functions `launch_with_extensions` and `launch_with_session`: thin wrappers over `TuiLauncher`, which composes extensions, session store, and resume. `launch()` remains.
+- Cargo features `transfer` (passthrough to `swink-agent/transfer`) and `adapters` (alias folded into `cli`).
+
+Reason: unused over-engineering, removed in ponytail audit; no in-repo consumers.

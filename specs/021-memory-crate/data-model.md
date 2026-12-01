@@ -129,18 +129,6 @@ A tool call that was awaiting approval at interrupt time.
 
 ---
 
-### SessionMigrator (trait)
-
-Trait for upgrading sessions from one schema version to another.
-
-| Method | Signature | Description |
-|--------|-----------|-------------|
-| `source_version` | `&self -> u32` | Version this migrator upgrades from. |
-| `target_version` | `&self -> u32` | Version this migrator upgrades to. |
-| `migrate` | `&self, meta: &mut SessionMeta, entries: &mut Vec<SessionEntry>) -> io::Result<()>` | Transform entries in place. |
-
----
-
 ### LoadOptions (struct)
 
 Filter parameters for partial session loading.
@@ -184,7 +172,6 @@ InterruptState ----persisted-as----> {session_id}.interrupt.json
     ├── context_snapshot: Vec<AgentMessage>
     └── model: ModelSpec
 
-SessionMigrator ----upgrades----> SessionMeta + Vec<SessionEntry>
 LoadOptions ----filters----> SessionStore::load() output
 ```
 

@@ -111,4 +111,4 @@ How the overflow interacts with the surrounding turn/retry machinery is shown in
 
 ## Related: Memory Crate
 
-The `swink-agent-memory` crate builds on the `ContextTransformer` / `AsyncContextTransformer` hooks to provide higher-level compaction strategies. `SummarizingCompactor` wraps `sliding_window` and injects pre-computed summaries of dropped messages after the anchor. See [`memory/docs/architecture/`](../../../memory/docs/architecture/README.md) for the multi-layer memory vision.
+The `swink-agent-memory` crate builds on the `ContextTransformer` / `AsyncContextTransformer` hooks to provide higher-level compaction strategies. `SummarizingCompactor` wraps `SlidingWindowTransformer` and injects pre-computed summaries of dropped messages after the anchor. See [`memory/docs/architecture/`](../../../memory/docs/architecture/README.md) for the multi-layer memory vision.

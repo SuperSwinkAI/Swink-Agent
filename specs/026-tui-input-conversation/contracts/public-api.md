@@ -167,8 +167,7 @@ impl ConversationView {
     /// Clamp scroll offset to valid range for current content.
     pub const fn clamp_scroll_offset(&mut self, visible_height: usize);
 
-    /// Jump to bottom and re-engage auto-scroll.
-    pub const fn scroll_to_bottom(&mut self, visible_height: usize);
+    // REMOVED 2026-11-28 (ponytail audit): pub const fn scroll_to_bottom(&mut self, visible_height: usize);
 
     /// Render the conversation view.
     ///
@@ -203,7 +202,7 @@ impl ConversationView {
 - `scroll_up(n)` decrements `scroll_offset` by `n` (saturating at 0) and sets `auto_scroll = false`.
 - `scroll_down(n, visible_height)` increments `scroll_offset` by `n`. If the new offset reaches or exceeds `rendered_lines - visible_height`, it clamps to that max and sets `auto_scroll = true`.
 - `clamp_scroll_offset(visible_height)` ensures `scroll_offset <= rendered_lines - visible_height`.
-- `scroll_to_bottom(visible_height)` sets offset to max and `auto_scroll = true`.
+- ~~`scroll_to_bottom(visible_height)` sets offset to max and `auto_scroll = true`.~~ REMOVED 2026-11-28 (ponytail audit)
 
 ### Auto-Scroll
 - When `auto_scroll` is true, `render()` sets `scroll_offset` to `rendered_lines - inner_height` each frame.

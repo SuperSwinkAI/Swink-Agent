@@ -20,8 +20,8 @@
 ### Handshake Sequence
 
 ```
-Client → Server: {"jsonrpc":"2.0","method":"initialize","params":{"protocol_version":"1.0","client":{"name":"...","version":"..."}}}
-Server → Client: {"jsonrpc":"2.0","method":"initialized","params":{"protocol_version":"1.0","server":{"name":"...","version":"..."}}}
+Client → Server: {"jsonrpc":"2.0","method":"initialize","params":{"protocol_version":"1.0"}}
+Server → Client: {"jsonrpc":"2.0","method":"initialized","params":{"protocol_version":"1.0"}}
 ```
 
 ### Methods

@@ -63,8 +63,6 @@ mod manual_compaction;
 mod message_end_pricing;
 #[cfg(feature = "testkit")]
 mod message_provider;
-#[cfg(feature = "testkit")]
-mod messaging;
 mod model_connections;
 #[cfg(feature = "testkit")]
 mod otel_spans;
@@ -99,8 +97,6 @@ mod stress_concurrent_tool_calls;
 mod stress_concurrent_tools;
 #[cfg(feature = "testkit")]
 mod stress_conversation;
-#[cfg(feature = "testkit")]
-mod stress_orchestrator;
 #[cfg(feature = "testkit")]
 mod sub_agent;
 #[cfg(feature = "tiktoken")]

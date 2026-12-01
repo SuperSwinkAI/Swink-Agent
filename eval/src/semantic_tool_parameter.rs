@@ -97,11 +97,11 @@ impl Evaluator for SemanticToolParameterEvaluator {
 
         // Judge each applicable call. The Evaluator trait is sync; the
         // async judge is driven via whichever runtime context the caller
-        // provides (see `drive_judge_calls` for the selection logic).
+        // provides (see `crate::blocking::block_on_any` for the selection logic).
         let judge = Arc::clone(&self.judge);
         let timeout_limit = self.timeout;
         let intent = intent.clone();
-        let outcomes: Vec<CallOutcome> = drive_judge_calls(move || async move {
+        let outcomes: Vec<CallOutcome> = crate::blocking::block_on_any(async move {
             let mut results = Vec::with_capacity(applicable.len());
             for (turn_index, call) in &applicable {
                 let prompt = build_prompt(&intent, *turn_index, call);
@@ -126,50 +126,6 @@ impl Evaluator for SemanticToolParameterEvaluator {
 
         Some(aggregate(&outcomes))
     }
-}
-
-/// Drive an async workload to completion from the sync `Evaluator::evaluate`
-/// entry point, regardless of the caller's Tokio runtime state.
-///
-/// Mirrors the helper in [`crate::semantic_tool_selection`] — kept module-
-/// local to avoid a new cross-module public surface. See that module's
-/// helper for the full runtime-selection rationale.
-fn drive_judge_calls<F, Fut, T>(make_future: F) -> T
-where
-    F: FnOnce() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = T> + Send + 'static,
-    T: Send + 'static,
-{
-    use tokio::runtime::{Handle, RuntimeFlavor};
-
-    if Handle::try_current()
-        .is_ok_and(|handle| handle.runtime_flavor() == RuntimeFlavor::MultiThread)
-    {
-        return crate::blocking::block_in_place_on(make_future());
-    }
-
-    if Handle::try_current().is_ok() {
-        return std::thread::Builder::new()
-            .name("swink-eval-judge".to_string())
-            .spawn(|| block_on_owned_runtime(make_future))
-            .expect("spawn current-thread judge helper")
-            .join()
-            .expect("current-thread judge helper panicked");
-    }
-
-    block_on_owned_runtime(make_future)
-}
-
-fn block_on_owned_runtime<F, Fut, T>(make_future: F) -> T
-where
-    F: FnOnce() -> Fut,
-    Fut: std::future::Future<Output = T>,
-{
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("build current-thread runtime for judge calls");
-    rt.block_on(make_future())
 }
 
 /// Per-call outcome combining judge success, judge error, or outer timeout.

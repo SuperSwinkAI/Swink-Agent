@@ -233,7 +233,7 @@ Deterministic evaluator for environment side effects (`eval/src/environment_stat
 
 ## L3 — LLM-as-Judge
 
-`eval/src/judge.rs` defines the async `JudgeClient` trait plus `JudgeVerdict` / `JudgeError`, a `RetryPolicy`, a `JudgeCache` (in-memory or disk-backed), and a `JudgeRegistry` (built via `JudgeRegistryBuilder`: retry policy, cancellation, batch size, URL filter).
+`eval/src/judge.rs` defines the async `JudgeClient` trait plus `JudgeVerdict` / `JudgeError`, a `RetryPolicy`, and a `JudgeRegistry` (built via `JudgeRegistryBuilder`: retry policy, cancellation, URL filter).
 
 Two semantic evaluators consume a judge:
 

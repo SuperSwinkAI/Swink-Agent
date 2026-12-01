@@ -167,19 +167,6 @@ fn scroll_down_past_content_clamps() {
 }
 
 #[test]
-fn scroll_to_bottom_sets_max_and_reengages() {
-    let mut view = ConversationView::new();
-    view.set_rendered_lines_for_test(30);
-    view.auto_scroll = false;
-    view.scroll_offset = 0;
-
-    view.scroll_to_bottom(10);
-
-    assert_eq!(view.scroll_offset, 20);
-    assert!(view.auto_scroll);
-}
-
-#[test]
 fn new_view_starts_with_auto_scroll_at_zero() {
     let view = ConversationView::new();
     assert_eq!(view.scroll_offset, 0);
@@ -258,7 +245,9 @@ fn fingerprint_changes_with_tool_block_selection() {
 #[test]
 fn fingerprint_changes_when_collapsed() {
     let expanded = msg(MessageRole::ToolResult, "output");
-    let collapsed = msg(MessageRole::ToolResult, "output").with_collapsed("summary");
+    let mut collapsed = msg(MessageRole::ToolResult, "output");
+    collapsed.collapsed = true;
+    collapsed.summary = "summary".to_string();
     assert_ne!(
         message_fingerprint(&expanded, false),
         message_fingerprint(&collapsed, false)
@@ -268,13 +257,13 @@ fn fingerprint_changes_when_collapsed() {
 #[test]
 fn fingerprint_changes_with_diff_data() {
     let plain = msg(MessageRole::ToolResult, "wrote file");
-    let with_diff =
-        msg(MessageRole::ToolResult, "wrote file").with_diff_data(crate::ui::diff::DiffData {
-            path: "src/main.rs".to_string(),
-            is_new_file: false,
-            old_content: "a".to_string(),
-            new_content: "b".to_string(),
-        });
+    let mut with_diff = msg(MessageRole::ToolResult, "wrote file");
+    with_diff.diff_data = Some(crate::ui::diff::DiffData {
+        path: "src/main.rs".to_string(),
+        is_new_file: false,
+        old_content: "a".to_string(),
+        new_content: "b".to_string(),
+    });
     assert_ne!(
         message_fingerprint(&plain, false),
         message_fingerprint(&with_diff, false)
@@ -415,10 +404,9 @@ fn render_width_change_rewraps_cached_lines() {
 #[test]
 fn render_does_not_cache_streaming_message() {
     let mut view = ConversationView::new();
-    let messages = vec![
-        msg(MessageRole::User, "prompt"),
-        msg(MessageRole::Assistant, "partial answer").with_is_streaming(true),
-    ];
+    let mut streaming = msg(MessageRole::Assistant, "partial answer");
+    streaming.is_streaming = true;
+    let messages = vec![msg(MessageRole::User, "prompt"), streaming];
     draw(&mut view, &messages, None, 40);
 
     assert!(view.cache.entries[0].is_some(), "settled message is cached");

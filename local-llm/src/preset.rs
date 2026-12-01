@@ -38,7 +38,6 @@ impl ChatPresetDefaults {
             repo_id: env_or("LOCAL_MODEL_REPO", self.repo_id),
             filename: env_or("LOCAL_MODEL_FILE", self.filename),
             context_length: env_parse_or("LOCAL_CONTEXT_LENGTH", self.context_length),
-            chat_template: None,
             gpu_layers: env_parse_or("LOCAL_GPU_LAYERS", 0),
         }
     }
@@ -49,7 +48,6 @@ struct EmbeddingPresetDefaults {
     repo_id: String,
     filename: String,
     context_length: usize,
-    dimensions: usize,
 }
 
 impl EmbeddingPresetDefaults {
@@ -58,7 +56,6 @@ impl EmbeddingPresetDefaults {
             repo_id: env_or("LOCAL_EMBED_REPO", self.repo_id),
             filename: env_or("LOCAL_EMBED_FILE", self.filename),
             context_length: self.context_length,
-            chat_template: None,
             gpu_layers: 0,
         }
     }
@@ -67,7 +64,6 @@ impl EmbeddingPresetDefaults {
         EmbeddingConfig {
             repo_id: env_or("LOCAL_EMBED_REPO", self.repo_id),
             filename: env_or("LOCAL_EMBED_FILE", self.filename),
-            dimensions: env_parse_or("LOCAL_EMBED_DIMS", self.dimensions),
         }
     }
 }
@@ -147,7 +143,6 @@ fn default_embedding_preset_defaults() -> EmbeddingPresetDefaults {
         repo_id: "unsloth/embeddinggemma-300m-GGUF".to_string(),
         filename: "embeddinggemma-300M-Q8_0.gguf".to_string(),
         context_length: 2048,
-        dimensions: 768,
     }
 }
 
@@ -157,7 +152,6 @@ fn gemma4_config(repo_id: &str, filename: &str, context_length: usize) -> ModelC
         repo_id: env_or("LOCAL_MODEL_REPO", repo_id.to_string()),
         filename: env_or("LOCAL_MODEL_FILE", filename.to_string()),
         context_length: env_parse_or("LOCAL_CONTEXT_LENGTH", context_length),
-        chat_template: None,
         gpu_layers: env_parse_or("LOCAL_GPU_LAYERS", 0),
     }
 }
@@ -254,7 +248,6 @@ impl ModelPreset {
                 EmbeddingConfig {
                     repo_id: defaults.repo_id,
                     filename: defaults.filename,
-                    dimensions: 768,
                 }
             }
             #[cfg(feature = "gemma4")]
@@ -263,7 +256,6 @@ impl ModelPreset {
                 EmbeddingConfig {
                     repo_id: defaults.repo_id,
                     filename: defaults.filename,
-                    dimensions: defaults.dimensions,
                 }
             }
         }

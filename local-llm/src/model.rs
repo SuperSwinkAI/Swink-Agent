@@ -4,15 +4,14 @@
 //! providing the chat-model–specific download and build
 //! (via `llama-cpp-2`) logic as a `LoaderBackend` implementation.
 
-use std::future::Future;
-use std::pin::Pin;
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use tracing::{debug, error, info};
+use tracing::{debug, info};
 
 use crate::download::resolve_model_path;
 use crate::error::LocalModelError;
-use crate::loader::{LazyLoader, LoaderBackend, LoaderState, PublicLoaderState};
+use crate::loader::{LazyLoader, LoaderBackend, LoaderState};
 use crate::preset::{ModelPreset, default_chat_model_config};
 use crate::progress::ProgressCallbackFn;
 use crate::runner::{LlamaRunner, RunnerConfig};
@@ -34,17 +33,13 @@ pub struct ModelConfig {
 
     /// Context window length (capped to save memory).
     pub context_length: usize,
-
-    /// Optional chat template override. If `None`, uses model's built-in template.
-    pub chat_template: Option<String>,
 }
 
 impl ModelConfig {
     /// Creates a new `ModelConfig` for the given repository and GGUF filename.
     ///
-    /// GPU offload defaults to `0` (CPU only), context length defaults to
-    /// `8192`, and `chat_template` defaults to `None` (use the model's
-    /// built-in template). Use the `with_*` methods to override any of these.
+    /// GPU offload defaults to `0` (CPU only) and context length defaults to
+    /// `8192`. Use the `with_*` methods to override either.
     #[must_use]
     pub fn new(repo_id: impl Into<String>, filename: impl Into<String>) -> Self {
         Self {
@@ -52,7 +47,6 @@ impl ModelConfig {
             filename: filename.into(),
             gpu_layers: 0,
             context_length: 8192,
-            chat_template: None,
         }
     }
 
@@ -67,14 +61,6 @@ impl ModelConfig {
     #[must_use]
     pub fn with_context_length(mut self, context_length: usize) -> Self {
         self.context_length = context_length;
-        self
-    }
-
-    /// Sets a chat template override. If unset, the model's built-in
-    /// template is used.
-    #[must_use]
-    pub fn with_chat_template(mut self, chat_template: impl Into<String>) -> Self {
-        self.chat_template = Some(chat_template.into());
         self
     }
 
@@ -105,18 +91,6 @@ pub enum ModelState {
     Failed(String),
 }
 
-impl From<PublicLoaderState> for ModelState {
-    fn from(s: PublicLoaderState) -> Self {
-        match s {
-            PublicLoaderState::Unloaded => Self::Unloaded,
-            PublicLoaderState::Downloading => Self::Downloading,
-            PublicLoaderState::Loading => Self::Loading,
-            PublicLoaderState::Ready => Self::Ready,
-            PublicLoaderState::Failed(e) => Self::Failed(e),
-        }
-    }
-}
-
 // ─── ChatBackend ───────────────────────────────────────────────────────────
 
 /// [`LoaderBackend`] for chat models: downloads from the Hub, builds via
@@ -125,69 +99,68 @@ pub(crate) struct ChatBackend;
 
 impl LoaderBackend for ChatBackend {
     type Config = ModelConfig;
-    type Artifact = std::path::PathBuf;
+    type Artifact = PathBuf;
     type Runner = Arc<LlamaRunner>;
 
-    fn download(
+    async fn download(
         config: &ModelConfig,
         progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Artifact, LocalModelError>> + Send + '_>> {
-        Box::pin(async move {
-            info!(
-                repo = %config.repo_id,
-                file = %config.filename,
-                "downloading local model"
-            );
-
-            let model_path = resolve_model_path(&config.repo_id, &config.filename, progress_cb)
-                .await
-                .map_err(|e| {
-                    let msg = format!("model download failed: {e}");
-                    error!(%msg);
-                    LocalModelError::download(e)
-                })?;
-
-            debug!(path = %model_path.display(), "model downloaded");
-            Ok(model_path)
-        })
+    ) -> Result<Self::Artifact, LocalModelError> {
+        download_gguf(
+            &config.repo_id,
+            &config.filename,
+            progress_cb,
+            Self::label(),
+        )
+        .await
     }
 
-    fn build(
+    async fn build(
         config: &ModelConfig,
         artifact: Self::Artifact,
         progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Runner, LocalModelError>> + Send + '_>> {
-        Box::pin(async move {
-            let runner_config = RunnerConfig {
-                context_length: u32::try_from(config.context_length).unwrap_or(u32::MAX),
-                gpu_layers: config.gpu_layers,
-                ..RunnerConfig::default()
-            };
-
-            let model_path = artifact;
-            let build_result = tokio::task::spawn_blocking(move || {
-                LlamaRunner::load_with_progress(&model_path, runner_config, progress_cb.as_ref())
-            })
-            .await;
-
-            match build_result {
-                Ok(Ok(runner)) => Ok(Arc::new(runner)),
-                Ok(Err(e)) => {
-                    error!(error = %e, "model loading failed");
-                    Err(e)
-                }
-                Err(join_err) => {
-                    let msg = format!("model loading panicked: {join_err}");
-                    error!(%msg);
-                    Err(LocalModelError::loading_message(msg))
-                }
-            }
-        })
+    ) -> Result<Self::Runner, LocalModelError> {
+        let runner_config = RunnerConfig {
+            context_length: u32::try_from(config.context_length).unwrap_or(u32::MAX),
+            gpu_layers: config.gpu_layers,
+            ..RunnerConfig::default()
+        };
+        load_runner(artifact, runner_config, progress_cb, Self::label()).await
     }
 
     fn label() -> &'static str {
         "local model"
     }
+}
+
+pub(crate) async fn download_gguf(
+    repo_id: &str,
+    filename: &str,
+    progress_cb: Option<ProgressCallbackFn>,
+    label: &str,
+) -> Result<PathBuf, LocalModelError> {
+    info!(repo = %repo_id, file = %filename, "downloading {label}");
+    let model_path = resolve_model_path(repo_id, filename, progress_cb)
+        .await
+        .map_err(LocalModelError::download)?;
+    debug!(path = %model_path.display(), "{label} downloaded");
+    Ok(model_path)
+}
+
+pub(crate) async fn load_runner(
+    model_path: PathBuf,
+    runner_config: RunnerConfig,
+    progress_cb: Option<ProgressCallbackFn>,
+    label: &str,
+) -> Result<Arc<LlamaRunner>, LocalModelError> {
+    tokio::task::spawn_blocking(move || {
+        LlamaRunner::load_with_progress(&model_path, runner_config, progress_cb.as_ref())
+    })
+    .await
+    .map_err(|join_err| {
+        LocalModelError::loading_message(format!("{label} loading panicked: {join_err}"))
+    })?
+    .map(Arc::new)
 }
 
 // ─── LocalModel ─────────────────────────────────────────────────────────────
@@ -237,7 +210,7 @@ impl LocalModel {
 
     /// Returns the current public [`ModelState`].
     pub async fn state(&self) -> ModelState {
-        self.loader.public_state().await.into()
+        self.loader.public_state().await
     }
 
     /// Block until the model reaches the `Ready` state.

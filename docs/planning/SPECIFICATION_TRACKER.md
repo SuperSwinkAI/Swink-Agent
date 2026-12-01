@@ -89,7 +89,7 @@ primitives, and loop governance — capabilities that enhance the core engine.
   - Branch: `008-model-catalog-presets`
   - Status: Complete (44/44 tasks, merged to main)
   - Depends on: 0.3
-- [x] **2.4** Multi-Agent System — AgentRegistry, AgentMailbox, AgentOrchestrator, SubAgent tool wrapper
+- [x] **2.4** Multi-Agent System — AgentRegistry, SubAgent tool wrapper (AgentMailbox and AgentOrchestrator removed 2026-11-28)
   - Spec: `specs/009-multi-agent-system/spec.md`
   - Branch: `009-multi-agent-system`
   - Status: Complete (59/59 tasks, merged to main)

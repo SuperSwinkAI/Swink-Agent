@@ -73,18 +73,10 @@ impl RpcError {
     /// notification (the only mid-turn-safe control operation).
     pub const BUSY: i64 = -32094;
 
-    pub fn parse_error(msg: impl Into<String>) -> Self {
+    pub fn new(code: i64, message: impl Into<String>) -> Self {
         Self {
-            code: Self::PARSE_ERROR,
-            message: msg.into(),
-            data: None,
-        }
-    }
-
-    pub fn invalid_request(msg: impl Into<String>) -> Self {
-        Self {
-            code: Self::INVALID_REQUEST,
-            message: msg.into(),
+            code,
+            message: message.into(),
             data: None,
         }
     }
@@ -93,22 +85,6 @@ impl RpcError {
         Self {
             code: Self::METHOD_NOT_FOUND,
             message: format!("method not found: {method}"),
-            data: None,
-        }
-    }
-
-    pub fn internal(msg: impl Into<String>) -> Self {
-        Self {
-            code: Self::INTERNAL_ERROR,
-            message: msg.into(),
-            data: None,
-        }
-    }
-
-    pub fn protocol_mismatch(msg: impl Into<String>) -> Self {
-        Self {
-            code: Self::PROTOCOL_MISMATCH,
-            message: msg.into(),
             data: None,
         }
     }
@@ -125,14 +101,6 @@ impl RpcError {
         Self {
             code: Self::DISCONNECTED,
             message: "peer disconnected".into(),
-            data: None,
-        }
-    }
-
-    pub fn unavailable(msg: impl Into<String>) -> Self {
-        Self {
-            code: Self::UNAVAILABLE,
-            message: msg.into(),
             data: None,
         }
     }

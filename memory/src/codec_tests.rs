@@ -66,41 +66,23 @@ fn user_msg() -> AgentMessage {
 }
 
 #[test]
-fn encode_decode_llm_roundtrip() {
-    let msg = user_msg();
-    let (kind, json) = encode(&msg, "test-session").expect("llm encodes");
-    assert_eq!(kind, MessageKind::Llm);
-
-    let decoded = decode(MessageKind::Llm, &json, None)
+fn jsonl_llm_roundtrip() {
+    let line = encode_jsonl_message_line(&user_msg(), "test-session").expect("llm encodes");
+    let decoded = decode_jsonl_message_line(&line, None)
         .expect("no io error")
         .expect("decoded to Some");
     assert!(matches!(decoded, AgentMessage::Llm(LlmMessage::User(_))));
 }
 
 #[test]
-fn message_kind_parse_and_as_str() {
-    assert_eq!(MessageKind::parse("llm"), Some(MessageKind::Llm));
-    assert_eq!(MessageKind::parse("custom"), Some(MessageKind::Custom));
-    assert_eq!(MessageKind::parse("unknown"), None);
-    assert_eq!(MessageKind::Llm.as_str(), "llm");
-    assert_eq!(MessageKind::Custom.as_str(), "custom");
-}
-
-#[test]
-fn decode_llm_errors_on_malformed_json() {
-    let result = decode(MessageKind::Llm, "not-valid-json", None);
-    assert!(result.is_err());
-}
-
-#[test]
 fn decode_custom_returns_none_without_registry() {
-    // A minimal valid custom-message envelope.
     let envelope = serde_json::json!({
+        "_custom": true,
         "type_name": "MyType",
         "data": {}
     });
     let json = serde_json::to_string(&envelope).unwrap();
-    let result = decode(MessageKind::Custom, &json, None).expect("no io error");
+    let result = decode_jsonl_message_line(&json, None).expect("no io error");
     assert!(result.is_none(), "no registry → None, not an error");
 }
 
@@ -133,42 +115,6 @@ fn decode_jsonl_message_line_skips_state_records() {
 }
 
 #[test]
-fn session_entry_codec_roundtrips_message_entries() {
-    let entry = SessionEntry::Message(LlmMessage::User(
-        UserMessage::new(vec![ContentBlock::Text {
-            text: "hello".to_string(),
-        }])
-        .with_timestamp(1),
-    ));
-
-    let (kind, data) = encode_session_entry(&entry).unwrap();
-    let decoded = decode_session_entry(&kind, &data)
-        .expect("decode succeeds")
-        .expect("entry preserved");
-
-    assert!(matches!(
-        decoded,
-        SessionEntry::Message(LlmMessage::User(_))
-    ));
-}
-
-#[test]
-fn session_entry_codec_preserves_custom_entries_despite_custom_kind_overlap() {
-    let entry = SessionEntry::Custom {
-        type_name: "audit".to_string(),
-        data: serde_json::json!({"ok": true}),
-        timestamp: 11,
-    };
-
-    let (kind, data) = encode_session_entry(&entry).unwrap();
-    let decoded = decode_session_entry(&kind, &data)
-        .expect("decode succeeds")
-        .expect("entry preserved");
-
-    assert!(matches!(decoded, SessionEntry::Custom { .. }));
-}
-
-#[test]
 fn encode_warning_redacts_non_serializable_custom_debug_payload() {
     let msg = AgentMessage::Custom(Box::new(NamedNonSerializableCustom {
         _secret: LEAK_SENTINEL.to_string(),
@@ -182,7 +128,7 @@ fn encode_warning_redacts_non_serializable_custom_debug_payload() {
         .finish();
     let _guard = tracing::subscriber::set_default(subscriber);
 
-    let encoded = encode(&msg, "session-123");
+    let encoded = encode_jsonl_message_line(&msg, "session-123");
     let log_output = logs.contents();
 
     assert!(encoded.is_none());

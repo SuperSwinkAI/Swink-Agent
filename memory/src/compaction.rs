@@ -7,9 +7,10 @@
 
 use std::sync::{Arc, Mutex};
 
-#[allow(deprecated)]
-use swink_agent::sliding_window;
-use swink_agent::{AgentMessage, AssistantMessage, ContentBlock, LlmMessage};
+use swink_agent::{
+    AgentMessage, AssistantMessage, ContentBlock, ContextTransformer, LlmMessage,
+    SlidingWindowTransformer,
+};
 
 /// Result of a compaction operation (diagnostic type for future use).
 #[non_exhaustive]
@@ -37,7 +38,7 @@ impl CompactionResult {
 
 /// Summarization-aware context compactor.
 ///
-/// Combines the core [`sliding_window`] strategy with an optional summary
+/// Combines the core [`SlidingWindowTransformer`] strategy with an optional summary
 /// that replaces dropped messages. The summary is stored externally via
 /// [`set_summary`](Self::set_summary) and injected after the anchor
 /// messages during the next compaction pass.
@@ -76,23 +77,23 @@ impl SummarizingCompactor {
 
     /// Returns a closure compatible with `Agent::with_transform_context()`.
     ///
-    /// Behaves like [`sliding_window`] but injects a stored summary after
-    /// the anchor messages when compaction occurs. If no summary is stored,
-    /// behaves identically to `sliding_window`.
+    /// Behaves like [`SlidingWindowTransformer`] but injects a stored summary
+    /// after the anchor messages when compaction occurs. If no summary is
+    /// stored, behaves identically to `SlidingWindowTransformer`.
     ///
     /// The summary is consumed after injection — it will not be re-injected
     /// on subsequent compaction passes.
     pub fn compaction_fn(&self) -> impl Fn(&mut Vec<AgentMessage>, bool) + Send + Sync {
         let summary = Arc::clone(&self.summary);
-        #[allow(deprecated)]
-        let base = sliding_window(self.normal_budget, self.overflow_budget, self.anchor);
+        let base =
+            SlidingWindowTransformer::new(self.normal_budget, self.overflow_budget, self.anchor);
         let anchor = self.anchor;
 
         move |messages: &mut Vec<AgentMessage>, overflow: bool| {
             let len_before = messages.len();
 
             // Run the base sliding window compaction.
-            base(messages, overflow);
+            base.transform(messages, overflow);
 
             let len_after = messages.len();
 

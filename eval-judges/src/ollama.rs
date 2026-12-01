@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use swink_agent_eval::judge::{JudgeClient, JudgeError, JudgeVerdict, RetryPolicy};
 
-use crate::client::{block_on_judge, is_retryable, parse_verdict_text, retry_with_cancel};
+use crate::client::{is_retryable, parse_verdict_text, retry_with_cancel};
 use crate::util::truncate_http_body;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -26,6 +26,7 @@ pub struct OllamaJudgeClient {
     inner: Arc<Inner>,
 }
 
+#[derive(Clone)]
 struct Inner {
     base_url: String,
     model: String,
@@ -33,19 +34,6 @@ struct Inner {
     retry_policy: RetryPolicy,
     cancel: CancellationToken,
     http: Client,
-}
-
-impl Clone for Inner {
-    fn clone(&self) -> Self {
-        Self {
-            base_url: self.base_url.clone(),
-            model: self.model.clone(),
-            temperature: self.temperature,
-            retry_policy: self.retry_policy.clone(),
-            cancel: self.cancel.clone(),
-            http: self.http.clone(),
-        }
-    }
 }
 
 impl std::fmt::Debug for OllamaJudgeClient {
@@ -160,31 +148,7 @@ impl JudgeClient for OllamaJudgeClient {
 }
 
 /// Blocking convenience wrapper around [`OllamaJudgeClient`].
-#[derive(Clone, Debug)]
-pub struct BlockingOllamaJudgeClient {
-    inner: OllamaJudgeClient,
-}
-
-impl BlockingOllamaJudgeClient {
-    /// Wrap an existing [`OllamaJudgeClient`].
-    #[must_use]
-    pub const fn new(inner: OllamaJudgeClient) -> Self {
-        Self { inner }
-    }
-
-    /// Run a single judge call synchronously.
-    pub fn judge(&self, prompt: &str) -> Result<JudgeVerdict, JudgeError> {
-        let client = self.inner.clone();
-        let prompt = prompt.to_string();
-        block_on_judge(async move { client.judge(&prompt).await })
-    }
-
-    /// Borrow the underlying async client for mixed sync/async call sites.
-    #[must_use]
-    pub const fn inner(&self) -> &OllamaJudgeClient {
-        &self.inner
-    }
-}
+pub type BlockingOllamaJudgeClient = crate::client::BlockingJudgeClient<OllamaJudgeClient>;
 
 #[derive(Serialize)]
 struct OllamaRequest<'a> {

@@ -1,8 +1,6 @@
 #![forbid(unsafe_code)]
 //! Swink Agent TUI — interactive terminal interface for LLM agents.
 
-use std::io::IsTerminal;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use swink_agent::{
@@ -15,20 +13,15 @@ use swink_agent_adapters::{
 use swink_agent_local_llm::default_local_connection;
 
 use swink_agent_tui::{
-    TuiConfig, TuiError, credentials, launch, resolve_system_prompt, restore_terminal,
+    TuiConfig, TuiError, credentials, init_cli, launch, resolve_system_prompt, restore_terminal,
     setup_terminal, wizard,
 };
 
 type AppResult<T> = Result<T, TuiError>;
 
 fn main() -> AppResult<()> {
-    if !std::io::stdout().is_terminal() {
-        eprintln!("Error: swink-agent-tui requires an interactive terminal (TTY).");
-        eprintln!("Cannot run in a non-interactive environment (e.g., piped input/output).");
-        std::process::exit(1);
-    }
-
     dotenvy::dotenv().ok();
+    let _guard = init_cli("swink-agent-tui", "swink-agent.log");
 
     // Validate OPENAI_API before the alternate screen goes up: a misspelt
     // value must not quietly route to the wrong wire (see OpenAiWire::from_env),
@@ -37,30 +30,6 @@ fn main() -> AppResult<()> {
         eprintln!("Error: {e}");
         std::process::exit(1);
     }
-
-    // Initialize file-based tracing (TUI owns stdout, so we log to a file).
-    let log_dir = dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("swink-agent")
-        .join("logs");
-    let file_appender = tracing_appender::rolling::daily(log_dir, "swink-agent.log");
-    let (non_blocking, _guard) = tracing_appender::non_blocking(file_appender);
-
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::from_default_env()
-                .add_directive("swink_agent=info".parse().unwrap()),
-        )
-        .with_writer(non_blocking)
-        .with_ansi(false)
-        .init();
-
-    // Install panic hook that restores terminal before printing panic.
-    let original_hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let _ = restore_terminal();
-        original_hook(info);
-    }));
 
     let mut terminal = setup_terminal()?;
     let result = run(&mut terminal);

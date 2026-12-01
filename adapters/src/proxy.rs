@@ -202,7 +202,7 @@ fn proxy_stream<'a>(
     cancellation_token: CancellationToken,
 ) -> impl Stream<Item = AssistantMessageEvent> + Send + 'a {
     stream::once(async move {
-        let response = match crate::base::race_pre_stream_cancellation(
+        let response = match swink_agent::race_pre_stream_cancellation(
             &cancellation_token,
             "operation cancelled",
             send_request(proxy, model, context, options),
@@ -213,26 +213,18 @@ fn proxy_stream<'a>(
             Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
         };
 
-        crate::base::report_rate_limit(response.headers(), options.on_rate_limit.as_ref());
-
-        let status = response.status();
-        if !status.is_success() {
-            let code = status.as_u16();
-            let body = match crate::base::read_error_body_or_cancelled(
-                response,
-                &cancellation_token,
-                "operation cancelled",
-            )
-            .await
-            {
-                Ok(body) => body,
-                Err(event) => {
-                    return stream::iter(crate::base::pre_stream_error(event)).left_stream();
-                }
-            };
-            let event = error_event_from_status(code, &body, "Proxy");
-            return stream::iter(crate::base::pre_stream_error(event)).left_stream();
-        }
+        let response = match crate::base::check_response(
+            response,
+            &cancellation_token,
+            "operation cancelled",
+            options.on_rate_limit.as_ref(),
+            |code, _, body| error_event_from_status(code, body, "Proxy"),
+        )
+        .await
+        {
+            Ok(resp) => resp,
+            Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
+        };
 
         parse_sse_stream(response, cancellation_token, options.on_raw_payload.clone())
             .right_stream()

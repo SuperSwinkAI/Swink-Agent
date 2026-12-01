@@ -51,7 +51,7 @@ let events = client.prompt_text("Run some tools").await?;
 nc -U /tmp/swink.sock
 
 # Send initialize
-{"jsonrpc":"2.0","method":"initialize","params":{"protocol_version":"1.0","client":{"name":"nc","version":"1.0"}}}
+{"jsonrpc":"2.0","method":"initialize","params":{"protocol_version":"1.0"}}
 
 # Wait for initialized response, then send a prompt
 {"jsonrpc":"2.0","id":1,"method":"prompt","params":{"text":"Hello"}}

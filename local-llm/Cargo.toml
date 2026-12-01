@@ -23,7 +23,7 @@ cudnn = ["cuda"]
 vulkan = ["llama-cpp-2/vulkan"]
 
 [dependencies]
-swink-agent = { path = "..", version = "0.14.4", default-features = false }
+swink-agent = { path = "..", version = "0.15.0", default-features = false }
 llama-cpp-2 = "0.1.158"
 # Model downloads talk to the Hugging Face Hub directly (src/download.rs) on
 # the workspace reqwest + rustls(ring) stack. hf-hub 1.0 was dropped: it
@@ -33,10 +33,7 @@ reqwest.workspace = true
 rustls.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "fs", "io-util"] }
 tokio-util.workspace = true
-tokio-stream.workspace = true
 futures.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 uuid.workspace = true
@@ -45,6 +42,7 @@ uuid.workspace = true
 swink-agent = { path = "..", default-features = false, features = ["testkit"] }
 tokio = { workspace = true, features = ["full", "test-util"] }
 pretty_assertions.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
 wiremock.workspace = true
 

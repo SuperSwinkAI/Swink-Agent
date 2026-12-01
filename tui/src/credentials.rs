@@ -59,9 +59,6 @@ trait KeychainBackend {
 
     /// Write `secret` for `service`/`account`, replacing any existing value.
     fn set(&self, service: &str, account: &str, secret: &str) -> Result<(), String>;
-
-    /// Remove the entry for `service`/`account`.
-    fn delete(&self, service: &str, account: &str) -> Result<(), String>;
 }
 
 // ─── SystemKeychain (production only) ───────────────────────────────────────
@@ -88,13 +85,6 @@ impl KeychainBackend for SystemKeychain {
             .map_err(|e| format!("keyring init error: {e}"))?
             .set_password(secret)
             .map_err(|e| format!("keyring store error: {e}"))
-    }
-
-    fn delete(&self, service: &str, account: &str) -> Result<(), String> {
-        keyring::Entry::new(service, account)
-            .map_err(|e| format!("keyring init error: {e}"))?
-            .delete_credential()
-            .map_err(|e| format!("keyring delete error: {e}"))
     }
 }
 
@@ -126,13 +116,6 @@ impl KeychainBackend for FakeKeychain {
                 (service.to_string(), account.to_string()),
                 secret.to_string(),
             );
-        });
-        Ok(())
-    }
-
-    fn delete(&self, service: &str, account: &str) -> Result<(), String> {
-        FAKE_KEYCHAIN.with_borrow_mut(|m| {
-            m.remove(&(service.to_string(), account.to_string()));
         });
         Ok(())
     }
@@ -242,14 +225,6 @@ pub fn credential(provider: &ProviderInfo) -> Option<String> {
     }
 
     with_backend(|b| b.get(SERVICE_NAME, provider.key_name))
-}
-
-/// Delete a credential from the native keychain.
-///
-/// Reserved for future use by credential management UI (e.g. key rotation).
-#[allow(dead_code)]
-pub fn delete_credential(provider_key: &str) -> Result<(), String> {
-    with_backend(|b| b.delete(SERVICE_NAME, provider_key))
 }
 
 /// Check which providers have credentials configured.

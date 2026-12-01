@@ -157,3 +157,7 @@ A library consumer receives a transfer signal from the agent loop and must decid
 - Q: How is TransferChain threaded through transfers? → A: Passed as argument to the orchestrator/executor run method. Orchestrator creates per user message and carries forward.
 - Q: Should TransferToAgentTool be behind a feature gate? → A: Yes, feature-gated under `transfer` (default-enabled), following the `builtin-tools` pattern.
 - Q: What text does the tool result show to the LLM on successful transfer? → A: Brief confirmation: "Transfer to {agent_name} initiated."
+
+## Removed (2026-11-28)
+
+- The `transfer` Cargo feature gate. The transfer module always compiled and the loop depends on it; the feature only gated one re-export. `TransferToAgentTool` and related types are now always available. Removed in the ponytail audit (unused over-engineering).

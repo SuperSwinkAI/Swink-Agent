@@ -214,3 +214,10 @@ A developer reads assistant responses containing fenced code blocks with languag
 - Syntax highlighting requires a library of language grammars; the set of supported languages is determined during implementation.
 - The markdown renderer handles the subset of markdown commonly produced by LLM assistants (not the full CommonMark specification).
 - Input history is per-session and not persisted across TUI restarts (session persistence is handled in a separate spec).
+
+## Removed (2026-11-28)
+
+- `ConversationView::scroll_to_bottom`: reserved for a keyboard shortcut that was never wired; scroll-to-bottom is handled by `scroll_down` re-engaging `auto_scroll`.
+- `DisplayMessage` builders `with_is_streaming`, `with_collapsed`, `with_user_expanded`, `with_expanded_at`, `with_plan_mode`, `with_diff_data`: no non-test callers; the fields are `pub` and set directly.
+
+Reason: unused over-engineering, removed in ponytail audit; no in-repo consumers.

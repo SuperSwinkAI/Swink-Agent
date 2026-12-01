@@ -13,9 +13,9 @@ use tokio::io::duplex;
 
 use super::*;
 use crate::dto::{
-    Ack, ApprovalGetResult, ApprovalSetParams, ClientInfo, InitializeParams, ModelListResult,
-    ModelSetParams, PROTOCOL_VERSION, PromptParams, PromptResult, SessionSnapshot,
-    SystemPromptSetParams, ThinkingSetParams, ToolApprovalDto, ToolApprovalRequestDto, method,
+    Ack, ApprovalGetResult, ApprovalSetParams, InitializeParams, ModelListResult, ModelSetParams,
+    PROTOCOL_VERSION, PromptParams, PromptResult, SessionSnapshot, SystemPromptSetParams,
+    ThinkingSetParams, ToolApprovalDto, ToolApprovalRequestDto, method,
 };
 use crate::jsonrpc::{IncomingMessage, JsonRpcPeer};
 
@@ -94,16 +94,7 @@ fn bind_force_removes_existing_stale_socket_path() {
 
 async fn initialize(peer: &mut JsonRpcPeer) {
     peer.sender()
-        .notify(
-            method::INITIALIZE,
-            &InitializeParams {
-                protocol_version: PROTOCOL_VERSION.into(),
-                client: ClientInfo {
-                    name: "test-client".into(),
-                    version: "0.1.0".into(),
-                },
-            },
-        )
+        .notify(method::INITIALIZE, &InitializeParams::new(PROTOCOL_VERSION))
         .await
         .unwrap();
 
@@ -128,10 +119,7 @@ async fn run_session_streams_prompt_events_and_turn_response() {
     initialize(&mut client).await;
 
     let sender = client.sender();
-    let params = PromptParams {
-        text: "hello rpc".into(),
-        session_id: None,
-    };
+    let params = PromptParams::new("hello rpc");
     let prompt = sender.request::<_, PromptResult>(method::PROMPT, &params);
     let mut prompt = std::pin::pin!(prompt);
     let mut events = Vec::new();
@@ -206,10 +194,7 @@ async fn run_session_rejects_invalid_prompt_params_without_ending_session() {
         err.message
     );
 
-    let params = PromptParams {
-        text: "recover after invalid params".into(),
-        session_id: None,
-    };
+    let params = PromptParams::new("recover after invalid params");
     let prompt = sender.request::<_, PromptResult>(method::PROMPT, &params);
     let mut prompt = std::pin::pin!(prompt);
     let mut events = Vec::new();
@@ -295,10 +280,7 @@ async fn run_session_ignores_idle_cancel_without_ending_session() {
         .await
         .unwrap();
 
-    let params = PromptParams {
-        text: "still accepts prompts".into(),
-        session_id: None,
-    };
+    let params = PromptParams::new("still accepts prompts");
     let prompt = sender.request::<_, PromptResult>(method::PROMPT, &params);
     let mut prompt = std::pin::pin!(prompt);
     let mut events = Vec::new();
@@ -350,10 +332,7 @@ async fn run_session_shutdown_during_prompt_ends_session() {
     initialize(&mut client).await;
 
     let sender = client.sender();
-    let params = PromptParams {
-        text: "start a long prompt".into(),
-        session_id: None,
-    };
+    let params = PromptParams::new("start a long prompt");
     let prompt_sender = sender.clone();
     let prompt_task = tokio::spawn(async move {
         prompt_sender
@@ -424,10 +403,7 @@ async fn run_session_round_trips_tool_approval_during_prompt() {
     initialize(&mut client).await;
 
     let sender = client.sender();
-    let params = PromptParams {
-        text: "run approved tool".into(),
-        session_id: None,
-    };
+    let params = PromptParams::new("run approved tool");
     let prompt = sender.request::<_, PromptResult>(method::PROMPT, &params);
     let mut prompt = std::pin::pin!(prompt);
     let mut events = Vec::new();
@@ -480,13 +456,7 @@ async fn run_session_rejects_protocol_version_mismatch() {
 
     client
         .sender()
-        .notify(
-            method::INITIALIZE,
-            &InitializeParams {
-                protocol_version: "0.9".into(),
-                client: ClientInfo::default(),
-            },
-        )
+        .notify(method::INITIALIZE, &InitializeParams::new("0.9"))
         .await
         .unwrap();
 
@@ -660,10 +630,7 @@ async fn run_session_snapshot_reset_restore_round_trips_messages_and_state() {
     let sender = client.sender();
 
     // Run one turn so the transcript is non-empty.
-    let params = PromptParams {
-        text: "hello snapshot".into(),
-        session_id: None,
-    };
+    let params = PromptParams::new("hello snapshot");
     let result: PromptResult = sender.request(method::PROMPT, &params).await.unwrap();
     assert!(!result.turn_id.is_empty());
     // Drain the buffered agent.event notifications from the turn.
@@ -770,10 +737,7 @@ async fn run_prompt_answers_control_requests_with_busy_while_turn_in_flight() {
     initialize(&mut client).await;
     let sender = client.sender();
 
-    let params = PromptParams {
-        text: "start a long prompt".into(),
-        session_id: None,
-    };
+    let params = PromptParams::new("start a long prompt");
     let prompt_sender = sender.clone();
     let prompt_task = tokio::spawn(async move {
         prompt_sender

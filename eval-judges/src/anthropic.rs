@@ -27,7 +27,7 @@ use tokio_util::sync::CancellationToken;
 
 use swink_agent_eval::judge::{JudgeClient, JudgeError, JudgeVerdict, RetryPolicy};
 
-use crate::client::{block_on_judge, is_retryable, parse_verdict_text, retry_with_cancel};
+use crate::client::{is_retryable, parse_verdict_text, retry_with_cancel};
 use crate::util::truncate_http_body;
 
 const DEFAULT_ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -43,6 +43,7 @@ pub struct AnthropicJudgeClient {
     inner: Arc<Inner>,
 }
 
+#[derive(Clone)]
 struct Inner {
     base_url: String,
     api_key: String,
@@ -168,21 +169,6 @@ impl AnthropicJudgeClient {
 }
 
 // Clone requires `Inner` be clone-on-write via Arc::make_mut; provide impl.
-impl Clone for Inner {
-    fn clone(&self) -> Self {
-        Self {
-            base_url: self.base_url.clone(),
-            api_key: self.api_key.clone(),
-            model: self.model.clone(),
-            anthropic_version: self.anthropic_version.clone(),
-            max_tokens: self.max_tokens,
-            retry_policy: self.retry_policy.clone(),
-            cancel: self.cancel.clone(),
-            http: self.http.clone(),
-        }
-    }
-}
-
 impl JudgeClient for AnthropicJudgeClient {
     fn judge<'a>(&'a self, prompt: &'a str) -> swink_agent_eval::JudgeFuture<'a> {
         Box::pin(async move {
@@ -198,36 +184,8 @@ impl JudgeClient for AnthropicJudgeClient {
     }
 }
 
-/// Blocking convenience wrapper around [`AnthropicJudgeClient`] for callers
-/// that cannot spin a Tokio runtime themselves.
-///
-/// Safe to call outside Tokio or from a Tokio runtime; the shared helper owns
-/// a runtime when the ambient runtime cannot be blocked directly.
-#[derive(Clone, Debug)]
-pub struct BlockingAnthropicJudgeClient {
-    inner: AnthropicJudgeClient,
-}
-
-impl BlockingAnthropicJudgeClient {
-    /// Wrap an existing [`AnthropicJudgeClient`].
-    #[must_use]
-    pub const fn new(inner: AnthropicJudgeClient) -> Self {
-        Self { inner }
-    }
-
-    /// Run a single judge call synchronously.
-    pub fn judge(&self, prompt: &str) -> Result<JudgeVerdict, JudgeError> {
-        let client = self.inner.clone();
-        let prompt = prompt.to_string();
-        block_on_judge(async move { client.judge(&prompt).await })
-    }
-
-    /// Borrow the underlying async client for mixed sync/async call sites.
-    #[must_use]
-    pub const fn inner(&self) -> &AnthropicJudgeClient {
-        &self.inner
-    }
-}
+/// Blocking convenience wrapper around [`AnthropicJudgeClient`].
+pub type BlockingAnthropicJudgeClient = crate::client::BlockingJudgeClient<AnthropicJudgeClient>;
 
 // ─── Wire types ─────────────────────────────────────────────────────────────
 

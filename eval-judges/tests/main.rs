@@ -13,7 +13,6 @@ mod common_smoke_test;
 mod gemini_test;
 mod mistral_test;
 mod ollama_test;
-mod openai_alias_test;
 mod openai_test;
 mod proxy_test;
 mod xai_test;

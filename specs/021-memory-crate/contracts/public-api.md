@@ -161,18 +161,6 @@ pub struct PendingToolCall {
 
 ---
 
-### `SessionMigrator` (trait)
-
-```rust
-pub trait SessionMigrator: Send + Sync {
-    fn source_version(&self) -> u32;
-    fn target_version(&self) -> u32;
-    fn migrate(&self, meta: &mut SessionMeta, entries: &mut Vec<SessionEntry>) -> io::Result<()>;
-}
-```
-
----
-
 ### `LoadOptions`
 
 ```rust

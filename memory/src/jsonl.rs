@@ -185,7 +185,7 @@ fn read_meta_and_message_lines(path: &Path, id: &str) -> io::Result<(SessionMeta
     // abort the whole load before any per-line record classification runs.
     // Instead, skip the corrupt line with a warning so the rest of the
     // session is recovered (spec 021 FR-004: partial recovery over total
-    // failure, same as bad-JSON lines in `classify_and_migrate`).
+    // failure, same as bad-JSON lines in `classify_lines`).
     let mut remaining_lines = Vec::new();
     let mut pending_append_lines: Option<Vec<String>> = None;
     let mut line_num = 1_usize;
@@ -753,7 +753,6 @@ fn validate_session_id(id: &str) -> io::Result<()> {
 /// linear scan of all JSONL files.
 pub struct JsonlSessionStore {
     sessions_dir: PathBuf,
-    migrators: Vec<Box<dyn crate::migrate::SessionMigrator>>,
     /// Lazily-opened tantivy index.  Populated on first `search()` call (or
     /// via `open_search_index()`).  Only present when the `search` feature is
     /// enabled.
@@ -776,7 +775,6 @@ impl JsonlSessionStore {
         std::fs::create_dir_all(&sessions_dir)?;
         Ok(Self {
             sessions_dir,
-            migrators: Vec::new(),
             #[cfg(feature = "search")]
             tantivy_index: std::sync::Mutex::new(None),
             #[cfg(feature = "search")]
@@ -906,16 +904,6 @@ impl JsonlSessionStore {
         }
     }
 
-    /// Register session migrators for automatic schema upgrades on load.
-    #[must_use]
-    pub fn with_migrators(
-        mut self,
-        migrators: Vec<Box<dyn crate::migrate::SessionMigrator>>,
-    ) -> Self {
-        self.migrators = migrators;
-        self
-    }
-
     /// Default sessions directory: `<config_dir>/swink-agent/sessions`.
     ///
     /// Returns `None` if the platform config directory cannot be determined.
@@ -1027,7 +1015,7 @@ impl SessionStore for JsonlSessionStore {
         let path = session_path(&self.sessions_dir, id);
         with_target_lock(&path, || {
             let (meta, lines) = read_meta_and_message_lines(&path, id)?;
-            let (meta, classified) = self.classify_and_migrate(meta, lines, id)?;
+            let (meta, classified) = classify_lines(meta, lines, id)?;
             Ok((meta, classified_lines_to_messages(classified, registry, id)))
         })
     }
@@ -1043,7 +1031,7 @@ impl SessionStore for JsonlSessionStore {
         with_target_lock(&path, || {
             let (meta, lines) = read_meta_and_message_lines(&path, id)?;
             let state = extract_state_from_lines(&lines, id)?;
-            let (meta, classified) = self.classify_and_migrate(meta, lines, id)?;
+            let (meta, classified) = classify_lines(meta, lines, id)?;
             let messages = classified_lines_to_messages(classified, registry, id);
             Ok((meta, messages, state))
         })
@@ -1462,7 +1450,7 @@ impl JsonlSessionStore {
         let path = session_path(&self.sessions_dir, id);
         with_target_lock(&path, || {
             let (meta, lines) = read_meta_and_message_lines(&path, id)?;
-            let (meta, classified) = self.classify_and_migrate(meta, lines, id)?;
+            let (meta, classified) = classify_lines(meta, lines, id)?;
 
             let entries = classified
                 .into_iter()
@@ -1475,119 +1463,53 @@ impl JsonlSessionStore {
             Ok((meta, entries))
         })
     }
-
-    /// Parse every message line, classify each as a migrateable
-    /// [`SessionEntry`] or a pass-through custom/state wrapper, then run any
-    /// configured migrators over the `SessionEntry` subset.
-    ///
-    /// This is the single migration entry point shared by `load()` and
-    /// `load_entries()` so both observe identical post-migration state.
-    /// Positional ordering of pass-through wrappers relative to each other
-    /// (and relative to the migrateable block as a whole) is preserved;
-    /// migrators may freely insert/remove entries within the entry block.
-    fn classify_and_migrate(
-        &self,
-        mut meta: SessionMeta,
-        lines: Vec<String>,
-        id: &str,
-    ) -> io::Result<(SessionMeta, Vec<ClassifiedLine>)> {
-        let mut classified: Vec<ClassifiedLine> = Vec::with_capacity(lines.len());
-        for (idx, line) in lines.into_iter().enumerate() {
-            if line.trim().is_empty() {
-                continue;
-            }
-            let line_num = idx + 2;
-            match classify_line(&line) {
-                Ok(item) => classified.push(item),
-                Err(error) => {
-                    tracing::warn!(
-                        line = line_num,
-                        error = %error,
-                        "skipping unparseable line in session {id}"
-                    );
-                }
-            }
-        }
-
-        // Split out the migrateable subset, run the migrator pipeline, then
-        // weave the migrated entries back into the classified list.
-        let original_entry_count = classified
-            .iter()
-            .filter(|item| matches!(item, ClassifiedLine::Entry(_)))
-            .count();
-        let mut entries: Vec<SessionEntry> = classified
-            .iter()
-            .filter_map(|item| match item {
-                ClassifiedLine::Entry(entry) => Some((**entry).clone()),
-                _ => None,
-            })
-            .collect();
-
-        crate::migrate::run_migrations(&mut meta, &mut entries, &self.migrators)?;
-
-        let rebuilt = weave_migrated_entries(classified, entries, original_entry_count);
-        Ok((meta, rebuilt))
-    }
 }
 
-/// Weave a migrated entry list back into a classified line sequence.
+/// The only supported session schema version.
+const CURRENT_VERSION: u32 = 1;
+
+/// Parse every message line and classify each as a [`SessionEntry`] or a
+/// pass-through custom/state wrapper, rejecting unsupported schema versions.
 ///
-/// If the migrator preserved the entry count (`migrated.len() ==
-/// original_entry_count`), each entry slot is replaced 1:1 in position,
-/// preserving the original interleaving with custom/state wrappers (the
-/// common case; matches pre-migration-aware `load()` behavior exactly).
-///
-/// If the migrator added or dropped entries, positional correspondence to
-/// individual slots is no longer defined — we collapse all migrated entries
-/// into the first entry slot (or append them if no entry slots existed)
-/// and keep pass-through wrappers in their original positions.
-fn weave_migrated_entries(
-    classified: Vec<ClassifiedLine>,
-    migrated: Vec<SessionEntry>,
-    original_entry_count: usize,
-) -> Vec<ClassifiedLine> {
-    let mut rebuilt: Vec<ClassifiedLine> = Vec::with_capacity(classified.len().max(migrated.len()));
-    if migrated.len() == original_entry_count {
-        let mut iter = migrated.into_iter();
-        for item in classified {
-            match item {
-                ClassifiedLine::Entry(_) => {
-                    if let Some(next) = iter.next() {
-                        rebuilt.push(ClassifiedLine::Entry(Box::new(next)));
-                    }
-                }
-                passthrough @ (ClassifiedLine::Custom(_) | ClassifiedLine::State) => {
-                    rebuilt.push(passthrough);
-                }
-            }
+/// Shared by `load()`, `load_full()` and `load_entries()` so all observe
+/// identical state.
+fn classify_lines(
+    meta: SessionMeta,
+    lines: Vec<String>,
+    id: &str,
+) -> io::Result<(SessionMeta, Vec<ClassifiedLine>)> {
+    if meta.version != CURRENT_VERSION {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "unsupported session version {} (current: {CURRENT_VERSION})",
+                meta.version
+            ),
+        ));
+    }
+
+    let mut classified: Vec<ClassifiedLine> = Vec::with_capacity(lines.len());
+    for (idx, line) in lines.into_iter().enumerate() {
+        if line.trim().is_empty() {
+            continue;
         }
-    } else {
-        let mut drained = false;
-        let mut migrated_iter = migrated.into_iter();
-        for item in classified {
-            match item {
-                ClassifiedLine::Entry(_) => {
-                    if !drained {
-                        for e in migrated_iter.by_ref() {
-                            rebuilt.push(ClassifiedLine::Entry(Box::new(e)));
-                        }
-                        drained = true;
-                    }
-                }
-                passthrough @ (ClassifiedLine::Custom(_) | ClassifiedLine::State) => {
-                    rebuilt.push(passthrough);
-                }
+        let line_num = idx + 2;
+        match classify_line(&line) {
+            Ok(item) => classified.push(item),
+            Err(error) => {
+                tracing::warn!(
+                    line = line_num,
+                    error = %error,
+                    "skipping unparseable line in session {id}"
+                );
             }
-        }
-        for e in migrated_iter {
-            rebuilt.push(ClassifiedLine::Entry(Box::new(e)));
         }
     }
-    rebuilt
+    Ok((meta, classified))
 }
 
-/// A JSONL line after parsing, classified so the migration pipeline can treat
-/// migrateable entries distinctly from opaque pass-through wrappers.
+/// A JSONL line after parsing, classified so loaders can treat
+/// entries distinctly from opaque pass-through wrappers.
 ///
 /// The `Entry` variant is boxed because [`SessionEntry`] is comparatively
 /// large (embeds a full `LlmMessage`) and dwarfs the other variants — the
@@ -1595,8 +1517,7 @@ fn weave_migrated_entries(
 #[derive(Debug, Clone)]
 enum ClassifiedLine {
     /// A [`SessionEntry`] — either a tagged entry or a legacy raw
-    /// [`LlmMessage`] rehydrated as [`SessionEntry::Message`]. Migrators run
-    /// against these.
+    /// [`LlmMessage`] rehydrated as [`SessionEntry::Message`].
     Entry(Box<SessionEntry>),
     /// A `_custom: true` envelope — preserved verbatim so
     /// [`SessionStore::load`] can restore it via the caller's registry.

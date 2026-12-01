@@ -31,7 +31,7 @@
 
 - [x] T004 Implement `LocalModelError` enum with `Download`, `Loading`, `Inference`, `Embedding`, and `NotReady` variants using `thiserror` in `local-llm/src/error.rs`
 - [x] T005 [P] Implement `ProgressEvent` enum (`DownloadProgress`, `DownloadComplete`, `LoadingProgress`, `LoadingComplete`) and `ProgressCallbackFn` type alias in `local-llm/src/progress.rs`
-- [x] T006 [P] Implement `ModelConfig` struct (`repo_id`, `filename`, `context_length`, `chat_template`) with `LOCAL_CONTEXT_LENGTH` env var override logic in `local-llm/src/preset.rs`
+- [x] T006 [P] Implement `ModelConfig` struct (`repo_id`, `filename`, `context_length`, `chat_template`) with `LOCAL_CONTEXT_LENGTH` env var override logic in `local-llm/src/preset.rs` — `chat_template` REMOVED 2026-11-28 (ponytail audit)
 - [x] T007 Implement `ModelPreset` enum (`SmolLM3_3B`, `EmbeddingGemma300M`) with `config()` and `all()` methods in `local-llm/src/preset.rs`
 - [x] T008 [P] Implement `ModelState` enum (`Unloaded`, `Downloading`, `Loading`, `Ready`, `Failed(String)`) in `local-llm/src/model.rs`
 - [x] T009 Add unit tests for `ModelPreset::config()` verifying correct `repo_id`, `filename`, and `context_length` for each preset in `local-llm/src/preset.rs` (inline tests)

@@ -88,7 +88,8 @@ impl PeerSender {
         method: &str,
         params: &P,
     ) -> Result<(), RpcError> {
-        let params = serde_json::to_value(params).map_err(|e| RpcError::internal(e.to_string()))?;
+        let params = serde_json::to_value(params)
+            .map_err(|e| RpcError::new(RpcError::INTERNAL_ERROR, e.to_string()))?;
         let msg = RawMessage::notification(method, params);
         self.inner
             .outbound_tx
@@ -107,7 +108,8 @@ impl PeerSender {
         // value is constructed fresh at each of the few sites that need it
         // instead of being cloned from a shared local.
         let n = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
-        let params = serde_json::to_value(params).map_err(|e| RpcError::internal(e.to_string()))?;
+        let params = serde_json::to_value(params)
+            .map_err(|e| RpcError::new(RpcError::INTERNAL_ERROR, e.to_string()))?;
         self.ensure_connected()?;
 
         let (tx, rx) = oneshot::channel();
@@ -135,12 +137,14 @@ impl PeerSender {
             }
         };
         let value = result?;
-        serde_json::from_value(value).map_err(|e| RpcError::internal(e.to_string()))
+        serde_json::from_value(value)
+            .map_err(|e| RpcError::new(RpcError::INTERNAL_ERROR, e.to_string()))
     }
 
     /// Send a success response to an inbound request.
     pub async fn respond_ok<R: Serialize>(&self, id: RequestId, result: R) -> Result<(), RpcError> {
-        let value = serde_json::to_value(result).map_err(|e| RpcError::internal(e.to_string()))?;
+        let value = serde_json::to_value(result)
+            .map_err(|e| RpcError::new(RpcError::INTERNAL_ERROR, e.to_string()))?;
         let msg = RawMessage::success(id, value);
         self.inner
             .outbound_tx

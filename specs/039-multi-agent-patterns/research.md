@@ -55,7 +55,7 @@ A convenience type `RegistryAgentFactory` can wrap `Arc<AgentRegistry>` + a `Has
 - One file per major type, shared internals in private modules
 - Version matches parent (0.4.2)
 
-**Decision**: Follow the policies crate pattern exactly. `default = ["pipelines"]` (default-on unlike policies, because pipelines are the primary feature of this crate). Module layout:
+**Decision**: Follow the policies crate pattern exactly. `default = ["pipelines"]` (default-on unlike policies, because pipelines are the primary feature of this crate; feature REMOVED 2026-11-28, ponytail audit). Module layout:
 
 ```
 patterns/
