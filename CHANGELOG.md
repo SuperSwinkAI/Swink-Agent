@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-02
+
+Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2, and an event for policy stops. Minor bump because `AgentEvent` gains a variant and it is not `#[non_exhaustive]`.
+
+### Added
+- `swink-agent`: `AgentEvent::PolicyStopped { slot, policy, reason }`, emitted before `AgentEnd` when a `PreTurn`, `PostTurn` or `PostLoop` policy stops the loop, and `PolicySlot`. A host no longer has to wrap a policy to learn that it stopped the loop. **Breaking:** an exhaustive `match` on `AgentEvent` needs an arm.
+- Catalog: `claude-opus-5-5` (`opus_55`), `claude-sonnet-5-5` (`sonnet_55`), `claude-haiku-5-5` (`haiku_55`) and `claude-fable-5-2` (`fable_52`): 1M context, 128K output. Haiku 5.5 carries its base price tier (prompts up to 100K tokens). Bedrock presets are unchanged.
+
+### Fixed
+- `adapters` (`anthropic`): models from the 4.6 generation on get adaptive thinking with `output_config.effort` mapped from the thinking level (`minimal`/`low` → `low`, `medium`, `high`, `extra_high` → `xhigh`, or `high` on 4.6) and no `budget_tokens`; from 4.7 on, no `temperature`. `claude-opus-5`, `claude-sonnet-5` and `claude-fable-5-1` rejected the budget form with HTTP 400. Thinking off follows each model: omitted at `low` effort on Opus 5.5 and the Fable and Mythos models (thinking cannot be disabled there), `between_tools` on Sonnet 5.5, `disabled` on the others, and omitted on 4.6. Models before 4.6 keep the budget form.
+
 ## [0.15.0] - 2026-11-29
 
 Over-engineering audit (#1454): about 5.7k lines of dead, duplicated or speculative code removed. Minor bump because public API and Cargo features are removed.
