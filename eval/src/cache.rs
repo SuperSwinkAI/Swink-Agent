@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
+use crate::hex::hex_lower;
 use crate::types::{CacheFingerprint, Invocation};
 
 /// Agent-side inputs that bind the cache key beyond the static case body.
@@ -120,16 +121,6 @@ where
         hasher.update(schema.as_bytes());
     }
     hex_lower(&hasher.finalize())
-}
-
-fn hex_lower(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        out.push(HEX[(byte >> 4) as usize] as char);
-        out.push(HEX[(byte & 0x0f) as usize] as char);
-    }
-    out
 }
 
 /// Structured errors returned by [`EvaluationDataStore`] implementations.

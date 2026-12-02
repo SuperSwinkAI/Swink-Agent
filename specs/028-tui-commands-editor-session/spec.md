@@ -79,7 +79,7 @@ A developer wants to persist their conversation so they can resume it later. The
 3. **Given** a restored session, **When** the developer sends a new message, **Then** the agent continues the conversation with full history context.
 4. **Given** no saved sessions exist, **When** the developer attempts to load, **Then** a message indicates no sessions are available.
 
-**Custom message preservation**: When a saved session is loaded with `launch_with_session()`, the TUI supplies the agent's `CustomMessageRegistry` to the session store's `load_full()` method, ensuring `AgentMessage::Custom` messages survive the save/load/resume round trip.
+**Custom message preservation**: When a saved session is loaded with ~~`launch_with_session()`~~ `TuiLauncher::with_resume()` (`launch_with_session` REMOVED 2026-11-28), the TUI supplies the agent's `CustomMessageRegistry` to the session store's `load_full()` method, ensuring `AgentMessage::Custom` messages survive the save/load/resume round trip.
 
 [Corrected 2026-07-06: the app's actual save/load path is `SessionStore::save_full`/`load_full`, not the simpler `save`/`load` pair. `save_full` additionally persists a crash-recovery state snapshot (a `serde_json::Value` capturing in-progress agent state); `load_full` returns that snapshot and the TUI restores it via `SessionState::restore_from_snapshot`, falling back to `SessionState::new()` when no snapshot was saved.]
 
@@ -175,3 +175,9 @@ A developer wants to share or save parts of the conversation by copying them to 
 - The external editor is a blocking process — the TUI does not need to handle editor interaction, only launch and wait.
 - Hash and slash commands are mutually exclusive with regular messages — a line starting with `#` or `/` is always interpreted as a command, never sent to the agent.
 - The /plan command delegates to the plan mode system defined in a separate spec.
+
+## Removed (2026-11-28)
+
+- `launch_with_session()`: replaced by `TuiLauncher::new(config).with_session_store(store, id).with_resume(resume_id)`. Custom message preservation on resume is unchanged and now reached through `TuiLauncher`.
+
+Reason: unused over-engineering, removed in ponytail audit; no in-repo consumers.

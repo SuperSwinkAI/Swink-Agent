@@ -9,10 +9,10 @@ TOML-backed user configuration. Loaded from `dirs::config_dir()/swink-agent/tui.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `show_thinking` | `bool` | `true` | Display LLM thinking/reasoning content |
-| `auto_scroll` | `bool` | `true` | Auto-scroll conversation on new messages |
+| ~~`auto_scroll`~~ | ~~`bool`~~ | ~~`true`~~ | ~~Auto-scroll conversation on new messages~~ REMOVED 2026-11-28 (ponytail audit) |
 | `tick_rate_ms` | `u64` | `33` | Event loop tick interval in milliseconds (30 FPS) |
 | `default_model` | `String` | `"not connected"` | Default model identifier |
-| `theme` | `String` | `"default"` | Theme preset name |
+| ~~`theme`~~ | ~~`String`~~ | ~~`"default"`~~ | ~~Theme preset name~~ REMOVED 2026-11-28 (ponytail audit) |
 | `system_prompt` | `Option<String>` | `None` | System prompt override (below env var priority) |
 | `editor_command` | `Option<String>` | `None` | External editor override (over `$EDITOR`/`$VISUAL`) |
 | `color_mode` | `String` | `"custom"` | Color mode: `custom`, `mono-white`, `mono-black` |

@@ -311,7 +311,7 @@ impl StreamFn for CodexStreamFn {
             stream::once(async move {
                 let fail = |event| stream::iter(crate::base::pre_stream_error(event)).left_stream();
 
-                let token = match crate::base::race_pre_stream_cancellation(
+                let token = match swink_agent::race_pre_stream_cancellation(
                     &cancellation_token,
                     "Codex credential resolution cancelled",
                     async {

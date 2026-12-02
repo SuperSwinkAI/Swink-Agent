@@ -85,12 +85,8 @@ println!("Dissimilar pair: {dissimilarity:.4}");  // Lower score
 ```rust
 use swink_agent_local_llm::{LocalModel, ModelConfig};
 
-let config = ModelConfig {
-    repo_id: "my-org/my-model-GGUF".into(),
-    filename: "my-model-q4_k_m.gguf".into(),
-    context_length: 4096,
-    chat_template: None,
-};
+let config = ModelConfig::new("my-org/my-model-GGUF", "my-model-q4_k_m.gguf")
+    .with_context_length(4096);
 
 let model = LocalModel::new(config);
 model.ensure_ready().await?;

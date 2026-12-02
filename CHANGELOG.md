@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-11-29
+
+Over-engineering audit (#1454): about 5.7k lines of dead, duplicated or speculative code removed. Minor bump because public API and Cargo features are removed.
+
+### Removed
+- `swink-agent`: `AgentOrchestrator`, `OrchestratedHandle`, `SupervisorPolicy`, `SupervisorAction`, `DefaultSupervisor`; `ContextVersionStore`, `ContextSummarizer`, `VersioningTransformer`, `InMemoryVersionStore`; `AgentMailbox` and `send_to`; deprecated `sliding_window` (use `SlidingWindowTransformer`); the `SteeringModeConfig`/`FollowUpModeConfig`/`ApprovalModeConfig` mirror enums (`AgentConfig` now uses the real enums, same serde wire format); the no-op `transfer` feature (`TransferToAgentTool` is always available).
+- `eval`: `JudgeCache`, `JudgeRegistry` batch size (`with_batch_size`, `MAX_BATCH_SIZE`, `JudgeRegistryError::InvalidBatchSize`), and the unused `impl_judge_evaluator_builder!` macro.
+- `memory`: `SessionMigrator` and `JsonlSessionStore::with_migrators`; files with a session version other than 1 are rejected. `SessionStoreFuture` (`BlockingSessionStore` methods are now `async fn`).
+- `local-llm`: no-op `EmbeddingConfig::with_dimensions` (and `LOCAL_EMBED_DIMS`) and `ModelConfig::with_chat_template`.
+- `patterns`: the always-on `pipelines` feature.
+- `tui`: `launch_with_extensions`, `launch_with_session` (use `TuiLauncher`), `DisplayMessage::with_*` builders, `InProcessTransport::spawn`, `TransportError::StreamStart`, `ConversationView::scroll_to_bottom`, `credentials::delete_credential`, `TuiConfig` `theme`/`auto_scroll` (old `tui.toml` keys are ignored), and the `transfer`/`adapters` features (`cli` enables the adapters).
+- `rpc`: `RpcError::{parse_error, invalid_request, internal, protocol_mismatch, unavailable}` (use `RpcError::new`); `ClientInfo`, `ServerInfo`, `InitializeParams.client`, `InitializedParams.server`, `PromptParams.session_id`. Wire compatible with 0.14 peers; protocol version unchanged.
+- Unused dependencies: `uuid`, `rand` and `tokio-stream` (core), `tokio-stream` and `serde` (local-llm), `tokio-stream` (rpc), `base64` (plugin-web), `thiserror` (artifacts, eval-judges).
+
+### Added
+- `swink-agent`: `race_pre_stream_cancellation` and `AssistantMessageEvent::error_aborted`, shared by the adapters and local-llm.
+- `rpc`: `RpcError::new` and `dto::encode_snapshot_message`, shared with tui-remote.
+- `tui`: `init_cli` for binary setup (TTY check, file logging, panic hook).
+
+### Changed
+- `eval-judges`: `XaiJudgeClient` and `MistralJudgeClient` are the OpenAI-compatible client; errors are labelled `openai`.
+- `eval`: RFC3339 trace timestamps and LangSmith timestamps use `chrono`; malformed timestamps fall back to now.
+- `adapters`: post-send status, rate-limit and error-body handling is shared across providers; Bedrock `messageStart` no longer requires `role`.
+
 ## [0.14.4] - 2026-10-01
 
 ### Security
@@ -746,7 +770,11 @@ are folded in here rather than kept as a phantom release.
 
 Major additions: Gemma 4 local inference, `BlockAccumulator` for streaming event assembly, `schemars`-based proc-macro engine, multi-agent patterns and artifact service, MCP integration, plugin system, policy slots, credential management, TUI session management, and web browse plugin. 42 specs implemented across the 0.6 lifecycle.
 
-[Unreleased]: https://github.com/SuperSwinkAI/Swink-Agent/compare/v0.14.1...HEAD
+[Unreleased]: https://github.com/SuperSwinkAI/Swink-Agent/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/SuperSwinkAI/Swink-Agent/compare/v0.14.4...v0.15.0
+[0.14.4]: https://github.com/SuperSwinkAI/Swink-Agent/compare/v0.14.3...v0.14.4
+[0.14.3]: https://github.com/SuperSwinkAI/Swink-Agent/compare/v0.14.2...v0.14.3
+[0.14.2]: https://github.com/SuperSwinkAI/Swink-Agent/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/SuperSwinkAI/Swink-Agent/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/SuperSwinkAI/Swink-Agent/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/SuperSwinkAI/Swink-Agent/compare/v0.13.1...v0.13.2

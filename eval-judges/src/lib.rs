@@ -24,16 +24,12 @@ mod azure;
 mod bedrock;
 #[cfg(feature = "gemini")]
 mod gemini;
-#[cfg(feature = "mistral")]
-mod mistral;
 #[cfg(feature = "ollama")]
 mod ollama;
 #[cfg(feature = "openai")]
 mod openai;
 #[cfg(feature = "proxy")]
 mod proxy;
-#[cfg(feature = "xai")]
-mod xai;
 
 #[cfg(feature = "anthropic")]
 pub use anthropic::{AnthropicJudgeClient, BlockingAnthropicJudgeClient};
@@ -43,15 +39,18 @@ pub use azure::{AzureJudgeClient, BlockingAzureJudgeClient};
 pub use bedrock::{BedrockJudgeClient, BlockingBedrockJudgeClient};
 #[cfg(feature = "gemini")]
 pub use gemini::{BlockingGeminiJudgeClient, GeminiJudgeClient};
-#[cfg(feature = "mistral")]
-pub use mistral::{BlockingMistralJudgeClient, MistralJudgeClient};
 #[cfg(feature = "ollama")]
 pub use ollama::{BlockingOllamaJudgeClient, OllamaJudgeClient};
-#[cfg(feature = "openai")]
+#[cfg(feature = "mistral")]
 pub use openai::{
-    BlockingOpenAIJudgeClient, BlockingOpenAiJudgeClient, OpenAIJudgeClient, OpenAiJudgeClient,
+    BlockingOpenAiJudgeClient as BlockingMistralJudgeClient,
+    OpenAiJudgeClient as MistralJudgeClient,
+};
+#[cfg(feature = "openai")]
+pub use openai::{BlockingOpenAiJudgeClient, OpenAiJudgeClient};
+#[cfg(feature = "xai")]
+pub use openai::{
+    BlockingOpenAiJudgeClient as BlockingXaiJudgeClient, OpenAiJudgeClient as XaiJudgeClient,
 };
 #[cfg(feature = "proxy")]
 pub use proxy::{BlockingProxyJudgeClient, ProxyJudgeClient};
-#[cfg(feature = "xai")]
-pub use xai::{BlockingXaiJudgeClient, XaiJudgeClient};

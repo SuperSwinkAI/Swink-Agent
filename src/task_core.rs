@@ -1,9 +1,8 @@
 //! Shared spawned-task lifecycle core.
 //!
 //! [`TaskCore`] owns the cancellation token, join handle, and status mutex
-//! that [`AgentHandle`](crate::AgentHandle) and
-//! [`OrchestratedHandle`](crate::OrchestratedHandle) both need. Each handle
-//! composes a `TaskCore` and delegates lifecycle methods to it.
+//! that [`AgentHandle`](crate::AgentHandle) needs. The handle composes a
+//! `TaskCore` and delegates lifecycle methods to it.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -17,8 +16,8 @@ use crate::types::AgentResult;
 
 /// Shared lifecycle core for a spawned agent task.
 ///
-/// Owns the cancellation token, join handle, and status storage that both
-/// `AgentHandle` and `OrchestratedHandle` use identically. The status
+/// Owns the cancellation token, join handle, and status storage used by
+/// `AgentHandle`. The status
 /// transition logic (`Ok → Completed`, `Aborted → Cancelled`, `Err → Failed`)
 /// lives in [`resolve_status`] so it is defined exactly once.
 pub(crate) struct TaskCore {

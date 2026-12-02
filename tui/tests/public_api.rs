@@ -1,6 +1,5 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use swink_agent::testing::SimpleMockStreamFn;
@@ -9,9 +8,9 @@ use swink_agent::{
     Usage,
 };
 use swink_agent_tui::{
-    AgentSwap, App, ControlRequest, ControlResponse, CustomCommandOutcome, HostAction,
-    InProcessTransport, MessageRole, PathCandidate, SkillCandidate, TransportError, TuiConfig,
-    TuiExtensions, TuiTransport, UserInput, parse_mentions, parse_skill_invocation,
+    AgentSwap, App, ControlRequest, ControlResponse, CustomCommandOutcome, HostAction, MessageRole,
+    PathCandidate, SkillCandidate, TransportError, TuiConfig, TuiExtensions, TuiTransport,
+    UserInput, parse_mentions, parse_skill_invocation,
 };
 
 #[test]
@@ -123,87 +122,6 @@ async fn host_commands_can_defer_work_and_swap_the_agent_from_outside_the_crate(
 
     let app = App::new(TuiConfig::default()).with_extensions(extensions);
     assert!(app.available_models().is_empty());
-}
-
-async fn recv_transport_event(transport: &mut InProcessTransport) -> AgentEvent {
-    tokio::time::timeout(Duration::from_secs(3), transport.recv())
-        .await
-        .expect("transport should forward the agent event stream")
-        .expect("agent stream should not close before AgentEnd")
-}
-
-async fn collect_turn_reply(transport: &mut InProcessTransport) -> String {
-    let mut reply = String::new();
-
-    loop {
-        match recv_transport_event(transport).await {
-            AgentEvent::MessageEnd { message } => {
-                for block in &message.content {
-                    if let ContentBlock::Text { text } = block {
-                        reply.push_str(text);
-                    }
-                }
-            }
-            AgentEvent::AgentEnd { .. } => break,
-            _ => {}
-        }
-    }
-
-    reply
-}
-
-#[tokio::test]
-async fn in_process_transport_spawn_drives_agent_events() {
-    let stream = Arc::new(SimpleMockStreamFn::from_text("transport reply"));
-    let options = AgentOptions::new_simple("system", ModelSpec::new("mock", "test"), stream);
-    let agent = Agent::new(options);
-    let mut transport = InProcessTransport::spawn(agent);
-
-    transport
-        .send(UserInput::new("hello from tui"))
-        .await
-        .expect("transport should accept user input");
-
-    let mut saw_start = false;
-    let mut saw_reply = false;
-
-    loop {
-        let event = recv_transport_event(&mut transport).await;
-
-        match event {
-            AgentEvent::AgentStart => saw_start = true,
-            AgentEvent::MessageEnd { message } => {
-                saw_reply = message.content.iter().any(|block| {
-                    matches!(block, ContentBlock::Text { text } if text == "transport reply")
-                });
-            }
-            AgentEvent::AgentEnd { .. } => break,
-            _ => {}
-        }
-    }
-
-    assert!(saw_start, "transport should forward AgentStart");
-    assert!(saw_reply, "transport should forward the assistant reply");
-}
-
-#[tokio::test]
-async fn in_process_transport_processes_queued_inputs_in_order() {
-    let stream = Arc::new(SimpleMockStreamFn::from_text("queued reply"));
-    let options = AgentOptions::new_simple("system", ModelSpec::new("mock", "test"), stream);
-    let agent = Agent::new(options);
-    let mut transport = InProcessTransport::spawn(agent);
-
-    transport
-        .send(UserInput::new("first queued prompt"))
-        .await
-        .expect("first input should be accepted");
-    transport
-        .send(UserInput::new("second queued prompt"))
-        .await
-        .expect("second input should be accepted");
-
-    assert_eq!(collect_turn_reply(&mut transport).await, "queued reply");
-    assert_eq!(collect_turn_reply(&mut transport).await, "queued reply");
 }
 
 /// A downstream mock transport, proving the trait is implementable — and an

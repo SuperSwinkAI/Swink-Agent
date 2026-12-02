@@ -6,8 +6,6 @@
 
 use regex::Regex;
 
-use crate::patterns::compile_case_insensitive_regex;
-
 use swink_agent::{
     AgentMessage, ContentBlock, LlmMessage, PolicyContext, PolicyVerdict, PostTurnPolicy,
     PreTurnPolicy, TurnPolicyContext,
@@ -23,7 +21,7 @@ impl NamedPattern {
     fn new(name: impl Into<String>, pattern: &str) -> Result<Self, regex::Error> {
         Ok(Self {
             name: name.into(),
-            regex: compile_case_insensitive_regex(pattern)?,
+            regex: Regex::new(&format!("(?i){pattern}"))?,
         })
     }
 }

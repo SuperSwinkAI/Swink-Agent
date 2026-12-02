@@ -171,7 +171,7 @@ UX polish, configuration, command system, inline diffs, external editor, plan mo
 ### What was built
 
 - `config.rs` — `TuiConfig` loaded from `~/.config/swink-agent/tui.toml`:
-  - Fields: `show_thinking`, `auto_scroll`, `tick_rate_ms`, `default_model`, `theme`, `editor`
+  - Fields: `show_thinking`, `tick_rate_ms`, `default_model`, `editor`
   - Deserialized via `serde` + `toml`
   - Platform directory resolution via `dirs`
 - `commands.rs` — dual command system:

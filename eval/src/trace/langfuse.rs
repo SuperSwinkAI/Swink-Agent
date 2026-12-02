@@ -21,17 +21,16 @@
 
 use std::borrow::Cow;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
-use opentelemetry::trace::{
-    SpanContext, SpanId, SpanKind, Status, TraceFlags, TraceId, TraceState,
-};
-use opentelemetry::{InstrumentationScope, KeyValue, Value};
+use opentelemetry::trace::{SpanContext, SpanId, SpanKind, Status, TraceFlags, TraceState};
+use opentelemetry::{InstrumentationScope, KeyValue};
 use opentelemetry_sdk::trace::{SpanData, SpanEvents, SpanLinks};
 use reqwest::Client;
 use serde::Deserialize;
 
 use crate::trace::provider::{RawSession, TraceProvider, TraceProviderError};
+use crate::trace::util::{hash_to_span_id, hash_to_trace_id, json_to_otel_value, parse_rfc3339};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const LANGFUSE_SESSION_ATTRIBUTE: &str = "session.id";
@@ -99,20 +98,6 @@ impl LangfuseTraceProvider {
     #[must_use]
     pub fn base_url(&self) -> &str {
         &self.inner.base_url
-    }
-}
-
-// Manual Clone so `Arc::make_mut` would work if we ever add builder
-// setters that mutate `Inner`. Keeps symmetry with
-// [`crate::trace::otlp::OtlpHttpTraceProvider`].
-impl Clone for Inner {
-    fn clone(&self) -> Self {
-        Self {
-            http: self.http.clone(),
-            base_url: self.base_url.clone(),
-            public_key: self.public_key.clone(),
-            secret_key: self.secret_key.clone(),
-        }
     }
 }
 
@@ -198,18 +183,9 @@ fn truncate(s: &str) -> String {
 #[derive(Debug, Deserialize)]
 struct LangfuseTrace {
     #[serde(default)]
-    id: Option<String>,
-    #[serde(default)]
     name: Option<String>,
     #[serde(default)]
     observations: Option<Vec<LangfuseObservation>>,
-}
-
-impl LangfuseTrace {
-    #[allow(dead_code)]
-    fn id(&self) -> &str {
-        self.id.as_deref().unwrap_or_default()
-    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -346,154 +322,12 @@ fn observation_to_span_data(
     }
 }
 
-/// Minimal RFC 3339 parser that covers the shapes Langfuse emits —
-/// `YYYY-MM-DDTHH:MM:SS[.fraction][Z | +HH:MM | -HH:MM]`. Returns `None`
-/// on anything we can't confidently parse; callers fall back to "now".
-///
-/// Hand-rolled to avoid pulling `chrono` into the eval default build
-/// (SC-009). We only need seconds-precision round-trips for tests.
-fn parse_rfc3339(s: &str) -> Option<SystemTime> {
-    // Split into date portion, time portion, and timezone suffix.
-    let (date, rest) = s.split_once('T')?;
-    let mut date_parts = date.splitn(3, '-');
-    let year: i64 = date_parts.next()?.parse().ok()?;
-    let month: u32 = date_parts.next()?.parse().ok()?;
-    let day: u32 = date_parts.next()?.parse().ok()?;
-
-    let (time_part, tz_part) = split_tz(rest)?;
-
-    // Strip fractional seconds if present.
-    let (hms, frac_nanos) = match time_part.split_once('.') {
-        Some((hms, frac)) => (hms, parse_fraction_to_nanos(frac)),
-        None => (time_part, 0),
-    };
-    let mut hms_parts = hms.splitn(3, ':');
-    let hour: u32 = hms_parts.next()?.parse().ok()?;
-    let minute: u32 = hms_parts.next()?.parse().ok()?;
-    let second: u32 = hms_parts.next()?.parse().ok()?;
-
-    let tz_offset_seconds = parse_tz_offset(tz_part)?;
-
-    // Compute days since 1970-01-01 for (year, month, day) using Howard
-    // Hinnant's `days_from_civil` — exact and branch-cheap.
-    let days = days_from_civil(year, month, day);
-    let secs_in_day =
-        i64::from(hour) * 3600 + i64::from(minute) * 60 + i64::from(second) - tz_offset_seconds;
-    let total_seconds = days * 86_400 + secs_in_day;
-    if total_seconds < 0 {
-        return None;
-    }
-    #[allow(clippy::cast_sign_loss)]
-    let unix_seconds = total_seconds as u64;
-    Some(UNIX_EPOCH + Duration::new(unix_seconds, frac_nanos))
-}
-
-fn split_tz(rest: &str) -> Option<(&str, &str)> {
-    if let Some(idx) = rest.find(['Z', 'z']) {
-        return Some((&rest[..idx], "Z"));
-    }
-    // Find a `+` or `-` that starts a timezone offset (must be followed
-    // by digits-and-colon; not part of a negative fractional second).
-    let bytes = rest.as_bytes();
-    for (i, &b) in bytes.iter().enumerate().rev() {
-        if (b == b'+' || b == b'-') && i > 0 {
-            return Some((&rest[..i], &rest[i..]));
-        }
-    }
-    None
-}
-
-fn parse_fraction_to_nanos(frac: &str) -> u32 {
-    // Accept at most 9 digits; shorter fractions are padded, longer are truncated.
-    let digits: String = frac.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() {
-        return 0;
-    }
-    let mut padded = digits;
-    while padded.len() < 9 {
-        padded.push('0');
-    }
-    padded[..9].parse::<u32>().unwrap_or(0)
-}
-
-fn parse_tz_offset(tz: &str) -> Option<i64> {
-    if tz == "Z" || tz == "z" {
-        return Some(0);
-    }
-    let sign = match tz.as_bytes().first()? {
-        b'+' => 1,
-        b'-' => -1,
-        _ => return None,
-    };
-    let body = &tz[1..];
-    let (h, m) = body.split_once(':').unwrap_or((body, "0"));
-    let h: i64 = h.parse().ok()?;
-    let m: i64 = m.parse().ok()?;
-    Some(sign * (h * 3600 + m * 60))
-}
-
-/// Howard Hinnant's `days_from_civil`: returns days since 1970-01-01
-/// for any proleptic Gregorian date. Exact for the full `i64` range;
-/// no dependency on `chrono`.
-#[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
-fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
-    let m_i = i64::from(m);
-    let d_i = i64::from(d);
-    let y = if m_i <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y.rem_euclid(400);
-    let doy = (153 * (if m_i > 2 { m_i - 3 } else { m_i + 9 }) + 2) / 5 + d_i - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
 fn output_text(v: &serde_json::Value) -> Option<String> {
     match v {
         serde_json::Value::String(s) => Some(s.clone()),
         serde_json::Value::Object(_) | serde_json::Value::Array(_) => Some(v.to_string()),
         _ => None,
     }
-}
-
-fn json_to_otel_value(v: &serde_json::Value) -> Option<Value> {
-    Some(match v {
-        serde_json::Value::String(s) => Value::String(s.clone().into()),
-        serde_json::Value::Bool(b) => Value::Bool(*b),
-        serde_json::Value::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                Value::I64(i)
-            } else if let Some(u) = n.as_u64() {
-                Value::I64(i64::try_from(u).unwrap_or(i64::MAX))
-            } else if let Some(f) = n.as_f64() {
-                Value::F64(f)
-            } else {
-                return None;
-            }
-        }
-        serde_json::Value::Null => return None,
-        other => Value::String(other.to_string().into()),
-    })
-}
-
-// Langfuse ids are opaque strings (commonly UUIDs); fold them into an
-// OTel `SpanId` / `TraceId` deterministically so round-trips are stable.
-// We use SHA-256 and truncate — not cryptographic here, just used to
-// give the OTel types non-zero bytes that preserve distinctness across
-// different langfuse ids.
-fn hash_to_span_id(s: &str) -> SpanId {
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(s.as_bytes());
-    let mut bytes = [0u8; 8];
-    bytes.copy_from_slice(&digest[..8]);
-    SpanId::from_bytes(bytes)
-}
-
-fn hash_to_trace_id(s: &str) -> TraceId {
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(s.as_bytes());
-    let mut bytes = [0u8; 16];
-    bytes.copy_from_slice(&digest[..16]);
-    TraceId::from_bytes(bytes)
 }
 
 #[cfg(test)]

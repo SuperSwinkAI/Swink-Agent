@@ -172,7 +172,7 @@ A developer wants to run Gemma 4 E2B entirely in-process without installing Olla
 
 ### User Story 7 - Gemma 4 Thinking Mode (Priority: P1)
 
-A developer enables thinking mode for Gemma 4 direct inference. The system injects `<|think|>\n` at the start of the system prompt to activate thinking. The model's output uses `<|channel>thought\n...<channel|>` delimiters for thinking blocks. A stateful `ChannelThoughtParser` handles cross-chunk delimiter splitting and emits standard `ThinkingStart`/`ThinkingDelta`/`ThinkingEnd` events.
+A developer enables thinking mode for Gemma 4 direct inference. The system injects `<|think|>\n` at the start of the system prompt to activate thinking. The model's output uses `<|channel>thought\n...<channel|>` delimiters for thinking blocks. A stateful `ThoughtParser::channel_thought()` parser handles cross-chunk delimiter splitting and emits standard `ThinkingStart`/`ThinkingDelta`/`ThinkingEnd` events.
 
 **Acceptance Scenarios**:
 
@@ -203,4 +203,11 @@ All behind `#[cfg(feature = "gemma4")]`:
 
 ### Gemma 4 Feature Gate
 
-All Gemma 4-specific code (presets, `is_gemma4()`, `ChannelThoughtParser`, `ToolCallParser`, `<|think|>` injection) is behind the `gemma4` feature flag. When disabled, zero compile/binary-size cost. SmolLM3 and EmbeddingGemma presets are always compiled.
+All Gemma 4-specific code (presets, `is_gemma4()`, `ThoughtParser::channel_thought()`, `ToolCallParser`, `<|think|>` injection) is behind the `gemma4` feature flag. When disabled, zero compile/binary-size cost. SmolLM3 and EmbeddingGemma presets are always compiled.
+
+## Removed (2026-11-28)
+
+Unused over-engineering, removed in ponytail audit; no in-repo consumers.
+
+- `EmbeddingConfig.dimensions`, `EmbeddingConfig::with_dimensions`, and the `LOCAL_EMBED_DIMS` env override. The value was never read; embeddings use the model's native output size.
+- `ModelConfig.chat_template` and `ModelConfig::with_chat_template`. The value was never read; prompt formatting always uses the model's built-in chat template.

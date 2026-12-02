@@ -23,7 +23,6 @@ fn from_preset_creates_embedding_model() {
     let model = EmbeddingModel::from_preset(ModelPreset::EmbeddingGemma300M);
     let config = model.config();
     assert!(config.repo_id.contains("gemma"));
-    assert_eq!(config.dimensions, 768);
 }
 
 #[test]
@@ -46,6 +45,5 @@ fn with_progress_after_clone_fails() {
 #[test]
 fn embedding_config_default() {
     let config = EmbeddingConfig::default();
-    assert_eq!(config.dimensions, 768);
     assert!(config.repo_id.contains("gemma"));
 }

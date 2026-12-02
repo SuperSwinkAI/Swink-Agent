@@ -56,6 +56,7 @@ pub mod evaluators;
 mod gate;
 #[cfg(feature = "generation")]
 pub mod generation;
+mod hex;
 pub mod judge;
 mod match_;
 #[cfg(feature = "judge-core")]
@@ -142,8 +143,8 @@ pub use evaluators::{
 };
 pub use gate::{GateConfig, GateResult, check_gate};
 pub use judge::{
-    CacheKey, DEFAULT_JUDGE_CACHE_CAPACITY, JudgeCache, JudgeClient, JudgeError, JudgeFuture,
-    JudgeRegistry, JudgeRegistryBuilder, JudgeRegistryError, JudgeVerdict, RetryPolicy,
+    JudgeClient, JudgeError, JudgeFuture, JudgeRegistry, JudgeRegistryBuilder, JudgeRegistryError,
+    JudgeVerdict, RetryPolicy,
 };
 pub use match_::{MatchMode, TrajectoryMatcher};
 #[cfg(feature = "judge-core")]

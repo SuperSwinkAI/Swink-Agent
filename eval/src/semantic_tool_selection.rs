@@ -109,7 +109,7 @@ impl Evaluator for SemanticToolSelectionEvaluator {
         // This keeps the evaluator usable from plain `#[test]` functions
         // and other sync callers without panicking on
         // `Handle::current()`.
-        let outcomes: Vec<CallOutcome> = drive_judge_calls(move || async move {
+        let outcomes: Vec<CallOutcome> = crate::blocking::block_on_any(async move {
             let mut results = Vec::with_capacity(calls.len());
             let mut history = String::new();
             for (turn_index, call) in &calls {
@@ -138,63 +138,6 @@ impl Evaluator for SemanticToolSelectionEvaluator {
 
         Some(aggregate(&outcomes))
     }
-}
-
-/// Drive an async workload to completion from the sync `Evaluator::evaluate`
-/// entry point, regardless of the caller's Tokio runtime state.
-///
-/// Tokio's `Handle::current()` panics when no runtime is active — the
-/// pattern an earlier revision of this evaluator used. This helper picks
-/// the right strategy at call time:
-///
-/// * Multi-thread runtime active → block in place on the current thread so
-///   the host runtime keeps scheduling other tasks while we wait on the
-///   judge (see `crate::blocking::block_in_place_on`).
-/// * Current-thread runtime active → move the work onto a helper thread
-///   with its own current-thread runtime, avoiding Tokio's nested-runtime
-///   panic.
-/// * No runtime → build an ephemeral current-thread runtime and
-///   `block_on` it. Keeps the evaluator usable from plain `#[test]`
-///   functions and other sync callers.
-fn drive_judge_calls<F, Fut, T>(make_future: F) -> T
-where
-    F: FnOnce() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = T> + Send + 'static,
-    T: Send + 'static,
-{
-    use tokio::runtime::{Handle, RuntimeFlavor};
-
-    if Handle::try_current()
-        .is_ok_and(|handle| handle.runtime_flavor() == RuntimeFlavor::MultiThread)
-    {
-        return crate::blocking::block_in_place_on(make_future());
-    }
-
-    if Handle::try_current().is_ok() {
-        return std::thread::Builder::new()
-            .name("swink-eval-judge".to_string())
-            .spawn(|| block_on_owned_runtime(make_future))
-            .expect("spawn current-thread judge helper")
-            .join()
-            .expect("current-thread judge helper panicked");
-    }
-
-    block_on_owned_runtime(make_future)
-}
-
-fn block_on_owned_runtime<F, Fut, T>(make_future: F) -> T
-where
-    F: FnOnce() -> Fut,
-    Fut: std::future::Future<Output = T>,
-{
-    // No runtime active — build a short-lived one. `.expect` here is
-    // unreachable in practice: runtime construction fails only on OS-level
-    // resource exhaustion, at which point the evaluator cannot function.
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("build current-thread runtime for judge calls");
-    rt.block_on(make_future())
 }
 
 /// Per-call outcome combining judge success, judge error, or outer timeout.

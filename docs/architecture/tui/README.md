@@ -70,8 +70,8 @@ tui/src/
 ├── commands.rs    — Command parsing: hash commands (#…) and slash commands
 │                    (/…). Full list in §Command System below
 ├── config.rs      — TuiConfig loaded from ~/.config/swink-agent/tui.toml
-│                    Fields: show_thinking, auto_scroll, tick_rate_ms, default_model,
-│                    theme, color_mode, editor_command
+│                    Fields: show_thinking, tick_rate_ms, default_model,
+│                    color_mode, editor_command
 ├── credentials.rs — Cross-platform keychain integration via `keyring` crate.
 │                    Manages API keys for Ollama, OpenAI, Anthropic, and Proxy
 │                    providers. Functions: credential(), store_credential(),
@@ -267,10 +267,8 @@ The TUI loads configuration from `~/.config/swink-agent/tui.toml` via `TuiConfig
 | Field | Type | Description |
 |---|---|---|
 | `show_thinking` | `bool` | Whether to display thinking sections |
-| `auto_scroll` | `bool` | Auto-scroll to bottom on new content |
 | `tick_rate_ms` | `u64` | Tick interval for animations |
 | `default_model` | `String` | Default model identifier |
-| `theme` | `String` | Reserved for future theme switching |
 | `color_mode` | `String` | Color mode: `"custom"` (default), `"mono-white"`, or `"mono-black"`. Can be cycled at runtime with F3 |
 | `editor_command` | `Option<String>` | Override for external editor (defaults to `$EDITOR` / `$VISUAL` / `vi`) |
 | `system_prompt` | `Option<String>` | Override the system prompt passed to the agent. If `None`, the agent uses its built-in default. |
@@ -306,7 +304,7 @@ output_per_million = 7.50
 ```
 
 Declared rates take precedence over the catalog for any model listed.
-`launch` / `launch_with_extensions` / `launch_with_session` apply them via
+`launch` and `TuiLauncher::launch` apply them via
 `TuiConfig::apply_pricing`; a host that builds its own `Agent` calls that (or
 `AgentOptions::with_cost_calculator`) directly.
 
@@ -316,13 +314,16 @@ Declared rates take precedence over the catalog for any model listed.
 
 `TuiConfig` is deserialized from TOML and so can only hold data. Anything a host
 supplies *in code* goes on `TuiExtensions`, passed via `App::with_extensions` or
-`launch_with_extensions`:
+`TuiLauncher::with_extensions`:
 
 ```rust,ignore
 let extensions = TuiExtensions::new().with_command("spend", |app, _args| {
     CustomCommandOutcome::Feedback(format!("${:.4}", app.usage.total_cost))
 });
-launch_with_extensions(config, &mut terminal, options, extensions).await?;
+TuiLauncher::new(config)
+    .with_extensions(extensions)
+    .launch(&mut terminal, options)
+    .await?;
 ```
 
 Host commands are matched by bare name (no sigil, so `/spend` and `#spend` both

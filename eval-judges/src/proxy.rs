@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use swink_agent_eval::judge::{JudgeClient, JudgeError, JudgeVerdict, RetryPolicy};
 
-use crate::client::{block_on_judge, is_retryable, parse_verdict_text, retry_with_cancel};
+use crate::client::{is_retryable, parse_verdict_text, retry_with_cancel};
 use crate::util::truncate_http_body;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -29,24 +29,13 @@ pub struct ProxyJudgeClient {
     inner: Arc<Inner>,
 }
 
+#[derive(Clone)]
 struct Inner {
     base_url: String,
     api_key: String,
     retry_policy: RetryPolicy,
     cancel: CancellationToken,
     http: Client,
-}
-
-impl Clone for Inner {
-    fn clone(&self) -> Self {
-        Self {
-            base_url: self.base_url.clone(),
-            api_key: self.api_key.clone(),
-            retry_policy: self.retry_policy.clone(),
-            cancel: self.cancel.clone(),
-            http: self.http.clone(),
-        }
-    }
 }
 
 impl std::fmt::Debug for ProxyJudgeClient {
@@ -147,31 +136,7 @@ impl JudgeClient for ProxyJudgeClient {
 }
 
 /// Blocking convenience wrapper around [`ProxyJudgeClient`].
-#[derive(Clone, Debug)]
-pub struct BlockingProxyJudgeClient {
-    inner: ProxyJudgeClient,
-}
-
-impl BlockingProxyJudgeClient {
-    /// Wrap an existing [`ProxyJudgeClient`].
-    #[must_use]
-    pub const fn new(inner: ProxyJudgeClient) -> Self {
-        Self { inner }
-    }
-
-    /// Run a single judge call synchronously.
-    pub fn judge(&self, prompt: &str) -> Result<JudgeVerdict, JudgeError> {
-        let client = self.inner.clone();
-        let prompt = prompt.to_string();
-        block_on_judge(async move { client.judge(&prompt).await })
-    }
-
-    /// Borrow the underlying async client for mixed sync/async call sites.
-    #[must_use]
-    pub const fn inner(&self) -> &ProxyJudgeClient {
-        &self.inner
-    }
-}
+pub type BlockingProxyJudgeClient = crate::client::BlockingJudgeClient<ProxyJudgeClient>;
 
 #[derive(Serialize)]
 struct ProxyRequest<'a> {

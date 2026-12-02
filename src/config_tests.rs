@@ -186,10 +186,10 @@ fn agent_config_serde_roundtrip() {
             transport: StreamTransport::Sse,
             serving: crate::stream::ServingOptions::default(),
         },
-        steering_mode: SteeringModeConfig::OneAtATime,
-        follow_up_mode: FollowUpModeConfig::All,
+        steering_mode: SteeringMode::OneAtATime,
+        follow_up_mode: FollowUpMode::All,
         structured_output_max_retries: 5,
-        approval_mode: ApprovalModeConfig::Smart,
+        approval_mode: ApprovalMode::Smart,
         plan_mode_addendum: Some("Custom plan instructions.".into()),
         cache_config: Some(CacheConfigData {
             ttl_ms: 300_000,
@@ -210,10 +210,10 @@ fn agent_config_serde_roundtrip() {
     assert_eq!(restored.retry.max_attempts, 5);
     assert_eq!(restored.stream_options.temperature, Some(0.7));
     assert_eq!(restored.stream_options.max_tokens, Some(8192));
-    assert_eq!(restored.steering_mode, SteeringModeConfig::OneAtATime);
-    assert_eq!(restored.follow_up_mode, FollowUpModeConfig::All);
+    assert_eq!(restored.steering_mode, SteeringMode::OneAtATime);
+    assert_eq!(restored.follow_up_mode, FollowUpMode::All);
     assert_eq!(restored.structured_output_max_retries, 5);
-    assert_eq!(restored.approval_mode, ApprovalModeConfig::Smart);
+    assert_eq!(restored.approval_mode, ApprovalMode::Smart);
     assert_eq!(
         restored.plan_mode_addendum.as_deref(),
         Some("Custom plan instructions.")
@@ -243,6 +243,9 @@ fn agent_config_minimal_json_deserializes() {
     assert!(config.tool_names.is_empty());
     assert_eq!(config.retry.max_attempts, 3); // default
     assert_eq!(config.structured_output_max_retries, 3); // default
+    assert_eq!(config.approval_mode, ApprovalMode::Enabled);
+    assert_eq!(config.steering_mode, SteeringMode::OneAtATime);
+    assert_eq!(config.follow_up_mode, FollowUpMode::OneAtATime);
 }
 
 #[test]
@@ -285,10 +288,10 @@ fn config_round_trip_only_contains_restorable_fields() {
             transport: StreamTransport::Sse,
             serving: crate::stream::ServingOptions::default(),
         },
-        steering_mode: SteeringModeConfig::All,
-        follow_up_mode: FollowUpModeConfig::All,
+        steering_mode: SteeringMode::All,
+        follow_up_mode: FollowUpMode::All,
         structured_output_max_retries: 10,
-        approval_mode: ApprovalModeConfig::Bypassed,
+        approval_mode: ApprovalMode::Bypassed,
         plan_mode_addendum: Some("Plan mode text.".into()),
         cache_config: Some(CacheConfigData {
             ttl_ms: 60_000,
@@ -339,15 +342,15 @@ fn config_round_trip_only_contains_restorable_fields() {
 }
 
 #[test]
-fn approval_mode_config_roundtrip() {
+fn approval_mode_wire_format() {
     for (mode, expected) in [
-        (ApprovalModeConfig::Enabled, "\"enabled\""),
-        (ApprovalModeConfig::Smart, "\"smart\""),
-        (ApprovalModeConfig::Bypassed, "\"bypassed\""),
+        (ApprovalMode::Enabled, "\"enabled\""),
+        (ApprovalMode::Smart, "\"smart\""),
+        (ApprovalMode::Bypassed, "\"bypassed\""),
     ] {
         let json = serde_json::to_string(&mode).unwrap();
         assert_eq!(json, expected);
-        let back: ApprovalModeConfig = serde_json::from_str(&json).unwrap();
+        let back: ApprovalMode = serde_json::from_str(&json).unwrap();
         assert_eq!(back, mode);
     }
 }
@@ -400,16 +403,23 @@ fn to_config_captures_plan_mode_and_cache() {
 }
 
 #[test]
-fn steering_follow_up_mode_conversions() {
-    // SteeringMode round-trip
-    let all: SteeringModeConfig = crate::agent::SteeringMode::All.into();
-    assert_eq!(all, SteeringModeConfig::All);
-    let back: crate::agent::SteeringMode = all.into();
-    assert!(matches!(back, crate::agent::SteeringMode::All));
-
-    // FollowUpMode round-trip
-    let one: FollowUpModeConfig = crate::agent::FollowUpMode::OneAtATime.into();
-    assert_eq!(one, FollowUpModeConfig::OneAtATime);
-    let back: crate::agent::FollowUpMode = one.into();
-    assert!(matches!(back, crate::agent::FollowUpMode::OneAtATime));
+fn steering_follow_up_mode_wire_format() {
+    for (mode, expected) in [
+        (SteeringMode::All, "\"all\""),
+        (SteeringMode::OneAtATime, "\"one_at_a_time\""),
+    ] {
+        let json = serde_json::to_string(&mode).unwrap();
+        assert_eq!(json, expected);
+        let back: SteeringMode = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, mode);
+    }
+    for (mode, expected) in [
+        (FollowUpMode::All, "\"all\""),
+        (FollowUpMode::OneAtATime, "\"one_at_a_time\""),
+    ] {
+        let json = serde_json::to_string(&mode).unwrap();
+        assert_eq!(json, expected);
+        let back: FollowUpMode = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, mode);
+    }
 }

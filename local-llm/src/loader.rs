@@ -9,13 +9,13 @@
 //! are thin typed wrappers over `LazyLoader`.
 
 use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 
 use tokio::sync::{Notify, RwLock, RwLockWriteGuard};
 use tracing::{error, info};
 
 use crate::error::LocalModelError;
+use crate::model::ModelState;
 use crate::progress::{ProgressCallbackFn, ProgressEvent};
 
 // ─── LoaderState ───────────────────────────────────────────────────────────
@@ -64,14 +64,14 @@ pub trait LoaderBackend: Send + Sync + 'static {
     fn download(
         config: &Self::Config,
         progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Artifact, LocalModelError>> + Send + '_>>;
+    ) -> impl Future<Output = Result<Self::Artifact, LocalModelError>> + Send;
 
     /// Build the runner from downloaded artifacts. Called while state is `Loading`.
     fn build(
         config: &Self::Config,
         artifact: Self::Artifact,
         progress_cb: Option<ProgressCallbackFn>,
-    ) -> Pin<Box<dyn Future<Output = Result<Self::Runner, LocalModelError>> + Send + '_>>;
+    ) -> impl Future<Output = Result<Self::Runner, LocalModelError>> + Send;
 
     /// Human-readable label for log messages (e.g. "local model", "embedding model").
     fn label() -> &'static str;
@@ -196,9 +196,15 @@ impl<B: LoaderBackend> LazyLoader<B> {
         loop {
             let notified = {
                 let state = self.inner.state.read().await;
-                match classify(&state) {
-                    StateClass::Ready | StateClass::Failed | StateClass::Unloaded => return,
-                    StateClass::Waiting => self.inner.ready_notify.notified(),
+                match &*state {
+                    LoaderState::Downloading | LoaderState::Loading => {
+                        self.inner.ready_notify.notified()
+                    }
+                    LoaderState::Ready { .. }
+                    | LoaderState::Failed { .. }
+                    | LoaderState::Unloaded => {
+                        return;
+                    }
                 }
             };
 
@@ -223,27 +229,27 @@ impl<B: LoaderBackend> LazyLoader<B> {
         loop {
             {
                 let state = self.inner.state.read().await;
-                match classify(&state) {
-                    StateClass::Ready => return Ok(()),
-                    StateClass::Waiting => {
+                match &*state {
+                    LoaderState::Ready { .. } => return Ok(()),
+                    LoaderState::Downloading | LoaderState::Loading => {
                         drop(state);
                         self.wait_until_ready().await;
                         continue;
                     }
-                    StateClass::Failed | StateClass::Unloaded => {}
+                    LoaderState::Failed { .. } | LoaderState::Unloaded => {}
                 }
             }
 
             let state = self.inner.state.write().await;
 
-            match classify(&state) {
-                StateClass::Ready => return Ok(()),
-                StateClass::Waiting => {
+            match &*state {
+                LoaderState::Ready { .. } => return Ok(()),
+                LoaderState::Downloading | LoaderState::Loading => {
                     drop(state);
                     self.wait_until_ready().await;
                     continue;
                 }
-                StateClass::Failed | StateClass::Unloaded => {}
+                LoaderState::Failed { .. } | LoaderState::Unloaded => {}
             }
 
             let mut attempt = LoadAttemptGuard::new(state, &self.inner.ready_notify, B::label());
@@ -320,44 +326,14 @@ impl<B: LoaderBackend> LazyLoader<B> {
     }
 
     /// Returns the current public-facing state.
-    pub async fn public_state(&self) -> PublicLoaderState {
+    pub async fn public_state(&self) -> ModelState {
         match &*self.inner.state.read().await {
-            LoaderState::Unloaded => PublicLoaderState::Unloaded,
-            LoaderState::Downloading => PublicLoaderState::Downloading,
-            LoaderState::Loading => PublicLoaderState::Loading,
-            LoaderState::Ready { .. } => PublicLoaderState::Ready,
-            LoaderState::Failed { error } => PublicLoaderState::Failed(error.clone()),
+            LoaderState::Unloaded => ModelState::Unloaded,
+            LoaderState::Downloading => ModelState::Downloading,
+            LoaderState::Loading => ModelState::Loading,
+            LoaderState::Ready { .. } => ModelState::Ready,
+            LoaderState::Failed { error } => ModelState::Failed(error.clone()),
         }
-    }
-}
-
-// ─── PublicLoaderState ─────────────────────────────────────────────────────
-
-/// Public-facing lifecycle state (without the runner reference).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PublicLoaderState {
-    Unloaded,
-    Downloading,
-    Loading,
-    Ready,
-    Failed(String),
-}
-
-// ─── Helpers ───────────────────────────────────────────────────────────────
-
-enum StateClass {
-    Ready,
-    Failed,
-    Waiting,
-    Unloaded,
-}
-
-fn classify<R>(state: &LoaderState<R>) -> StateClass {
-    match state {
-        LoaderState::Ready { .. } => StateClass::Ready,
-        LoaderState::Failed { .. } => StateClass::Failed,
-        LoaderState::Downloading | LoaderState::Loading => StateClass::Waiting,
-        LoaderState::Unloaded => StateClass::Unloaded,
     }
 }
 

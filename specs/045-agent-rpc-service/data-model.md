@@ -104,14 +104,12 @@ Handshake messages exchanged during connection setup.
 | Field | Type | Description |
 |-------|------|-------------|
 | `protocol_version` | `String` | Must be "1.0" |
-| `client` / `server` | `ClientInfo` / `ServerInfo` | Name and version of the peer |
 
 ### PromptParams / PromptResult (structs)
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `text` | `String` | (PromptParams) The prompt text |
-| `session_id` | `Option<String>` | (PromptParams) Optional session identifier |
 | `turn_id` | `String` | (PromptResult) Identifier for the completed turn |
 
 ### ToolApprovalRequestDto / ToolApprovalDto (structs)

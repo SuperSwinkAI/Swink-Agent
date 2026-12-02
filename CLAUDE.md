@@ -12,8 +12,8 @@ Pure-Rust workspace for LLM-powered agentic loops: provider-agnostic core (`swin
 - `just lint` — `cargo clippy --workspace -- -D warnings`; pedantic + nursery are warn-level workspace-wide
 - `just fmt` / `just fmt-check` — rustfmt
 - `just doc` — rustdoc with `-D warnings`; catches broken intra-doc links clippy misses
-- `just validate` (alias `just check`) — pre-PR gate: fmt-check, clippy, tests, build, testkit tests, plugin tests, no-default sentinels, `package-preflight` (`cargo publish --workspace --dry-run --locked`). Very long; background it
-- Targeted: `just test-plugins`, `just test-no-features`, `just no-default-sentinels`, `just test-testkit`, `just coverage`, `just bench`, `just tui`
+- `just validate` — pre-PR gate: fmt-check, clippy, tests, build, testkit tests, plugin tests, no-default sentinels, `package-preflight` (`cargo publish --workspace --dry-run --locked`). Very long; background it
+- Targeted: `just test-plugins`, `just no-default-sentinels`, `just test-testkit`, `just coverage`, `just bench`, `just tui`
 
 ## Git workflow
 

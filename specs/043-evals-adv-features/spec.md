@@ -209,8 +209,8 @@ A developer adopting `swink-agent-eval` wants CI scaffolding and a thin command-
 - **FR-002**: The system MUST require an explicit judge model identifier at `JudgeRegistry` construction (no built-in default; the constructor MUST refuse to build without one). The model is overridable per-evaluator. Switching the model MUST NOT require changing any prompt template — only the model rendering it.
 - **FR-003**: Every `JudgeClient` MUST expose an async-first interface and a synchronous convenience wrapper suitable for blocking contexts.
 - **FR-004**: Every `JudgeClient` MUST support throttling-aware retry with exponential backoff, with up to 6 attempts and a maximum backoff delay of 4 minutes, honoring cancellation cooperatively.
-- **FR-005**: Every `JudgeClient` MUST support request batching with a configurable batch size (default 1, bounded to `[1, 128]`) that coalesces multiple judge calls into a single provider request where the provider supports it. Providers without native batching MUST fall back to sequential dispatch transparently.
-- **FR-006**: The system MUST provide an in-memory prompt+model cache keyed by the hash of the prompt content and model identifier, bounded by a configurable entry count (default 1024), and an optional disk-backed cache for cross-run reuse.
+- **FR-005** *(REMOVED 2026-11-28, see Removed)*: Every `JudgeClient` MUST support request batching with a configurable batch size (default 1, bounded to `[1, 128]`) that coalesces multiple judge calls into a single provider request where the provider supports it. Providers without native batching MUST fall back to sequential dispatch transparently.
+- **FR-006** *(REMOVED 2026-11-28, see Removed)*: The system MUST provide an in-memory prompt+model cache keyed by the hash of the prompt content and model identifier, bounded by a configurable entry count (default 1024), and an optional disk-backed cache for cross-run reuse.
 
 **Prompt-template registry (scope item 2)**
 
@@ -309,10 +309,9 @@ A developer adopting `swink-agent-eval` wants CI scaffolding and a thin command-
 **Judge infrastructure**
 
 - **JudgeClient** (from 023; consumed here): Minimal async trait for LLM-based judging. This spec ships concrete per-provider implementations behind feature flags.
-- **JudgeRegistry**: Top-level configuration binding a default judge model, retry policy, batch size, and cache to an `EvaluatorRegistry`.
+- **JudgeRegistry**: Top-level configuration binding a default judge model, retry policy, and URL filter to an `EvaluatorRegistry`.
 - **JudgePromptTemplate**: Trait for a versioned, variable-substituting prompt template that an evaluator renders for each case.
 - **PromptTemplateRegistry**: Collection of built-in templates organized by family (quality, safety, RAG, agent, multimodal, code, structured).
-- **JudgeCache**: In-memory LRU cache of prompt+model → verdict; optional disk-backed variant.
 
 **LLM-judge evaluators** — one type per entry in FR-012 through FR-019. Each implements the `Evaluator` trait from 023, returning `None` when its criterion is not set on the case and otherwise rendering its prompt, dispatching via its `JudgeClient`, and aggregating verdicts into an `EvalMetricResult`.
 
@@ -382,6 +381,15 @@ A developer adopting `swink-agent-eval` wants CI scaffolding and a thin command-
 What did not ship as literally specified: neither extractor takes a real dependency on spec-039's `PipelineOutput` or spec-040's typed handoff/transfer output. The `eval` crate has no Cargo dependency on the `patterns` crate (spec 039) or a swarm/handoff crate (spec 040). `GraphExtractor`'s own doc comment explains why: it groups turns by a heuristic proxy (`Invocation::turns[].assistant_message.model_id`) instead, citing SC-009 (keeping the eval crate's default dependency graph tight) as the reason a direct typed dependency was avoided. `SwarmExtractor` similarly detects handoffs by matching a configurable tool name (default `transfer_to_agent`) rather than consuming a typed spec-040 event.
 
 Tracked as future work: a typed interaction-graph consumption path that reads spec-039/040 output types directly, if the dependency-graph cost is judged acceptable against SC-009.
+
+## Removed (2026-11-28)
+
+Unused over-engineering, removed in ponytail audit; no in-repo consumers. FR-005 batching and FR-006 judge prompt+model cache are withdrawn.
+
+- `JudgeCache` and judge `CacheKey` (in-memory LRU, disk persistence, `DEFAULT_JUDGE_CACHE_CAPACITY`) in `swink-agent-eval`
+- `JudgeRegistry` `batch_size`, `JudgeRegistryBuilder::with_batch_size`, `MAX_BATCH_SIZE`, `JudgeRegistryError::InvalidBatchSize` in `swink-agent-eval`
+- `impl_judge_evaluator_builder!` macro in `swink-agent-eval`
+- `BlockingExt`, `BatchedJudgeClient`, and the `OpenAIJudgeClient` / `BlockingOpenAIJudgeClient` aliases in `swink-agent-eval-judges` (removed in an earlier ponytail commit)
 
 ## Dependencies
 

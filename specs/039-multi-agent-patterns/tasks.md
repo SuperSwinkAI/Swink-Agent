@@ -18,7 +18,7 @@
 **Purpose**: Crate scaffolding and workspace integration
 
 - [x] T001 Add `swink-agent-patterns` to workspace members in root `Cargo.toml` and add any new workspace dependencies (regex is already present)
-- [x] T002 Create `patterns/Cargo.toml` with `swink-agent = { path = ".." }`, workspace deps (`tokio`, `tokio-util`, `serde`, `serde_json`, `regex`, `uuid`, `tracing`, `thiserror`), and `pipelines` feature gate (default-enabled)
+- [x] T002 Create `patterns/Cargo.toml` with `swink-agent = { path = ".." }`, workspace deps (`tokio`, `tokio-util`, `serde`, `serde_json`, `regex`, `uuid`, `tracing`, `thiserror`), and `pipelines` feature gate (default-enabled) — `pipelines` feature REMOVED 2026-11-28 (ponytail audit)
 - [x] T003 Create `patterns/src/lib.rs` with `#![forbid(unsafe_code)]`, feature-gated `pipeline` module, and public re-exports
 - [x] T004 Create `patterns/src/pipeline/mod.rs` with submodule declarations and re-exports
 

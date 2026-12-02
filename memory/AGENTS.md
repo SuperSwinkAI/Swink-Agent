@@ -2,7 +2,7 @@
 
 ## Scope
 
-`memory/` — session persistence: `JsonlSessionStore` (append-oriented transcript + state), checkpoint store, compaction, migration, and transcript search.
+`memory/` — session persistence: `JsonlSessionStore` (append-oriented transcript + state), checkpoint store, compaction, and transcript search.
 
 ## Key Invariants
 

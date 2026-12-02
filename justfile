@@ -29,10 +29,6 @@ coverage:
 test-plugins:
     {{cargo}} test -p swink-agent --features plugins,testkit --test suite plugin_
 
-# Run core crate tests with no default features (verifies builtin-tools disabled)
-test-no-features:
-    {{cargo}} nextest run -p swink-agent --no-default-features
-
 # Run feature-gate sentinels and no-default build contracts
 no-default-sentinels:
     {{cargo}} test -p swink-agent --no-default-features
@@ -85,9 +81,6 @@ validate:
     just test-plugins
     just no-default-sentinels
     just package-preflight
-
-# Backward-compatible alias for the canonical local validation gate
-check: validate
 
 # Build the entire workspace
 build:

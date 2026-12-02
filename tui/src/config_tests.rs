@@ -7,10 +7,8 @@ use super::*;
 fn default_values() {
     let config = TuiConfig::default();
     assert!(config.show_thinking);
-    assert!(config.auto_scroll);
     assert_eq!(config.tick_rate_ms, 33);
     assert_eq!(config.default_model, "not connected");
-    assert_eq!(config.theme, "default");
 }
 
 #[test]
@@ -25,10 +23,8 @@ fn from_toml_full_override() {
         "#;
     let config = TuiConfig::from_toml(toml);
     assert!(!config.show_thinking);
-    assert!(!config.auto_scroll);
     assert_eq!(config.tick_rate_ms, 200);
     assert_eq!(config.default_model, "gpt-4o");
-    assert_eq!(config.theme, "dark");
     assert_eq!(config.color_mode, "mono-white");
 }
 
@@ -40,17 +36,14 @@ fn from_toml_partial_override_uses_defaults() {
     let config = TuiConfig::from_toml(toml);
     assert!(!config.show_thinking);
     // Other fields should be defaults
-    assert!(config.auto_scroll);
     assert_eq!(config.tick_rate_ms, 33);
     assert_eq!(config.default_model, "not connected");
-    assert_eq!(config.theme, "default");
 }
 
 #[test]
 fn from_toml_empty_string_uses_defaults() {
     let config = TuiConfig::from_toml("");
     assert!(config.show_thinking);
-    assert!(config.auto_scroll);
     assert_eq!(config.tick_rate_ms, 33);
 }
 

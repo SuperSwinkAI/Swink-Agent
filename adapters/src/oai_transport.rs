@@ -1,7 +1,7 @@
 //! Shared OpenAI-compatible transport layer.
 //!
 //! Provides [`prepare_oai_request`] for building standard request bodies and
-//! [`oai_send_and_parse`] for the shared HTTP send → error classification →
+//! [`oai_send_and_parse_with_options`] for the shared HTTP send → error classification →
 //! SSE parsing pipeline. Together they eliminate the duplicated request/send/
 //! status/parse shell across OpenAI-protocol adapters (`OpenAI`, Azure, Mistral,
 //! xAI).
@@ -118,7 +118,7 @@ impl OaiAdapterShell {
     }
 
     /// Add one static header to every request this shell issues.
-    #[cfg(any(test, feature = "openai"))]
+    #[cfg(feature = "openai")]
     #[must_use]
     pub(crate) fn with_header(
         mut self,
@@ -185,14 +185,17 @@ impl OaiAdapterShell {
         );
 
         let provider = self.provider;
-        Box::pin(oai_send_and_parse(
+        Box::pin(oai_send_and_parse_with_options(
             request,
             provider,
-            Some(model.model_id.as_str()),
             cancellation_token,
-            options.on_raw_payload.clone(),
-            options.on_rate_limit.clone(),
             move |status, body| classify_oai_error_body(status, body, provider),
+            OaiTransportOptions {
+                model_id: Some(model.model_id.as_str()),
+                on_raw_payload: options.on_raw_payload.clone(),
+                on_rate_limit: options.on_rate_limit.clone(),
+                parser_options: OaiParserOptions::default(),
+            },
         ))
     }
 }
@@ -334,7 +337,7 @@ fn oai_response_format(options: &StreamOptions) -> Option<serde_json::Value> {
 ///
 /// `allow(dead_code)`: live only when a consuming adapter feature is enabled,
 /// so it is dead under feature combinations that pull in none of them (same
-/// rationale as [`oai_send_and_parse`] below). This also keeps the
+/// rationale as [`oai_send_and_parse_with_options`] below). This also keeps the
 /// `OaiChatRequest`/`OaiStreamOptions` bodies it constructs reachable.
 #[allow(dead_code)]
 pub fn prepare_oai_request(
@@ -397,30 +400,6 @@ pub fn prepare_oai_request(
 /// error conditions (e.g., Azure content filter violations). Return
 /// `Some(event)` to override the default classification, `None` to fall
 /// through to standard HTTP status mapping.
-#[allow(dead_code)]
-pub fn oai_send_and_parse<'a>(
-    request: reqwest::RequestBuilder,
-    provider: &'static str,
-    model_id: Option<&'a str>,
-    cancellation_token: tokio_util::sync::CancellationToken,
-    on_raw_payload: Option<swink_agent::OnRawPayload>,
-    on_rate_limit: Option<swink_agent::OnRateLimit>,
-    classify_error: impl Fn(u16, &str) -> Option<AssistantMessageEvent> + Send + 'a,
-) -> impl Stream<Item = AssistantMessageEvent> + Send + 'a {
-    oai_send_and_parse_with_options(
-        request,
-        provider,
-        cancellation_token,
-        classify_error,
-        OaiTransportOptions {
-            model_id,
-            on_raw_payload,
-            on_rate_limit,
-            parser_options: OaiParserOptions::default(),
-        },
-    )
-}
-
 pub(crate) fn oai_send_and_parse_with_options<'a>(
     request: reqwest::RequestBuilder,
     provider: &'static str,
@@ -429,63 +408,47 @@ pub(crate) fn oai_send_and_parse_with_options<'a>(
     options: OaiTransportOptions<'a>,
 ) -> impl Stream<Item = AssistantMessageEvent> + Send + 'a {
     stream::once(async move {
-        let response = match tokio::select! {
-            () = cancellation_token.cancelled() => {
-                return stream::iter(Vec::from(crate::base::pre_stream_error(
-                    crate::base::cancelled_error("operation cancelled"),
-                )))
-                .left_stream();
-            }
-            response = request.send() => response
-        } {
-            Ok(resp) => resp,
-            Err(e) => {
-                return stream::iter(vec![
-                    AssistantMessageEvent::Start,
+        let response = match swink_agent::race_pre_stream_cancellation(
+            &cancellation_token,
+            "operation cancelled",
+            async {
+                request.send().await.map_err(|e| {
                     AssistantMessageEvent::error_network(format!(
                         "{provider} connection error: {e}"
-                    )),
-                ])
-                .left_stream();
-            }
+                    ))
+                })
+            },
+        )
+        .await
+        {
+            Ok(resp) => resp,
+            Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
         };
-        crate::base::report_rate_limit(response.headers(), options.on_rate_limit.as_ref());
-
-        let status = response.status();
-        if !status.is_success() {
-            let code = status.as_u16();
-            let zero_rate_limit_allowance =
-                code == 429 && crate::classify::has_zero_rate_limit_allowance(response.headers());
-            let body = match crate::base::read_error_body_or_cancelled(
-                response,
-                &cancellation_token,
-                "operation cancelled",
-            )
-            .await
-            {
-                Ok(body) => body,
-                Err(event) => {
-                    return stream::iter(Vec::from(crate::base::pre_stream_error(event)))
-                        .left_stream();
+        let model_id = options.model_id;
+        let response = match crate::base::check_response(
+            response,
+            &cancellation_token,
+            "operation cancelled",
+            options.on_rate_limit.as_ref(),
+            move |code, headers, body| {
+                warn!(status = code, "{provider} HTTP error");
+                if let Some(event) = classify_error(code, body) {
+                    return event;
                 }
-            };
-            warn!(status = code, "{provider} HTTP error");
-
-            if let Some(event) = classify_error(code, &body) {
-                return stream::iter(vec![AssistantMessageEvent::Start, event]).left_stream();
-            }
-
-            if zero_rate_limit_allowance {
-                let model = options.model_id.unwrap_or("requested model");
-                let event = AssistantMessageEvent::error_model_retired(format!(
-                    "{provider} model unavailable for current plan (HTTP {code}, zero rate-limit allowance for {model}): {body}"
-                ));
-                return stream::iter(vec![AssistantMessageEvent::Start, event]).left_stream();
-            }
-
-            let event = crate::classify::error_event_from_status(code, &body, provider);
-            return stream::iter(vec![AssistantMessageEvent::Start, event]).left_stream();
-        }
+                if code == 429 && crate::classify::has_zero_rate_limit_allowance(headers) {
+                    let model = model_id.unwrap_or("requested model");
+                    return AssistantMessageEvent::error_model_retired(format!(
+                        "{provider} model unavailable for current plan (HTTP {code}, zero rate-limit allowance for {model}): {body}"
+                    ));
+                }
+                crate::classify::error_event_from_status(code, body, provider)
+            },
+        )
+        .await
+        {
+            Ok(resp) => resp,
+            Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
+        };
 
         parse_oai_sse_stream_with_options(
             response,

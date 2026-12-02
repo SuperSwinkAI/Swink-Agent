@@ -32,7 +32,6 @@ Configuration parameters for a local model.
 | `repo_id` | `String` | HuggingFace repository ID (e.g., `"HuggingFaceTB/SmolLM3-3B-GGUF"`). |
 | `filename` | `String` | Model filename within the repository (e.g., `"smollm3-3b-q4_k_m.gguf"`). |
 | `context_length` | `usize` | Maximum context window in tokens. Default: 8192. Overridable via `LOCAL_CONTEXT_LENGTH` env var. |
-| `chat_template` | `Option<String>` | Optional chat template override. If `None`, uses the model's built-in template. |
 
 ### ModelState (enum)
 

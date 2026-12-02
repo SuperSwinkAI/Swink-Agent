@@ -69,8 +69,8 @@ impl<F: Fn(&mut Vec<AgentMessage>, bool) + Send + Sync> ContextTransformer for F
 
 /// Built-in sliding window context transformer with compaction reporting.
 ///
-/// Wraps the same logic as [`sliding_window`](crate::sliding_window) but
-/// captures compaction metrics for reporting.
+/// Keeps messages within a token budget by dropping older messages from the
+/// middle and captures compaction metrics for reporting.
 ///
 /// Accepts an optional [`TokenCounter`] for pluggable token estimation.
 /// When none is provided, the default `chars / 4` heuristic is used.

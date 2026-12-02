@@ -38,11 +38,11 @@ use swink_agent::{
 };
 
 use crate::base::AdapterBase;
-use crate::block_accumulator::BlockAccumulator;
 use crate::sse::{
     SSE_PROTOCOL_ERROR_EVENT, SSE_TRANSPORT_ERROR_EVENT, SseAction, SseEvent, sse_adapter_stream,
     sse_paired_events_with_callback,
 };
+use swink_agent::stream_assembly::BlockAccumulator;
 
 /// Default `instructions` when the context carries no system prompt. The
 /// Codex backend rejects an empty string, so this is never omitted.
@@ -436,17 +436,17 @@ struct ResponsesState {
     finished: bool,
 }
 
-impl crate::finalize::StreamFinalize for ResponsesState {
-    fn drain_open_blocks(&mut self) -> Vec<crate::finalize::OpenBlock> {
+impl swink_agent::stream_assembly::StreamFinalize for ResponsesState {
+    fn drain_open_blocks(&mut self) -> Vec<swink_agent::stream_assembly::OpenBlock> {
         self.tools.clear();
-        crate::finalize::StreamFinalize::drain_open_blocks(&mut self.blocks)
+        swink_agent::stream_assembly::StreamFinalize::drain_open_blocks(&mut self.blocks)
     }
 }
 
 impl ResponsesState {
     fn terminal(&mut self, event: AssistantMessageEvent) -> Vec<AssistantMessageEvent> {
         self.finished = true;
-        let mut events = crate::finalize::finalize_blocks(self);
+        let mut events = swink_agent::stream_assembly::finalize_blocks(self);
         events.push(event);
         events
     }
@@ -881,7 +881,7 @@ impl ResponsesAdapterShell {
 
         Box::pin(
             stream::once(async move {
-                let response = match crate::base::race_pre_stream_cancellation(
+                let response = match swink_agent::race_pre_stream_cancellation(
                     &cancellation_token,
                     "operation cancelled",
                     async {
@@ -899,30 +899,25 @@ impl ResponsesAdapterShell {
                         return stream::iter(crate::base::pre_stream_error(event)).left_stream();
                     }
                 };
-                crate::base::report_rate_limit(response.headers(), on_rate_limit.as_ref());
-
-                let status = response.status();
-                if !status.is_success() {
-                    let code = status.as_u16();
-                    let body = match crate::base::read_error_body_or_cancelled(
-                        response,
-                        &cancellation_token,
-                        "operation cancelled",
-                    )
-                    .await
-                    {
-                        Ok(body) => body,
-                        Err(event) => {
-                            return stream::iter(crate::base::pre_stream_error(event))
-                                .left_stream();
-                        }
-                    };
-                    warn!(status = code, "{provider} HTTP error");
-                    let event = classify(code, &body, provider).unwrap_or_else(|| {
-                        crate::classify::error_event_from_status(code, &body, provider)
-                    });
-                    return stream::iter([AssistantMessageEvent::Start, event]).left_stream();
-                }
+                let response = match crate::base::check_response(
+                    response,
+                    &cancellation_token,
+                    "operation cancelled",
+                    on_rate_limit.as_ref(),
+                    |code, _, body| {
+                        warn!(status = code, "{provider} HTTP error");
+                        classify(code, body, provider).unwrap_or_else(|| {
+                            crate::classify::error_event_from_status(code, body, provider)
+                        })
+                    },
+                )
+                .await
+                {
+                    Ok(response) => response,
+                    Err(event) => {
+                        return stream::iter(crate::base::pre_stream_error(event)).left_stream();
+                    }
+                };
 
                 parse_responses_sse_stream(response, cancellation_token, provider, on_raw_payload)
                     .right_stream()

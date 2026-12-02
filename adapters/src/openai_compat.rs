@@ -351,7 +351,7 @@ pub fn build_oai_tools(tools: &[Arc<dyn AgentTool>]) -> (Vec<OaiTool>, Option<St
 /// [`BlockAccumulator`] assigned when the tool call was first seen.
 #[derive(Default)]
 pub struct OaiSseStreamState {
-    pub blocks: crate::block_accumulator::BlockAccumulator,
+    pub blocks: swink_agent::stream_assembly::BlockAccumulator,
     /// Provider-index → (arguments, harness `content_index`).
     pub tool_calls: HashMap<usize, OaiToolCallEntry>,
     pub usage: Option<Usage>,
@@ -372,12 +372,12 @@ pub(crate) struct OaiParserOptions {
     pub(crate) error_finish_reason_is_error: bool,
 }
 
-impl crate::finalize::StreamFinalize for OaiSseStreamState {
-    fn drain_open_blocks(&mut self) -> Vec<crate::finalize::OpenBlock> {
+impl swink_agent::stream_assembly::StreamFinalize for OaiSseStreamState {
+    fn drain_open_blocks(&mut self) -> Vec<swink_agent::stream_assembly::OpenBlock> {
         // Tool-call entries in the HashMap that were opened in `blocks` will be
         // drained by the accumulator; we only need to remove our own bookkeeping.
         self.tool_calls.clear();
-        crate::finalize::StreamFinalize::drain_open_blocks(&mut self.blocks)
+        swink_agent::stream_assembly::StreamFinalize::drain_open_blocks(&mut self.blocks)
     }
 }
 
@@ -385,7 +385,7 @@ impl OaiSseStreamState {
     fn emit_terminal_error(&mut self, event: AssistantMessageEvent) -> Vec<AssistantMessageEvent> {
         let mut events = Vec::new();
         let _ = flush_pending_oai_tool_calls(self, &mut events, "OpenAI-compatible");
-        events.extend(crate::finalize::finalize_blocks(self));
+        events.extend(swink_agent::stream_assembly::finalize_blocks(self));
         events.push(event);
         events
     }
@@ -393,11 +393,11 @@ impl OaiSseStreamState {
     fn emit_done_from_done_sentinel(&mut self) -> Vec<AssistantMessageEvent> {
         let mut events = Vec::new();
         if let Some(error) = flush_pending_oai_tool_calls(self, &mut events, "OpenAI-compatible") {
-            events.extend(crate::finalize::finalize_blocks(self));
+            events.extend(swink_agent::stream_assembly::finalize_blocks(self));
             events.push(error);
             return events;
         }
-        events.extend(crate::finalize::finalize_blocks(self));
+        events.extend(swink_agent::stream_assembly::finalize_blocks(self));
         if let Some(error) = self.terminal_error.take() {
             events.push(error);
         } else {
@@ -417,16 +417,6 @@ impl OaiSseStreamState {
 ///
 /// This is the shared chunk-processing logic used by both `OpenAI` and Azure
 /// adapters. The `provider` label is used for fallback tool-call IDs.
-#[allow(dead_code)]
-pub fn process_oai_chunk(
-    chunk: &OaiChunk,
-    state: &mut OaiSseStreamState,
-    events: &mut Vec<AssistantMessageEvent>,
-    provider: &str,
-) {
-    process_oai_chunk_with_options(chunk, state, events, provider, OaiParserOptions::default());
-}
-
 fn process_oai_chunk_with_options(
     chunk: &OaiChunk,
     state: &mut OaiSseStreamState,
@@ -489,7 +479,7 @@ fn process_oai_chunk_with_options(
                 .is_some_and(content_filter_results_filtered)
         {
             let _ = flush_pending_oai_tool_calls(state, events, provider);
-            events.extend(crate::finalize::finalize_blocks(state));
+            events.extend(swink_agent::stream_assembly::finalize_blocks(state));
             state.terminal_error = Some(AssistantMessageEvent::error_content_filtered(format!(
                 "{provider} response stopped by content filter"
             )));
@@ -499,7 +489,7 @@ fn process_oai_chunk_with_options(
         if let Some(reason) = &choice.finish_reason {
             if reason == "content_filter" {
                 let _ = flush_pending_oai_tool_calls(state, events, provider);
-                events.extend(crate::finalize::finalize_blocks(state));
+                events.extend(swink_agent::stream_assembly::finalize_blocks(state));
                 state.terminal_error = Some(AssistantMessageEvent::error_content_filtered(
                     format!("{provider} response stopped by content filter"),
                 ));
@@ -508,7 +498,7 @@ fn process_oai_chunk_with_options(
 
             if options.error_finish_reason_is_error && reason == "error" {
                 let _ = flush_pending_oai_tool_calls(state, events, provider);
-                events.extend(crate::finalize::finalize_blocks(state));
+                events.extend(swink_agent::stream_assembly::finalize_blocks(state));
                 state.terminal_error = Some(AssistantMessageEvent::Error {
                     stop_reason: StopReason::Error,
                     error_message: format!("{provider} reported finish_reason=error"),
@@ -526,11 +516,11 @@ fn process_oai_chunk_with_options(
             };
 
             if let Some(error) = flush_pending_oai_tool_calls(state, events, provider) {
-                events.extend(crate::finalize::finalize_blocks(state));
+                events.extend(swink_agent::stream_assembly::finalize_blocks(state));
                 state.terminal_error = Some(error);
                 return;
             }
-            events.extend(crate::finalize::finalize_blocks(state));
+            events.extend(swink_agent::stream_assembly::finalize_blocks(state));
             state.stop_reason = Some(stop_reason);
         }
     }
@@ -611,10 +601,12 @@ fn process_oai_tool_call_delta(
         events.push(start_ev);
 
         if !buffered_arguments.is_empty() {
-            events.push(crate::block_accumulator::BlockAccumulator::tool_call_delta(
-                content_index,
-                buffered_arguments,
-            ));
+            events.push(
+                swink_agent::stream_assembly::BlockAccumulator::tool_call_delta(
+                    content_index,
+                    buffered_arguments,
+                ),
+            );
         }
 
         let tc_entry = state
@@ -626,10 +618,9 @@ fn process_oai_tool_call_delta(
     }
 
     if let Some((content_index, args)) = emit_delta {
-        events.push(crate::block_accumulator::BlockAccumulator::tool_call_delta(
-            content_index,
-            args,
-        ));
+        events.push(
+            swink_agent::stream_assembly::BlockAccumulator::tool_call_delta(content_index, args),
+        );
     }
 }
 
@@ -671,10 +662,12 @@ fn flush_pending_oai_tool_calls(
         events.push(start_ev);
 
         if !arguments.is_empty() {
-            events.push(crate::block_accumulator::BlockAccumulator::tool_call_delta(
-                content_index,
-                arguments,
-            ));
+            events.push(
+                swink_agent::stream_assembly::BlockAccumulator::tool_call_delta(
+                    content_index,
+                    arguments,
+                ),
+            );
         }
 
         let entry = state
@@ -694,22 +687,6 @@ fn flush_pending_oai_tool_calls(
 /// OAI-compatible adapters. The `provider` label is used in error messages
 /// and fallback tool-call IDs.
 #[allow(clippy::too_many_lines)]
-#[allow(dead_code)]
-pub fn parse_oai_sse_stream(
-    response: reqwest::Response,
-    cancellation_token: CancellationToken,
-    provider: &'static str,
-    on_raw_payload: Option<swink_agent::OnRawPayload>,
-) -> Pin<Box<dyn Stream<Item = AssistantMessageEvent> + Send>> {
-    parse_oai_sse_stream_with_options(
-        response,
-        cancellation_token,
-        provider,
-        on_raw_payload,
-        OaiParserOptions::default(),
-    )
-}
-
 pub(crate) fn parse_oai_sse_stream_with_options(
     response: reqwest::Response,
     cancellation_token: CancellationToken,

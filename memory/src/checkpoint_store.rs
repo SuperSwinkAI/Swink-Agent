@@ -161,7 +161,7 @@ impl CheckpointStore for FileCheckpointStore {
     fn save_checkpoint(&self, checkpoint: Checkpoint) -> CheckpointFuture<'_, ()> {
         let checkpoints_dir = self.checkpoints_dir.clone();
         let max_checkpoints = self.max_checkpoints;
-        spawn_store_call(move || {
+        Box::pin(spawn_store_call(move || {
             validate_checkpoint_id(&checkpoint.id)?;
             let path = checkpoint_path(&checkpoints_dir, &checkpoint.id);
             atomic_write(&path, |writer| {
@@ -172,13 +172,13 @@ impl CheckpointStore for FileCheckpointStore {
                 prune_to(&checkpoints_dir, keep);
             }
             Ok(())
-        })
+        }))
     }
 
     fn load_checkpoint(&self, id: &str) -> CheckpointFuture<'_, Option<Checkpoint>> {
         let checkpoints_dir = self.checkpoints_dir.clone();
         let id = id.to_string();
-        spawn_store_call(move || {
+        Box::pin(spawn_store_call(move || {
             validate_checkpoint_id(&id)?;
             let path = checkpoint_path(&checkpoints_dir, &id);
             if !path.exists() {
@@ -189,12 +189,12 @@ impl CheckpointStore for FileCheckpointStore {
             serde_json::from_str(&contents)
                 .map(Some)
                 .map_err(io::Error::other)
-        })
+        }))
     }
 
     fn list_checkpoints(&self) -> CheckpointFuture<'_, Vec<String>> {
         let checkpoints_dir = self.checkpoints_dir.clone();
-        spawn_store_call(move || {
+        Box::pin(spawn_store_call(move || {
             let mut checkpoints = Vec::new();
 
             for entry in std::fs::read_dir(&checkpoints_dir)? {
@@ -230,13 +230,13 @@ impl CheckpointStore for FileCheckpointStore {
 
             checkpoints.sort_by(|left, right| right.cmp(left));
             Ok(checkpoints.into_iter().map(|(_, id)| id).collect())
-        })
+        }))
     }
 
     fn delete_checkpoint(&self, id: &str) -> CheckpointFuture<'_, ()> {
         let checkpoints_dir = self.checkpoints_dir.clone();
         let id = id.to_string();
-        spawn_store_call(move || {
+        Box::pin(spawn_store_call(move || {
             validate_checkpoint_id(&id)?;
             let path = checkpoint_path(&checkpoints_dir, &id);
             match std::fs::remove_file(path) {
@@ -244,7 +244,7 @@ impl CheckpointStore for FileCheckpointStore {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
                 Err(error) => Err(error),
             }
-        })
+        }))
     }
 }
 

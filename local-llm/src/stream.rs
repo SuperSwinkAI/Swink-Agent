@@ -65,9 +65,11 @@ impl StreamFn for LocalStreamFn {
     }
 }
 
-// ─── ChannelThoughtParser (Gemma 4) ────────────────────────────────────────
-
 mod delimiter {
+    pub(super) fn append(target: &mut Option<String>, s: &str) {
+        target.get_or_insert_default().push_str(s);
+    }
+
     pub(super) fn partial_prefix_at_end(haystack: &str, needle: &str) -> Option<usize> {
         if needle.len() <= 1 || haystack.is_empty() {
             return None;
@@ -96,14 +98,13 @@ mod delimiter {
     }
 }
 
-mod think_tags {
-    use super::delimiter::partial_prefix_at_end;
-
-    const OPEN_DELIM: &str = "<think>";
-    const CLOSE_DELIM: &str = "</think>";
+mod thought_tags {
+    use super::delimiter::{append, partial_prefix_at_end};
 
     #[derive(Debug)]
-    pub(super) struct ThinkTagParser {
+    pub(super) struct ThoughtParser {
+        open: &'static str,
+        close: &'static str,
         state: State,
         buffer: String,
     }
@@ -116,9 +117,20 @@ mod think_tags {
         PartialClose,
     }
 
-    impl ThinkTagParser {
-        pub const fn new() -> Self {
+    impl ThoughtParser {
+        pub const fn think_tags() -> Self {
+            Self::new("<think>", "</think>")
+        }
+
+        #[cfg(feature = "gemma4")]
+        pub const fn channel_thought() -> Self {
+            Self::new("<|channel>thought\n", "<channel|>")
+        }
+
+        const fn new(open: &'static str, close: &'static str) -> Self {
             Self {
+                open,
+                close,
                 state: State::Normal,
                 buffer: String::new(),
             }
@@ -133,17 +145,17 @@ mod think_tags {
             loop {
                 match self.state {
                     State::Normal => {
-                        if let Some(pos) = self.buffer.find(OPEN_DELIM) {
+                        if let Some(pos) = self.buffer.find(self.open) {
                             let before = &self.buffer[..pos];
                             if !before.is_empty() {
                                 append(&mut text_out, before);
                             }
-                            let rest = self.buffer[pos + OPEN_DELIM.len()..].to_string();
+                            let rest = self.buffer[pos + self.open.len()..].to_string();
                             self.buffer = rest;
                             self.state = State::InThinking;
                             continue;
                         }
-                        if let Some(partial_len) = partial_prefix_at_end(&self.buffer, OPEN_DELIM) {
+                        if let Some(partial_len) = partial_prefix_at_end(&self.buffer, self.open) {
                             let flush_end = self.buffer.len() - partial_len;
                             let flush = &self.buffer[..flush_end];
                             if !flush.is_empty() {
@@ -161,9 +173,9 @@ mod think_tags {
                         break;
                     }
                     State::PartialOpen => {
-                        if self.buffer.len() >= OPEN_DELIM.len() {
-                            if self.buffer.starts_with(OPEN_DELIM) {
-                                let rest = self.buffer[OPEN_DELIM.len()..].to_string();
+                        if self.buffer.len() >= self.open.len() {
+                            if self.buffer.starts_with(self.open) {
+                                let rest = self.buffer[self.open.len()..].to_string();
                                 self.buffer = rest;
                                 self.state = State::InThinking;
                                 continue;
@@ -171,24 +183,23 @@ mod think_tags {
                             self.state = State::Normal;
                             continue;
                         }
-                        if OPEN_DELIM.starts_with(&self.buffer) {
+                        if self.open.starts_with(&self.buffer) {
                             break;
                         }
                         self.state = State::Normal;
                     }
                     State::InThinking => {
-                        if let Some(pos) = self.buffer.find(CLOSE_DELIM) {
+                        if let Some(pos) = self.buffer.find(self.close) {
                             let thinking = &self.buffer[..pos];
                             if !thinking.is_empty() {
                                 append(&mut thinking_out, thinking);
                             }
-                            let rest = self.buffer[pos + CLOSE_DELIM.len()..].to_string();
+                            let rest = self.buffer[pos + self.close.len()..].to_string();
                             self.buffer = rest;
                             self.state = State::Normal;
                             continue;
                         }
-                        if let Some(partial_len) = partial_prefix_at_end(&self.buffer, CLOSE_DELIM)
-                        {
+                        if let Some(partial_len) = partial_prefix_at_end(&self.buffer, self.close) {
                             let flush_end = self.buffer.len() - partial_len;
                             let flush = &self.buffer[..flush_end];
                             if !flush.is_empty() {
@@ -206,9 +217,9 @@ mod think_tags {
                         break;
                     }
                     State::PartialClose => {
-                        if self.buffer.len() >= CLOSE_DELIM.len() {
-                            if self.buffer.starts_with(CLOSE_DELIM) {
-                                let rest = self.buffer[CLOSE_DELIM.len()..].to_string();
+                        if self.buffer.len() >= self.close.len() {
+                            if self.buffer.starts_with(self.close) {
+                                let rest = self.buffer[self.close.len()..].to_string();
                                 self.buffer = rest;
                                 self.state = State::Normal;
                                 continue;
@@ -216,7 +227,7 @@ mod think_tags {
                             self.state = State::InThinking;
                             continue;
                         }
-                        if CLOSE_DELIM.starts_with(&self.buffer) {
+                        if self.close.starts_with(&self.buffer) {
                             break;
                         }
                         self.state = State::InThinking;
@@ -240,169 +251,6 @@ mod think_tags {
                 State::Normal | State::PartialOpen => (None, Some(buffered)),
                 State::InThinking | State::PartialClose => (Some(buffered), None),
             }
-        }
-    }
-
-    fn append(target: &mut Option<String>, s: &str) {
-        match target {
-            Some(existing) => existing.push_str(s),
-            None => *target = Some(s.to_string()),
-        }
-    }
-}
-
-#[cfg(feature = "gemma4")]
-mod channel_thought {
-    use super::delimiter::partial_prefix_at_end;
-
-    const OPEN_DELIM: &str = "<|channel>thought\n";
-    const CLOSE_DELIM: &str = "<channel|>";
-
-    #[derive(Debug)]
-    pub(super) struct ChannelThoughtParser {
-        state: State,
-        buffer: String,
-    }
-
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    enum State {
-        Normal,
-        PartialOpen,
-        InThinking,
-        PartialClose,
-    }
-
-    impl ChannelThoughtParser {
-        pub const fn new() -> Self {
-            Self {
-                state: State::Normal,
-                buffer: String::new(),
-            }
-        }
-
-        pub fn process(&mut self, content: &str) -> (Option<String>, Option<String>) {
-            self.buffer.push_str(content);
-
-            let mut thinking_out: Option<String> = None;
-            let mut text_out: Option<String> = None;
-
-            loop {
-                match self.state {
-                    State::Normal => {
-                        if let Some(pos) = self.buffer.find("<|channel>thought\n") {
-                            let before = &self.buffer[..pos];
-                            if !before.is_empty() {
-                                append(&mut text_out, before);
-                            }
-                            let rest = self.buffer[pos + OPEN_DELIM.len()..].to_string();
-                            self.buffer = rest;
-                            self.state = State::InThinking;
-                            continue;
-                        }
-                        if let Some(partial_len) = partial_prefix_at_end(&self.buffer, OPEN_DELIM) {
-                            let flush_end = self.buffer.len() - partial_len;
-                            let flush = &self.buffer[..flush_end];
-                            if !flush.is_empty() {
-                                append(&mut text_out, flush);
-                            }
-                            let rest = self.buffer[flush_end..].to_string();
-                            self.buffer = rest;
-                            self.state = State::PartialOpen;
-                            break;
-                        }
-                        if !self.buffer.is_empty() {
-                            append(&mut text_out, &self.buffer.clone());
-                            self.buffer.clear();
-                        }
-                        break;
-                    }
-                    State::PartialOpen => {
-                        if self.buffer.len() >= OPEN_DELIM.len() {
-                            if self.buffer.starts_with(OPEN_DELIM) {
-                                let rest = self.buffer[OPEN_DELIM.len()..].to_string();
-                                self.buffer = rest;
-                                self.state = State::InThinking;
-                                continue;
-                            }
-                            self.state = State::Normal;
-                            continue;
-                        }
-                        if OPEN_DELIM.starts_with(&self.buffer) {
-                            break;
-                        }
-                        self.state = State::Normal;
-                    }
-                    State::InThinking => {
-                        if let Some(pos) = self.buffer.find(CLOSE_DELIM) {
-                            let thinking = &self.buffer[..pos];
-                            if !thinking.is_empty() {
-                                append(&mut thinking_out, thinking);
-                            }
-                            let rest = self.buffer[pos + CLOSE_DELIM.len()..].to_string();
-                            self.buffer = rest;
-                            self.state = State::Normal;
-                            continue;
-                        }
-                        if let Some(partial_len) = partial_prefix_at_end(&self.buffer, CLOSE_DELIM)
-                        {
-                            let flush_end = self.buffer.len() - partial_len;
-                            let flush = &self.buffer[..flush_end];
-                            if !flush.is_empty() {
-                                append(&mut thinking_out, flush);
-                            }
-                            let rest = self.buffer[flush_end..].to_string();
-                            self.buffer = rest;
-                            self.state = State::PartialClose;
-                            break;
-                        }
-                        if !self.buffer.is_empty() {
-                            append(&mut thinking_out, &self.buffer.clone());
-                            self.buffer.clear();
-                        }
-                        break;
-                    }
-                    State::PartialClose => {
-                        if self.buffer.len() >= CLOSE_DELIM.len() {
-                            if self.buffer.starts_with(CLOSE_DELIM) {
-                                let rest = self.buffer[CLOSE_DELIM.len()..].to_string();
-                                self.buffer = rest;
-                                self.state = State::Normal;
-                                continue;
-                            }
-                            self.state = State::InThinking;
-                            continue;
-                        }
-                        if CLOSE_DELIM.starts_with(&self.buffer) {
-                            break;
-                        }
-                        self.state = State::InThinking;
-                    }
-                }
-            }
-
-            (thinking_out, text_out)
-        }
-
-        pub fn finish(&mut self) -> (Option<String>, Option<String>) {
-            if self.buffer.is_empty() {
-                return (None, None);
-            }
-
-            let buffered = std::mem::take(&mut self.buffer);
-            let state = self.state;
-            self.state = State::Normal;
-
-            match state {
-                State::Normal | State::PartialOpen => (None, Some(buffered)),
-                State::InThinking | State::PartialClose => (Some(buffered), None),
-            }
-        }
-    }
-
-    fn append(target: &mut Option<String>, s: &str) {
-        match target {
-            Some(existing) => existing.push_str(s),
-            None => *target = Some(s.to_string()),
         }
     }
 }
@@ -411,7 +259,7 @@ mod channel_thought {
 
 #[cfg(feature = "gemma4")]
 mod tool_call {
-    use super::delimiter::partial_prefix_at_end;
+    use super::delimiter::{append, partial_prefix_at_end};
 
     const OPEN_DELIM: &str = "<|tool_call>call:";
     const CLOSE_DELIM: &str = "<tool_call|>";
@@ -623,19 +471,12 @@ mod tool_call {
             self.state = State::Normal;
         }
     }
-
-    fn append(target: &mut Option<String>, s: &str) {
-        match target {
-            Some(existing) => existing.push_str(s),
-            None => *target = Some(s.to_string()),
-        }
-    }
 }
 
 // ─── Default ToolCallParser ────────────────────────────────────────────────
 
 mod default_tool_call {
-    use super::delimiter::partial_prefix_at_end;
+    use super::delimiter::{append, partial_prefix_at_end};
 
     const OPEN_DELIM: &str = "call:";
 
@@ -894,13 +735,6 @@ mod default_tool_call {
     fn is_tool_name_char(ch: char) -> bool {
         ch.is_ascii_alphanumeric() || ch == '_' || ch == '-'
     }
-
-    fn append(target: &mut Option<String>, s: &str) {
-        match target {
-            Some(existing) => existing.push_str(s),
-            None => *target = Some(s.to_string()),
-        }
-    }
 }
 
 // ─── Streaming state ────────────────────────────────────────────────────────
@@ -913,10 +747,10 @@ struct StreamState {
     has_tool_calls: bool,
     finish_reason: FinishReason,
     saw_done: bool,
-    think_parser: think_tags::ThinkTagParser,
+    think_parser: thought_tags::ThoughtParser,
     default_tool_call_parser: default_tool_call::ToolCallParser,
     #[cfg(feature = "gemma4")]
-    channel_parser: Option<channel_thought::ChannelThoughtParser>,
+    channel_parser: Option<thought_tags::ThoughtParser>,
     #[cfg(feature = "gemma4")]
     tool_call_parser: Option<tool_call::ToolCallParser>,
 }
@@ -934,11 +768,11 @@ impl StreamState {
             has_tool_calls: false,
             finish_reason: FinishReason::Stop,
             saw_done: false,
-            think_parser: think_tags::ThinkTagParser::new(),
+            think_parser: thought_tags::ThoughtParser::think_tags(),
             default_tool_call_parser: default_tool_call::ToolCallParser::new(),
             #[cfg(feature = "gemma4")]
             channel_parser: if is_gemma4 {
-                Some(channel_thought::ChannelThoughtParser::new())
+                Some(thought_tags::ThoughtParser::channel_thought())
             } else {
                 None
             },
@@ -1145,40 +979,14 @@ impl StreamState {
     fn finalize_cancelled(mut self) -> Vec<AssistantMessageEvent> {
         self.flush_pending_parsers(false);
         self.events.extend(finalize_blocks(&mut self.blocks));
-        self.events
-            .push(cancelled_event("local inference cancelled"));
+        self.events.push(AssistantMessageEvent::error_aborted(
+            "local inference cancelled",
+        ));
         self.events
     }
 
     fn finalize_eof_without_done(self) -> Vec<AssistantMessageEvent> {
         self.finalize_error("local inference stream ended before completion")
-    }
-}
-
-fn cancelled_event(message: impl Into<String>) -> AssistantMessageEvent {
-    AssistantMessageEvent::Error {
-        stop_reason: StopReason::Aborted,
-        error_message: message.into(),
-        usage: None,
-        error_kind: None,
-        retry_after: None,
-    }
-}
-
-async fn race_pre_stream_cancellation<T, F>(
-    cancellation_token: &CancellationToken,
-    operation: F,
-) -> Result<T, AssistantMessageEvent>
-where
-    F: std::future::Future<Output = Result<T, AssistantMessageEvent>>,
-{
-    if cancellation_token.is_cancelled() {
-        return Err(cancelled_event("local inference cancelled"));
-    }
-
-    tokio::select! {
-        () = cancellation_token.cancelled() => Err(cancelled_event("local inference cancelled")),
-        result = operation => result,
     }
 }
 
@@ -1201,12 +1009,15 @@ fn local_stream<'a>(
     cancellation_token: CancellationToken,
 ) -> impl Stream<Item = AssistantMessageEvent> + Send + 'a {
     stream::once(async move {
-        if let Err(event) = race_pre_stream_cancellation(&cancellation_token, async {
-            local_model
-                .ensure_ready()
-                .await
-                .map_err(|e| AssistantMessageEvent::error(format!("local model not ready: {e}")))
-        })
+        if let Err(event) = swink_agent::race_pre_stream_cancellation(
+            &cancellation_token,
+            "local inference cancelled",
+            async {
+                local_model.ensure_ready().await.map_err(|e| {
+                    AssistantMessageEvent::error(format!("local model not ready: {e}"))
+                })
+            },
+        )
         .await
         {
             return boxed_event_stream(vec![AssistantMessageEvent::Start, event]);

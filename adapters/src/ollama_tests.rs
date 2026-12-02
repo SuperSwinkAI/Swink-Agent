@@ -3,9 +3,9 @@
 
 use super::*;
 use crate::convert::convert_messages;
-use crate::finalize::StreamFinalize;
 use futures::StreamExt;
 use futures::stream;
+use swink_agent::stream_assembly::StreamFinalize;
 use swink_agent::{
     AgentMessage, AssistantMessage as HarnessAssistantMessage, ContentBlock, LlmMessage,
     StopReason, ToolResultMessage, UserMessage,
@@ -191,7 +191,7 @@ async fn ndjson_empty_lines_skipped() {
 
 #[test]
 fn drain_open_blocks_thinking_then_text() {
-    let mut blocks = crate::block_accumulator::BlockAccumulator::new();
+    let mut blocks = swink_agent::stream_assembly::BlockAccumulator::new();
     blocks.ensure_thinking_open(); // index 0
     blocks.ensure_text_open(); // index 1
     let mut state = StreamState { blocks };
@@ -201,13 +201,13 @@ fn drain_open_blocks_thinking_then_text() {
 
     // Thinking comes first (content_index 0), then text (content_index 1)
     match &drained[0] {
-        crate::finalize::OpenBlock::Thinking { content_index, .. } => {
+        swink_agent::stream_assembly::OpenBlock::Thinking { content_index, .. } => {
             assert_eq!(*content_index, 0);
         }
         other => panic!("expected Thinking, got {other:?}"),
     }
     match &drained[1] {
-        crate::finalize::OpenBlock::Text { content_index } => {
+        swink_agent::stream_assembly::OpenBlock::Text { content_index } => {
             assert_eq!(*content_index, 1);
         }
         other => panic!("expected Text, got {other:?}"),
@@ -216,7 +216,7 @@ fn drain_open_blocks_thinking_then_text() {
 
 #[test]
 fn drain_open_blocks_idempotent() {
-    let mut blocks = crate::block_accumulator::BlockAccumulator::new();
+    let mut blocks = swink_agent::stream_assembly::BlockAccumulator::new();
     blocks.ensure_thinking_open();
     blocks.ensure_text_open();
     let mut state = StreamState { blocks };
@@ -322,7 +322,7 @@ fn convert_skips_custom_message() {
 #[test]
 fn emit_tool_calls_preserves_repeated_same_name_calls() {
     let mut state = StreamState {
-        blocks: crate::block_accumulator::BlockAccumulator::new(),
+        blocks: swink_agent::stream_assembly::BlockAccumulator::new(),
     };
 
     let tool_calls = vec![

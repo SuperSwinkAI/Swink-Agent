@@ -5,16 +5,7 @@
 
 ## Crate: `swink-agent-patterns`
 
-### Feature Gates
-
-| Feature | Default | Modules |
-|---------|---------|---------|
-| `pipelines` | yes | `pipeline::*` |
-| `all` | no | Enables all features |
-
 ### Public Types (re-exported from `lib.rs`)
-
-When `pipelines` feature is enabled:
 
 ```
 // Pipeline definitions

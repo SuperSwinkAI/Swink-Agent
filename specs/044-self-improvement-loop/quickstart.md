@@ -17,7 +17,7 @@ use swink_agent_evolve::{
     CycleBudget, LlmGuided, TemplateBased, Ablation,
 };
 use swink_agent_eval::{EvalSet, EvalCase, Cost};
-use swink_agent_eval_judges::OpenAIJudgeClient;
+use swink_agent_eval_judges::OpenAiJudgeClient;
 use std::sync::Arc;
 
 // 1. Define your current agent configuration
@@ -35,7 +35,7 @@ let eval_set = EvalSet {
 };
 
 // 3. Set up the judge for LLM-guided mutations
-let judge = Arc::new(OpenAIJudgeClient::new("gpt-4o"));
+let judge = Arc::new(OpenAiJudgeClient::new("gpt-4o"));
 
 // 4. Configure the optimization cycle
 let config = OptimizationConfig::new(eval_set, "./evolve-output")

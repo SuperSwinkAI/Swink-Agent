@@ -4,7 +4,7 @@
 //! only hold data. Anything a host supplies *in code* — closures, trait
 //! objects, registries — lives here instead, and reaches the event loop via
 //! [`App::with_extensions`](crate::App::with_extensions) or
-//! [`launch_with_extensions`](crate::launch_with_extensions).
+//! [`TuiLauncher::with_extensions`](crate::TuiLauncher::with_extensions).
 //!
 //! `TuiExtensions` is a consuming builder with a `Default` impl, so new seams
 //! can be added as further `with_*` methods without breaking existing callers.

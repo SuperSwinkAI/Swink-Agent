@@ -117,7 +117,7 @@ main() → install panic hook → TTY check → setup_terminal() → [wizard?] �
 
 TOML file at `dirs::config_dir()/swink-agent/tui.toml`. Uses `serde(default)` so any subset of fields can be specified. Unknown keys are silently ignored. Invalid TOML falls back to full defaults with a tracing warning.
 
-Fields: `show_thinking` (bool), `auto_scroll` (bool), `tick_rate_ms` (u64, default 33), `default_model` (string), `theme` (string), `system_prompt` (optional string), `editor_command` (optional string), `color_mode` (string: custom/mono-white/mono-black).
+Fields: `show_thinking` (bool), `auto_scroll` (bool), `tick_rate_ms` (u64, default 33), `default_model` (string), `theme` (string), `system_prompt` (optional string), `editor_command` (optional string), `color_mode` (string: custom/mono-white/mono-black). (`auto_scroll`, `theme` REMOVED 2026-11-28, ponytail audit.)
 
 ### D4: Credential Resolution
 

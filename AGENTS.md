@@ -119,15 +119,13 @@ See crate-specific `AGENTS.md` files for per-module details. Cross-cutting invar
 ### Atomic FS / Checkpoint
 
 - `atomic_fs`: single `rename` on Windows (no delete-then-rename). Directory sync only on Unix.
-- `add_agent()`/`add_child()` reject duplicate names with a panic (orchestrator).
 - `CustomMessage` checkpoint persistence via `custom_messages` field. Old checkpoints backward-compat via `#[serde(default)]`.
 
 ## Feature Gates
 
-Root crate defaults: `builtin-tools`, `transfer`.
+Root crate default: `builtin-tools`.
 
 - `builtin-tools` — `BashTool`, `EditFileTool`, `ReadFileTool`, `WriteFileTool`.
-- `transfer` — agent-to-agent handoff.
 - `testkit` — `testing` module; add as a dev-dep feature.
 - `plugins` — `plugin` module.
 - `artifact-store` / `artifact-tools` — artifact persistence and its tools.

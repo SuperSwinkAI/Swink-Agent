@@ -386,7 +386,6 @@ impl StreamFn for ScriptedStreamFn {
 
 /// A stream function that sets a flag when called — useful for verifying
 /// which `StreamFn` was invoked.
-#[allow(dead_code)]
 pub struct MockFlagStreamFn {
     pub called: AtomicBool,
     pub responses: Mutex<Vec<Vec<AssistantMessageEvent>>>,
@@ -409,13 +408,11 @@ impl StreamFn for MockFlagStreamFn {
 // ─── MockContextCapturingStreamFn ────────────────────────────────────────
 
 /// A mock `StreamFn` that captures the number of messages passed in each call.
-#[allow(dead_code)]
 pub struct MockContextCapturingStreamFn {
     pub responses: Mutex<Vec<Vec<AssistantMessageEvent>>>,
     pub captured_message_counts: Mutex<Vec<usize>>,
 }
 
-#[allow(dead_code)]
 impl MockContextCapturingStreamFn {
     pub const fn new(responses: Vec<Vec<AssistantMessageEvent>>) -> Self {
         Self {
@@ -445,13 +442,11 @@ impl StreamFn for MockContextCapturingStreamFn {
 // ─── MockApiKeyCapturingStreamFn ─────────────────────────────────────────
 
 /// A mock `StreamFn` that captures resolved API keys from stream options.
-#[allow(dead_code)]
 pub struct MockApiKeyCapturingStreamFn {
     pub responses: Mutex<Vec<Vec<AssistantMessageEvent>>>,
     pub captured_api_keys: Mutex<Vec<Option<String>>>,
 }
 
-#[allow(dead_code)]
 impl MockApiKeyCapturingStreamFn {
     pub const fn new(responses: Vec<Vec<AssistantMessageEvent>>) -> Self {
         Self {
@@ -671,7 +666,6 @@ pub fn thinking_only_events(thinking: &str) -> Vec<AssistantMessageEvent> {
 }
 
 /// Build events for a single tool call response.
-#[allow(dead_code)]
 #[must_use]
 pub fn tool_call_events(id: &str, name: &str, args: &str) -> Vec<AssistantMessageEvent> {
     vec![
@@ -697,7 +691,6 @@ pub fn tool_call_events(id: &str, name: &str, args: &str) -> Vec<AssistantMessag
 /// Build events for multiple tool calls in a single response.
 ///
 /// Each entry is `(id, name, args)`.
-#[allow(dead_code)]
 #[must_use]
 pub fn tool_call_events_multi(calls: &[(&str, &str, &str)]) -> Vec<AssistantMessageEvent> {
     let mut events = vec![AssistantMessageEvent::Start];
@@ -722,7 +715,6 @@ pub fn tool_call_events_multi(calls: &[(&str, &str, &str)]) -> Vec<AssistantMess
 }
 
 /// Build events for an error response.
-#[allow(dead_code)]
 #[must_use]
 pub fn error_events(
     message: &str,
@@ -738,7 +730,6 @@ pub fn error_events(
 }
 
 /// Build events for an aborted response (provider reports `StopReason::Aborted`).
-#[allow(dead_code)]
 #[must_use]
 pub fn abort_events(message: &str) -> Vec<AssistantMessageEvent> {
     vec![AssistantMessageEvent::Error {
@@ -798,14 +789,12 @@ pub fn tool_result_msg(id: &str, text: &str) -> AgentMessage {
 // ─── Model / convert helpers ─────────────────────────────────────────────
 
 /// Default model spec for tests.
-#[allow(dead_code)]
 #[must_use]
 pub fn default_model() -> ModelSpec {
     ModelSpec::new("test", "test-model")
 }
 
 /// Default message converter for tests — passes through LLM messages, drops custom.
-#[allow(dead_code)]
 pub fn default_convert(msg: &AgentMessage) -> Option<LlmMessage> {
     match msg {
         AgentMessage::Llm(llm) => Some(llm.clone()),
@@ -818,7 +807,6 @@ pub fn default_convert(msg: &AgentMessage) -> Option<LlmMessage> {
 /// Pops the next scripted response from a `Mutex<Vec<…>>`, returning the
 /// fallback when the list is exhausted. Used by scripted `StreamFn` mocks
 /// to avoid duplicating the pop-or-fallback pattern.
-#[allow(dead_code)]
 pub fn next_response(
     responses: &Mutex<Vec<Vec<AssistantMessageEvent>>>,
     fallback: Vec<AssistantMessageEvent>,
@@ -832,7 +820,6 @@ pub fn next_response(
 }
 
 /// Default error fallback used by most mock `StreamFn` implementations.
-#[allow(dead_code)]
 #[must_use]
 pub fn default_exhausted_fallback() -> Vec<AssistantMessageEvent> {
     vec![AssistantMessageEvent::Error {
@@ -847,20 +834,17 @@ pub fn default_exhausted_fallback() -> Vec<AssistantMessageEvent> {
 // ─── EventCollector ──────────────────────────────────────────────────────
 
 /// Subscribes to Agent events and collects them for assertion.
-#[allow(dead_code)]
 #[derive(Clone)]
 pub struct EventCollector {
     events: Arc<Mutex<Vec<String>>>,
 }
 
-#[allow(dead_code)]
 impl Default for EventCollector {
     fn default() -> Self {
         Self::new()
     }
 }
 
-#[allow(dead_code)]
 impl EventCollector {
     pub fn new() -> Self {
         Self {
@@ -1190,7 +1174,6 @@ impl PreTurnPolicy for StoppingPreTurnPolicy {
 }
 
 /// Extract the variant name from an `AgentEvent`.
-#[allow(dead_code)]
 pub fn event_variant_name(event: &AgentEvent) -> String {
     match event {
         AgentEvent::AgentStart => "AgentStart".into(),

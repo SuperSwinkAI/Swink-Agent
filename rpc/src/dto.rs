@@ -19,25 +19,15 @@ use crate::jsonrpc::RpcError;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InitializeParams {
     pub protocol_version: String,
-    #[serde(default)]
-    pub client: ClientInfo,
 }
 
 impl InitializeParams {
-    /// Construct with the given protocol version and default `client` info.
+    /// Construct with the given protocol version.
     #[must_use]
     pub fn new(protocol_version: impl Into<String>) -> Self {
         Self {
             protocol_version: protocol_version.into(),
-            client: ClientInfo::default(),
         }
-    }
-
-    /// Set the client info.
-    #[must_use]
-    pub fn with_client(mut self, client: ClientInfo) -> Self {
-        self.client = client;
-        self
     }
 }
 
@@ -46,62 +36,14 @@ impl InitializeParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InitializedParams {
     pub protocol_version: String,
-    #[serde(default)]
-    pub server: ServerInfo,
 }
 
 impl InitializedParams {
-    /// Construct with the given protocol version and default `server` info.
+    /// Construct with the given protocol version.
     #[must_use]
     pub fn new(protocol_version: impl Into<String>) -> Self {
         Self {
             protocol_version: protocol_version.into(),
-            server: ServerInfo::default(),
-        }
-    }
-
-    /// Set the server info.
-    #[must_use]
-    pub fn with_server(mut self, server: ServerInfo) -> Self {
-        self.server = server;
-        self
-    }
-}
-
-#[non_exhaustive]
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ClientInfo {
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub version: String,
-}
-
-impl ClientInfo {
-    /// Construct a new `ClientInfo`.
-    #[must_use]
-    pub fn new(name: impl Into<String>, version: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            version: version.into(),
-        }
-    }
-}
-
-#[non_exhaustive]
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ServerInfo {
-    pub name: String,
-    pub version: String,
-}
-
-impl ServerInfo {
-    /// Construct a new `ServerInfo`.
-    #[must_use]
-    pub fn new(name: impl Into<String>, version: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            version: version.into(),
         }
     }
 }
@@ -135,12 +77,17 @@ where
     T: for<'de> Deserialize<'de>,
 {
     let Some(params) = params else {
-        return Err(RpcError::invalid_request(format!(
-            "missing {method} params"
-        )));
+        return Err(RpcError::new(
+            RpcError::INVALID_REQUEST,
+            format!("missing {method} params"),
+        ));
     };
-    serde_json::from_value(params)
-        .map_err(|e| RpcError::invalid_request(format!("invalid {method} params: {e}")))
+    serde_json::from_value(params).map_err(|e| {
+        RpcError::new(
+            RpcError::INVALID_REQUEST,
+            format!("invalid {method} params: {e}"),
+        )
+    })
 }
 
 // Shared by both handshake parsers above; live whenever either of them is.
@@ -150,9 +97,10 @@ fn ensure_protocol_version(actual: &str) -> Result<(), RpcError> {
         return Ok(());
     }
 
-    Err(RpcError::protocol_mismatch(format!(
-        "protocol version mismatch: expected {PROTOCOL_VERSION}, got {actual}"
-    )))
+    Err(RpcError::new(
+        RpcError::PROTOCOL_MISMATCH,
+        format!("protocol version mismatch: expected {PROTOCOL_VERSION}, got {actual}"),
+    ))
 }
 
 // ─── prompt ───────────────────────────────────────────────────────────────────
@@ -163,26 +111,13 @@ fn ensure_protocol_version(actual: &str) -> Result<(), RpcError> {
 pub struct PromptParams {
     /// The user's text message.
     pub text: String,
-    /// Optionally continue a previous session.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub session_id: Option<String>,
 }
 
 impl PromptParams {
-    /// Construct a new `PromptParams` with no session id.
+    /// Construct a new `PromptParams`.
     #[must_use]
     pub fn new(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            session_id: None,
-        }
-    }
-
-    /// Continue an existing session.
-    #[must_use]
-    pub fn with_session_id(mut self, session_id: impl Into<String>) -> Self {
-        self.session_id = Some(session_id.into());
-        self
+        Self { text: text.into() }
     }
 }
 
@@ -432,6 +367,43 @@ impl SessionSnapshot {
     #[must_use]
     pub fn new(messages: Vec<serde_json::Value>, state: Option<serde_json::Value>) -> Self {
         Self { messages, state }
+    }
+}
+
+/// Encode one [`AgentMessage`](swink_agent::AgentMessage) in the
+/// [`SessionSnapshot`] wire representation.
+///
+/// LLM messages become raw `LlmMessage` JSON; custom messages become their
+/// `serialize_custom_message` envelope with a `"_custom": true` marker.
+/// Unserializable messages and unrecognized variants are skipped with a
+/// warning and yield `None`, matching `swink-agent-memory`'s JSONL codec.
+#[must_use]
+pub fn encode_snapshot_message(msg: &swink_agent::AgentMessage) -> Option<serde_json::Value> {
+    use swink_agent::{AgentMessage, serialize_custom_message};
+
+    match msg {
+        AgentMessage::Llm(llm) => serde_json::to_value(llm)
+            .inspect_err(|error| {
+                tracing::warn!("session snapshot: skipping unserializable message: {error}");
+            })
+            .ok(),
+        AgentMessage::Custom(custom) => {
+            let Some(mut envelope) = serialize_custom_message(custom.as_ref()) else {
+                tracing::warn!(
+                    type_name = custom.type_name().unwrap_or("<unknown>"),
+                    "session snapshot: skipping non-serializable CustomMessage"
+                );
+                return None;
+            };
+            envelope
+                .as_object_mut()?
+                .insert("_custom".to_string(), serde_json::Value::Bool(true));
+            Some(envelope)
+        }
+        _ => {
+            tracing::warn!("session snapshot: skipping unrecognized AgentMessage variant");
+            None
+        }
     }
 }
 

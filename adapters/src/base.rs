@@ -1,13 +1,5 @@
 #![forbid(unsafe_code)]
 
-#[cfg(any(
-    feature = "ollama",
-    feature = "azure",
-    feature = "proxy",
-    feature = "gemini",
-    feature = "bedrock"
-))]
-use std::future::Future;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
@@ -51,9 +43,9 @@ const LOCAL_READ_TIMEOUT: Duration = Duration::from_secs(600);
 ///
 /// A generic helper would need a trait with associated types for the URL
 /// builder, auth header builder, and request body — adding complexity
-/// that exceeds the boilerplate it removes. HTTP status classification
-/// (the truly duplicated logic) is handled by
-/// [`classify::error_event_from_status`](crate::classify::error_event_from_status).
+/// that exceeds the boilerplate it removes. Post-send handling (rate-limit
+/// reporting, status check, cancellable error-body read) is shared via
+/// [`check_response`], with each adapter supplying its own classification.
 #[allow(dead_code)]
 pub struct AdapterBase {
     pub base_url: String,
@@ -168,6 +160,30 @@ pub(crate) fn report_rate_limit(
     callback(&snapshot);
 }
 
+/// Report rate-limit headers, then pass a successful response through.
+///
+/// On a non-success status the error body is read (honouring
+/// cancellation via `cancelled_message`) and handed with the status and a
+/// copy of the headers to `classify`, whose event becomes the `Err`.
+#[allow(dead_code)]
+pub(crate) async fn check_response(
+    response: reqwest::Response,
+    cancellation_token: &CancellationToken,
+    cancelled_message: &'static str,
+    on_rate_limit: Option<&swink_agent::OnRateLimit>,
+    classify: impl FnOnce(u16, &reqwest::header::HeaderMap, &str) -> swink_agent::AssistantMessageEvent,
+) -> Result<reqwest::Response, swink_agent::AssistantMessageEvent> {
+    report_rate_limit(response.headers(), on_rate_limit);
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
+    }
+    let headers = response.headers().clone();
+    let body =
+        read_error_body_or_cancelled(response, cancellation_token, cancelled_message).await?;
+    Err(classify(status.as_u16(), &headers, &body))
+}
+
 /// Prefix a pre-stream terminal error with `Start` so the core accumulator
 /// still receives a valid stream envelope.
 #[must_use]
@@ -175,18 +191,6 @@ pub const fn pre_stream_error(
     event: swink_agent::AssistantMessageEvent,
 ) -> [swink_agent::AssistantMessageEvent; 2] {
     [swink_agent::AssistantMessageEvent::Start, event]
-}
-
-/// Build a standard non-retryable cancellation terminal for pre-stream exits.
-#[must_use]
-pub fn cancelled_error(message: impl Into<String>) -> swink_agent::AssistantMessageEvent {
-    swink_agent::AssistantMessageEvent::Error {
-        stop_reason: swink_agent::StopReason::Aborted,
-        error_message: message.into(),
-        usage: None,
-        error_kind: None,
-        retry_after: None,
-    }
 }
 
 /// If `started` is false, mark it true and prefix `event` with a synthetic
@@ -256,36 +260,6 @@ pub(crate) fn adapter_http_client_with_timeouts(
         .expect("adapter HTTP client builder should be valid")
 }
 
-/// Race a pre-stream async operation against cancellation.
-///
-/// Adapters should use this around the initial HTTP send so cancellation can
-/// short-circuit before any provider bytes arrive.
-#[cfg(any(
-    feature = "ollama",
-    feature = "azure",
-    feature = "proxy",
-    feature = "gemini",
-    feature = "bedrock",
-    feature = "responses"
-))]
-pub async fn race_pre_stream_cancellation<T, F>(
-    cancellation_token: &CancellationToken,
-    cancelled_message: &'static str,
-    operation: F,
-) -> Result<T, swink_agent::AssistantMessageEvent>
-where
-    F: Future<Output = Result<T, swink_agent::AssistantMessageEvent>>,
-{
-    if cancellation_token.is_cancelled() {
-        return Err(cancelled_error(cancelled_message));
-    }
-
-    tokio::select! {
-        () = cancellation_token.cancelled() => Err(cancelled_error(cancelled_message)),
-        result = operation => result,
-    }
-}
-
 /// Read an HTTP error response body without letting cancellation or very large
 /// bodies keep an adapter alive indefinitely.
 pub async fn read_error_body_or_cancelled(
@@ -300,7 +274,7 @@ pub async fn read_error_body_or_cancelled(
         tokio::select! {
             biased;
             () = cancellation_token.cancelled() => {
-                return Err(cancelled_error(cancelled_message));
+                return Err(swink_agent::AssistantMessageEvent::error_aborted(cancelled_message));
             }
             chunk = response.chunk() => {
                 match chunk {

@@ -212,8 +212,8 @@ async fn run_session(
     factory: &(dyn Fn() -> Result<AgentOptions, String> + Send + Sync),
 ) -> Result<(), crate::jsonrpc::RpcError> {
     use crate::dto::{
-        InitializedParams, PROTOCOL_VERSION, ServerInfo, ToolApprovalDto, ToolApprovalRequestDto,
-        method, parse_initialize_params,
+        InitializedParams, PROTOCOL_VERSION, ToolApprovalDto, ToolApprovalRequestDto, method,
+        parse_initialize_params,
     };
     use crate::jsonrpc::{IncomingMessage, RpcError};
     use swink_agent::{Agent, ToolApproval};
@@ -227,7 +227,10 @@ async fn run_session(
         }
         Some(other) => {
             warn!("expected 'initialize', got: {other:?}");
-            return Err(RpcError::invalid_request("expected 'initialize' first"));
+            return Err(RpcError::new(
+                RpcError::INVALID_REQUEST,
+                "expected 'initialize' first",
+            ));
         }
         None => return Err(RpcError::disconnected()),
     }
@@ -235,13 +238,7 @@ async fn run_session(
     peer.sender()
         .notify(
             method::INITIALIZED,
-            &InitializedParams {
-                protocol_version: PROTOCOL_VERSION.into(),
-                server: ServerInfo {
-                    name: env!("CARGO_PKG_NAME").into(),
-                    version: env!("CARGO_PKG_VERSION").into(),
-                },
-            },
+            &InitializedParams::new(PROTOCOL_VERSION),
         )
         .await?;
 
@@ -253,9 +250,12 @@ async fn run_session(
             warn!("failed to build agent options: {reason}");
             let _ = peer
                 .sender()
-                .notify("error", &RpcError::internal(reason.clone()))
+                .notify(
+                    "error",
+                    &RpcError::new(RpcError::INTERNAL_ERROR, reason.clone()),
+                )
                 .await;
-            return Err(RpcError::internal(reason));
+            return Err(RpcError::new(RpcError::INTERNAL_ERROR, reason));
         }
     };
     let options = options.with_approve_tool_async(move |req| {
@@ -348,7 +348,12 @@ async fn run_prompt(
 
     let params: crate::dto::PromptParams = params
         .and_then(|v| serde_json::from_value(v).ok())
-        .ok_or_else(|| RpcError::invalid_request("missing or invalid prompt params"))?;
+        .ok_or_else(|| {
+            RpcError::new(
+                RpcError::INVALID_REQUEST,
+                "missing or invalid prompt params",
+            )
+        })?;
 
     static TURN_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let turn_id = TURN_COUNTER
@@ -362,7 +367,7 @@ async fn run_prompt(
 
     let stream = agent
         .prompt_stream(vec![user_msg])
-        .map_err(|e| RpcError::internal(e.to_string()))?;
+        .map_err(|e| RpcError::new(RpcError::INTERNAL_ERROR, e.to_string()))?;
     let mut stream = std::pin::pin!(stream);
     let sender = peer.sender();
 
@@ -446,7 +451,8 @@ async fn dispatch_control(
     use crate::jsonrpc::RpcError;
 
     fn encode<T: serde::Serialize>(value: T) -> Result<serde_json::Value, RpcError> {
-        serde_json::to_value(value).map_err(|e| RpcError::internal(e.to_string()))
+        serde_json::to_value(value)
+            .map_err(|e| RpcError::new(RpcError::INTERNAL_ERROR, e.to_string()))
     }
 
     match method_name {
@@ -484,7 +490,10 @@ async fn dispatch_control(
         }
         method::PLAN_ENTER => {
             if plan_state.is_some() {
-                return Err(RpcError::invalid_request("already in plan mode"));
+                return Err(RpcError::new(
+                    RpcError::INVALID_REQUEST,
+                    "already in plan mode",
+                ));
             }
             *plan_state = Some(agent.enter_plan_mode());
             encode(Ack::new())
@@ -492,7 +501,7 @@ async fn dispatch_control(
         method::PLAN_EXIT => {
             let (saved_tools, saved_prompt) = plan_state
                 .take()
-                .ok_or_else(|| RpcError::invalid_request("not in plan mode"))?;
+                .ok_or_else(|| RpcError::new(RpcError::INVALID_REQUEST, "not in plan mode"))?;
             agent.exit_plan_mode(saved_tools, saved_prompt);
             encode(Ack::new())
         }
@@ -502,7 +511,7 @@ async fn dispatch_control(
             let report = agent
                 .compact_context()
                 .await
-                .map_err(|e| RpcError::invalid_request(e.to_string()))?;
+                .map_err(|e| RpcError::new(RpcError::INVALID_REQUEST, e.to_string()))?;
             encode(CompactResult::new(report))
         }
         method::SESSION_SNAPSHOT => encode(session_snapshot(agent)?),
@@ -532,14 +541,15 @@ fn session_snapshot(
         .state()
         .messages
         .iter()
-        .filter_map(snapshot_message)
+        .filter_map(crate::dto::encode_snapshot_message)
         .collect();
     let state = {
         let guard = agent
             .session_state()
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        serde_json::to_value(&*guard).map_err(|e| RpcError::internal(e.to_string()))?
+        serde_json::to_value(&*guard)
+            .map_err(|e| RpcError::new(RpcError::INTERNAL_ERROR, e.to_string()))?
     };
     Ok(crate::dto::SessionSnapshot::new(messages, Some(state)))
 }
@@ -557,7 +567,12 @@ fn session_restore(
         .state
         .map(serde_json::from_value::<swink_agent::SessionState>)
         .transpose()
-        .map_err(|e| RpcError::invalid_request(format!("invalid session.restore state: {e}")))?
+        .map_err(|e| {
+            RpcError::new(
+                RpcError::INVALID_REQUEST,
+                format!("invalid session.restore state: {e}"),
+            )
+        })?
         .unwrap_or_default();
     let mut restored = Vec::with_capacity(snapshot.messages.len());
     let registry = agent.custom_message_registry();
@@ -587,48 +602,17 @@ where
     use crate::jsonrpc::RpcError;
 
     let Some(params) = params else {
-        return Err(RpcError::invalid_request(format!(
-            "missing {method_name} params"
-        )));
+        return Err(RpcError::new(
+            RpcError::INVALID_REQUEST,
+            format!("missing {method_name} params"),
+        ));
     };
-    serde_json::from_value(params)
-        .map_err(|e| RpcError::invalid_request(format!("invalid {method_name} params: {e}")))
-}
-
-/// Encode one [`AgentMessage`](swink_agent::AgentMessage) for `session.snapshot`.
-///
-/// Mirrors the JSONL representation used by `swink-agent-memory`: LLM
-/// messages as raw `LlmMessage` JSON, custom messages as their
-/// `serialize_custom_message` envelope with a `"_custom": true` marker.
-/// Non-serializable custom messages (and unknown future variants) are
-/// skipped with a warning, matching the store's behavior.
-#[cfg(any(unix, test))]
-fn snapshot_message(msg: &swink_agent::AgentMessage) -> Option<serde_json::Value> {
-    use swink_agent::{AgentMessage, serialize_custom_message};
-
-    match msg {
-        AgentMessage::Llm(llm) => serde_json::to_value(llm).ok(),
-        AgentMessage::Custom(custom) => {
-            let Some(mut envelope) = serialize_custom_message(custom.as_ref()) else {
-                tracing::warn!(
-                    type_name = custom.type_name().unwrap_or("<unknown>"),
-                    "session.snapshot: skipping non-serializable CustomMessage"
-                );
-                return None;
-            };
-            envelope
-                .as_object_mut()
-                .expect("custom message envelope must be an object")
-                .insert("_custom".to_string(), serde_json::Value::Bool(true));
-            Some(envelope)
-        }
-        // `AgentMessage` is `#[non_exhaustive]`: skip variants this build
-        // does not know how to encode, as the memory codec does.
-        _ => {
-            tracing::warn!("session.snapshot: skipping unrecognized AgentMessage variant");
-            None
-        }
-    }
+    serde_json::from_value(params).map_err(|e| {
+        RpcError::new(
+            RpcError::INVALID_REQUEST,
+            format!("invalid {method_name} params: {e}"),
+        )
+    })
 }
 
 /// Decode one `session.restore` message value back into an
@@ -649,13 +633,21 @@ fn restore_message(
         return restore_single_custom(registry, &value)
             .map(|opt| opt.map(AgentMessage::Custom))
             .map_err(|e| {
-                RpcError::invalid_request(format!("invalid custom message in session.restore: {e}"))
+                RpcError::new(
+                    RpcError::INVALID_REQUEST,
+                    format!("invalid custom message in session.restore: {e}"),
+                )
             });
     }
 
     serde_json::from_value::<LlmMessage>(value)
         .map(|m| Some(AgentMessage::Llm(m)))
-        .map_err(|e| RpcError::invalid_request(format!("invalid message in session.restore: {e}")))
+        .map_err(|e| {
+            RpcError::new(
+                RpcError::INVALID_REQUEST,
+                format!("invalid message in session.restore: {e}"),
+            )
+        })
 }
 
 // ─── Peer credential helpers (unix-only) ─────────────────────────────────────

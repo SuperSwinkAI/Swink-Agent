@@ -3,7 +3,7 @@ members = [".", "adapters", "artifacts", "auth", "eval", "eval-judges", "evolve"
 resolver = "2"
 
 [workspace.package]
-version = "0.14.4"
+version = "0.15.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -161,9 +161,8 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-default = ["builtin-tools", "transfer"]
+default = ["builtin-tools"]
 builtin-tools = ["dep:sha2"]
-transfer = []
 testkit = []
 artifact-store = ["dep:bytes"]
 artifact-tools = ["artifact-store"]
@@ -180,12 +179,9 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "rt-multi-thread", "sync", "time"] }
 tokio-util.workspace = true
 futures.workspace = true
-tokio-stream.workspace = true
 jsonschema.workspace = true
 schemars.workspace = true
 regex.workspace = true
-uuid.workspace = true
-rand.workspace = true
 tracing.workspace = true
 bytes = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }

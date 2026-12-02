@@ -309,7 +309,7 @@ fn convert_messages_for_mistral(
 /// - Remap tool call IDs from Mistral 9-char format back to harness format.
 ///
 /// Note: `model_length` → `Length` mapping is handled in the shared
-/// `process_oai_chunk` parser. `finish_reason: "error"` is surfaced as a
+/// `process_oai_chunk_with_options` parser. `finish_reason: "error"` is surfaced as a
 /// terminal `AssistantMessageEvent::Error` via
 /// `OaiParserOptions::error_finish_reason_is_error`, set by this adapter when
 /// calling `oai_send_and_parse_with_options` — Mistral's own finish reason

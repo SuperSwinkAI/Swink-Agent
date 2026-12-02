@@ -4956,7 +4956,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "swink-agent"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "bytes",
  "chrono",
@@ -4971,7 +4971,6 @@ dependencies = [
  "opentelemetry_sdk",
  "pretty_assertions",
  "proptest",
- "rand 0.10.4",
  "regex",
  "schemars",
  "serde",
@@ -4982,19 +4981,17 @@ dependencies = [
  "thiserror 2.0.21",
  "tiktoken-rs",
  "tokio",
- "tokio-stream",
  "tokio-util",
  "toml",
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
- "uuid",
  "wiremock",
 ]
 
 [[package]]
 name = "swink-agent-adapters"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "aws-credential-types",
  "aws-sigv4",
@@ -5025,7 +5022,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-artifacts"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "bytes",
  "chrono",
@@ -5034,14 +5031,13 @@ dependencies = [
  "serde_json",
  "swink-agent",
  "tempfile",
- "thiserror 2.0.21",
  "tokio",
  "tracing",
 ]
 
 [[package]]
 name = "swink-agent-auth"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -5067,10 +5063,11 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-eval"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "askama",
  "backon",
+ "chrono",
  "clap",
  "futures",
  "jsonschema",
@@ -5102,7 +5099,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-eval-judges"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "backon",
  "futures",
@@ -5111,7 +5108,6 @@ dependencies = [
  "serde_json",
  "swink-agent-adapters",
  "swink-agent-eval",
- "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",
@@ -5120,11 +5116,10 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-evolve"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "chrono",
  "futures",
- "opentelemetry",
  "pretty_assertions",
  "rand 0.10.4",
  "regex",
@@ -5142,20 +5137,18 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-local-llm"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "futures",
  "llama-cpp-2",
  "pretty_assertions",
  "reqwest",
  "rustls",
- "serde",
  "serde_json",
  "swink-agent",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
- "tokio-stream",
  "tokio-util",
  "tracing",
  "uuid",
@@ -5164,7 +5157,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-macros"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5180,7 +5173,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-mcp"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "axum",
  "futures",
@@ -5200,7 +5193,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-memory"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -5218,7 +5211,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-patterns"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "futures",
  "regex",
@@ -5235,9 +5228,8 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-plugin-web"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
- "base64 0.23.1",
  "pretty_assertions",
  "regex",
  "reqwest",
@@ -5258,7 +5250,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-policies"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "chrono",
  "futures",
@@ -5276,7 +5268,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-rpc"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "clap",
  "dotenvy",
@@ -5290,7 +5282,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
- "tokio-stream",
  "toml",
  "tracing",
  "tracing-subscriber",
@@ -5298,7 +5289,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-tui"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "arboard",
  "crossterm",
@@ -5327,10 +5318,9 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-tui-remote"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "clap",
- "dirs",
  "serde_json",
  "swink-agent",
  "swink-agent-rpc",
@@ -5338,8 +5328,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-appender",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -6899,7 +6887,7 @@ checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
 name = "xtask"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "clap",
  "futures",

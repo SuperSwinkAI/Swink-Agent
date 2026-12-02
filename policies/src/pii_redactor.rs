@@ -2,7 +2,7 @@
 
 use regex::Regex;
 
-use crate::patterns::{compile_named_regexes, compile_regex};
+use crate::patterns::compile_named_regexes;
 
 use swink_agent::{
     AgentMessage, AssistantMessage, ContentBlock, LlmMessage, PolicyContext, PolicyVerdict,
@@ -41,7 +41,7 @@ impl PiiPattern {
     pub fn new(name: impl Into<String>, pattern: &str) -> Result<Self, regex::Error> {
         Ok(Self {
             name: name.into(),
-            regex: compile_regex(pattern)?,
+            regex: Regex::new(pattern)?,
         })
     }
 }

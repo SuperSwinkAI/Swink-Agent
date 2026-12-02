@@ -20,9 +20,7 @@
 //! `Arc<BlockingSessionStore<S>>` directly, which is callable from async
 //! contexts and has the same method set.
 
-use std::future::Future;
 use std::io;
-use std::pin::Pin;
 use std::sync::Arc;
 
 use swink_agent::{AgentMessage, CustomMessageRegistry};
@@ -33,20 +31,15 @@ use crate::load_options::LoadOptions;
 use crate::meta::SessionMeta;
 use crate::search::{SessionHit, SessionSearchOptions};
 
-/// A boxed future returned by [`BlockingSessionStore`] methods.
-pub type SessionStoreFuture<'a, T> = Pin<Box<dyn Future<Output = io::Result<T>> + Send + 'a>>;
-
 /// Run blocking filesystem work on Tokio's blocking pool.
 ///
 /// A panic in `f` surfaces as an [`io::Error`] rather than being swallowed.
-pub(crate) fn spawn_store_call<T: Send + 'static>(
+pub(crate) async fn spawn_store_call<T: Send + 'static>(
     f: impl FnOnce() -> io::Result<T> + Send + 'static,
-) -> SessionStoreFuture<'static, T> {
-    Box::pin(async move {
-        tokio::task::spawn_blocking(f)
-            .await
-            .map_err(io::Error::other)?
-    })
+) -> io::Result<T> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(io::Error::other)?
 }
 
 /// Adapter that wraps a synchronous [`SessionStore`](crate::store::SessionStore)
@@ -99,41 +92,41 @@ fn clone_messages_for_blocking(messages: &[AgentMessage]) -> Vec<AgentMessage> {
 
 impl<S: crate::store::SessionStore + 'static> BlockingSessionStore<S> {
     /// Persist a session asynchronously, including both LLM and custom messages.
-    pub fn save(
+    pub async fn save(
         &self,
         id: &str,
         meta: &SessionMeta,
         messages: &[AgentMessage],
-    ) -> SessionStoreFuture<'_, ()> {
+    ) -> io::Result<()> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
         let meta = meta.clone();
         let messages = clone_messages_for_blocking(messages);
-        spawn_store_call(move || inner.save(&id, &meta, &messages))
+        spawn_store_call(move || inner.save(&id, &meta, &messages)).await
     }
 
     /// Persist a session transcript plus its state snapshot asynchronously.
-    pub fn save_full(
+    pub async fn save_full(
         &self,
         id: &str,
         meta: &SessionMeta,
         messages: &[AgentMessage],
         state: &serde_json::Value,
-    ) -> SessionStoreFuture<'_, SessionMeta> {
+    ) -> io::Result<SessionMeta> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
         let meta = meta.clone();
         let messages = clone_messages_for_blocking(messages);
         let state = state.clone();
-        spawn_store_call(move || inner.save_full(&id, &meta, &messages, &state))
+        spawn_store_call(move || inner.save_full(&id, &meta, &messages, &state)).await
     }
 
     /// Append messages to an existing session asynchronously.
-    pub fn append(&self, id: &str, messages: &[AgentMessage]) -> SessionStoreFuture<'_, ()> {
+    pub async fn append(&self, id: &str, messages: &[AgentMessage]) -> io::Result<()> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
         let messages = clone_messages_for_blocking(messages);
-        spawn_store_call(move || inner.append(&id, &messages))
+        spawn_store_call(move || inner.append(&id, &messages)).await
     }
 
     /// Load a session by ID asynchronously.
@@ -142,97 +135,97 @@ impl<S: crate::store::SessionStore + 'static> BlockingSessionStore<S> {
     /// [`BlockingSessionStore::with_registry`]. Without a registry, custom
     /// messages are discarded on load because the blocking adapter has no
     /// serialized-wrapper fallback.
-    pub fn load(&self, id: &str) -> SessionStoreFuture<'_, (SessionMeta, Vec<AgentMessage>)> {
+    pub async fn load(&self, id: &str) -> io::Result<(SessionMeta, Vec<AgentMessage>)> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
         let registry = self.registry.clone();
-        spawn_store_call(move || inner.load(&id, registry.as_deref()))
+        spawn_store_call(move || inner.load(&id, registry.as_deref())).await
     }
 
     /// Load a session transcript plus its state snapshot asynchronously from
     /// one backend-defined read boundary.
-    pub fn load_full(
+    pub async fn load_full(
         &self,
         id: &str,
-    ) -> SessionStoreFuture<'_, (SessionMeta, Vec<AgentMessage>, Option<serde_json::Value>)> {
+    ) -> io::Result<(SessionMeta, Vec<AgentMessage>, Option<serde_json::Value>)> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
         let registry = self.registry.clone();
-        spawn_store_call(move || inner.load_full(&id, registry.as_deref()))
+        spawn_store_call(move || inner.load_full(&id, registry.as_deref())).await
     }
 
     /// List all saved sessions asynchronously.
-    pub fn list(&self) -> SessionStoreFuture<'_, Vec<SessionMeta>> {
+    pub async fn list(&self) -> io::Result<Vec<SessionMeta>> {
         let inner = Arc::clone(&self.inner);
-        spawn_store_call(move || inner.list())
+        spawn_store_call(move || inner.list()).await
     }
 
     /// Delete a session by ID asynchronously.
-    pub fn delete(&self, id: &str) -> SessionStoreFuture<'_, ()> {
+    pub async fn delete(&self, id: &str) -> io::Result<()> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
-        spawn_store_call(move || inner.delete(&id))
+        spawn_store_call(move || inner.delete(&id)).await
     }
 
     /// Save session state snapshot asynchronously.
-    pub fn save_state(&self, id: &str, state: &serde_json::Value) -> SessionStoreFuture<'_, ()> {
+    pub async fn save_state(&self, id: &str, state: &serde_json::Value) -> io::Result<()> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
         let state = state.clone();
-        spawn_store_call(move || inner.save_state(&id, &state))
+        spawn_store_call(move || inner.save_state(&id, &state)).await
     }
 
     /// Load session state snapshot asynchronously. Returns `None` if not set.
-    pub fn load_state(&self, id: &str) -> SessionStoreFuture<'_, Option<serde_json::Value>> {
+    pub async fn load_state(&self, id: &str) -> io::Result<Option<serde_json::Value>> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
-        spawn_store_call(move || inner.load_state(&id))
+        spawn_store_call(move || inner.load_state(&id)).await
     }
 
     /// Persist interrupt state for a session asynchronously.
-    pub fn save_interrupt(&self, id: &str, state: &InterruptState) -> SessionStoreFuture<'_, ()> {
+    pub async fn save_interrupt(&self, id: &str, state: &InterruptState) -> io::Result<()> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
         let state = state.clone();
-        spawn_store_call(move || inner.save_interrupt(&id, &state))
+        spawn_store_call(move || inner.save_interrupt(&id, &state)).await
     }
 
     /// Load interrupt state for a session asynchronously.
-    pub fn load_interrupt(&self, id: &str) -> SessionStoreFuture<'_, Option<InterruptState>> {
+    pub async fn load_interrupt(&self, id: &str) -> io::Result<Option<InterruptState>> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
-        spawn_store_call(move || inner.load_interrupt(&id))
+        spawn_store_call(move || inner.load_interrupt(&id)).await
     }
 
     /// Clear interrupt state for a session asynchronously.
-    pub fn clear_interrupt(&self, id: &str) -> SessionStoreFuture<'_, ()> {
+    pub async fn clear_interrupt(&self, id: &str) -> io::Result<()> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
-        spawn_store_call(move || inner.clear_interrupt(&id))
+        spawn_store_call(move || inner.clear_interrupt(&id)).await
     }
 
     /// Load a session with filtering options asynchronously.
-    pub fn load_with_options(
+    pub async fn load_with_options(
         &self,
         id: &str,
         options: &LoadOptions,
-    ) -> SessionStoreFuture<'_, (SessionMeta, Vec<SessionEntry>)> {
+    ) -> io::Result<(SessionMeta, Vec<SessionEntry>)> {
         let inner = Arc::clone(&self.inner);
         let id = id.to_string();
         let options = options.clone();
-        spawn_store_call(move || inner.load_with_options(&id, &options))
+        spawn_store_call(move || inner.load_with_options(&id, &options)).await
     }
 
     /// Search persisted sessions asynchronously.
-    pub fn search(
+    pub async fn search(
         &self,
         query: &str,
         options: &SessionSearchOptions,
-    ) -> SessionStoreFuture<'_, Vec<SessionHit>> {
+    ) -> io::Result<Vec<SessionHit>> {
         let inner = Arc::clone(&self.inner);
         let query = query.to_string();
         let options = options.clone();
-        spawn_store_call(move || inner.search(&query, &options))
+        spawn_store_call(move || inner.search(&query, &options)).await
     }
 }
 

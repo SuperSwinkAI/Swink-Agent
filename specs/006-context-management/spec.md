@@ -173,6 +173,11 @@ A developer wants to check whether the current context would exceed the model's 
 - **CacheHint**: Enum annotation on messages indicating cache write/read intent for adapters.
 - **CacheState**: Internal tracker for cache lifecycle — turn counter, cached prefix length.
 
+## Removed (2026-11-28)
+
+- User Story 4 (Versioned Context History), FR-010, and the `ContextVersion` entity: `ContextVersion`, `ContextVersionMeta`, `ContextVersionStore`, `InMemoryVersionStore`, `ContextSummarizer`, `VersioningTransformer` — unused over-engineering, removed in ponytail audit; no in-repo consumers.
+- Deprecated `sliding_window()` closure factory and the `compact_sliding_window()` wrapper — unused over-engineering, removed in ponytail audit; no in-repo consumers. FR-001/FR-002 are served by `SlidingWindowTransformer` (backed by `compact_sliding_window_with`).
+
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes

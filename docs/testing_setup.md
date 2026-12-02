@@ -126,8 +126,8 @@ cargo run -p swink-agent-tui
 
 The TUI auto-loads `.env` via dotenvy — no need to source it manually. If no API keys are found (env or keychain), the first-run wizard prompts for provider selection and key entry.
 
-The development `justfile` does not load `.env` globally. `just validate`,
-`just check`, and `just package-preflight` therefore run without provider
+The development `justfile` does not load `.env` globally. `just validate`
+and `just package-preflight` therefore run without provider
 secrets unless you exported them in your shell.
 
 ## 7. Verify Each Provider

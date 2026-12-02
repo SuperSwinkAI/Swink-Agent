@@ -39,12 +39,6 @@ fn from_preset_creates_model_with_correct_config() {
 }
 
 #[test]
-fn model_config_default_has_chat_template_none() {
-    let config = ModelConfig::default();
-    assert!(config.chat_template.is_none());
-}
-
-#[test]
 fn model_config_context_length_env_override() {
     let config = ModelConfig::default();
     assert_eq!(config.context_length, 8192);

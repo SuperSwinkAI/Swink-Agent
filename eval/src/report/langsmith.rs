@@ -4,12 +4,10 @@
 #![cfg(feature = "langsmith")]
 
 use std::fmt;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use serde_json::json;
 use thiserror::Error;
-use tokio::runtime::{Handle, RuntimeFlavor};
 use url::Url;
 
 use crate::report::{Reporter, ReporterError, ReporterOutput};
@@ -59,7 +57,7 @@ impl LangSmithExporter {
 
     /// Push the entire eval-set result to LangSmith.
     pub fn export(&self, result: &EvalSetResult) -> Result<ReporterOutput, LangSmithExportError> {
-        drive_async(self.export_async(result))
+        crate::blocking::block_on_any(self.export_async(result))
     }
 
     async fn export_async(
@@ -310,99 +308,13 @@ fn verdict_name(verdict: Verdict) -> &'static str {
 }
 
 fn iso_timestamp(timestamp: u64) -> String {
-    UNIX_EPOCH
-        .checked_add(std::time::Duration::from_secs(timestamp))
-        .unwrap_or(SystemTime::UNIX_EPOCH)
-        .duration_since(UNIX_EPOCH)
+    i64::try_from(timestamp)
+        .ok()
+        .and_then(|secs| chrono::DateTime::from_timestamp(secs, 0))
         .map_or_else(
-            |_| "1970-01-01T00:00:00Z".to_string(),
-            |duration| format!("{}Z", chrono_like_seconds(duration.as_secs())),
+            || "1970-01-01T00:00:00Z".to_string(),
+            |dt| dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         )
-}
-
-fn chrono_like_seconds(timestamp: u64) -> String {
-    use std::fmt::Write as _;
-
-    let datetime = time_from_unix(timestamp);
-    let mut out = String::with_capacity(20);
-    let _ = write!(
-        out,
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
-        datetime.year,
-        datetime.month,
-        datetime.day,
-        datetime.hour,
-        datetime.minute,
-        datetime.second
-    );
-    out
-}
-
-struct BrokenDownTime {
-    year: i32,
-    month: u32,
-    day: u32,
-    hour: u32,
-    minute: u32,
-    second: u32,
-}
-
-fn time_from_unix(timestamp: u64) -> BrokenDownTime {
-    let seconds_per_day = 86_400_u64;
-    let days = timestamp / seconds_per_day;
-    let seconds_of_day = timestamp % seconds_per_day;
-
-    let hour = (seconds_of_day / 3_600) as u32;
-    let minute = ((seconds_of_day % 3_600) / 60) as u32;
-    let second = (seconds_of_day % 60) as u32;
-
-    let days = i64::try_from(days).unwrap_or(i64::MAX);
-    let (year, month, day) = civil_from_days(days);
-
-    BrokenDownTime {
-        year,
-        month,
-        day,
-        hour,
-        minute,
-        second,
-    }
-}
-
-fn civil_from_days(days_since_epoch: i64) -> (i32, u32, u32) {
-    let z = days_since_epoch + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = mp + if mp < 10 { 3 } else { -9 };
-    let year = y + i64::from(month <= 2);
-
-    (
-        i32::try_from(year).expect("Gregorian year fits in i32"),
-        u32::try_from(month).expect("month is positive"),
-        u32::try_from(day).expect("day is positive"),
-    )
-}
-
-fn drive_async<F, T>(future: F) -> Result<T, LangSmithExportError>
-where
-    F: std::future::Future<Output = Result<T, LangSmithExportError>>,
-{
-    if Handle::try_current()
-        .is_ok_and(|handle| handle.runtime_flavor() == RuntimeFlavor::MultiThread)
-    {
-        return crate::blocking::block_in_place_on(future);
-    }
-
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|err| LangSmithExportError::Network(err.to_string()))?;
-    runtime.block_on(future)
 }
 
 #[cfg(test)]

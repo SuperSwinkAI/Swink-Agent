@@ -1,4 +1,4 @@
-//! Shared retry, cancellation, and batching helpers used by every judge
+//! Shared retry, cancellation, and blocking helpers used by every judge
 //! client in this crate.
 //!
 //! The building blocks are deliberately small:
@@ -13,15 +13,11 @@
 //!   `tracing` (`debug!`/`warn!`) — attempt number and the classified
 //!   [`JudgeError`], never the prompt or response body — so this single
 //!   choke point instruments every provider client in this crate.
-//! * [`BatchedJudgeClient`] wraps a [`JudgeClient`] and exposes a
-//!   [`BatchedJudgeClient::judge_batch`] convenience that dispatches up to
-//!   `batch_size` prompts. Providers that do not support native batching fall
-//!   through to sequential dispatch here (FR-005).
-//! * [`block_on_judge`] is a small adapter so provider-specific `Blocking*`
-//!   wrappers share the same runtime-safe blocking behavior.
+//! * [`BlockingJudgeClient`] wraps any cloneable [`JudgeClient`] and drives
+//!   it synchronously via [`block_on_judge`], which owns a runtime when the
+//!   ambient one cannot be blocked directly.
 
 use std::future::Future;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -30,7 +26,7 @@ use tokio::runtime::{Builder, Handle, RuntimeFlavor};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
-use swink_agent_eval::judge::{JudgeClient, JudgeError, JudgeVerdict, MAX_BATCH_SIZE, RetryPolicy};
+use swink_agent_eval::judge::{JudgeClient, JudgeError, JudgeVerdict, RetryPolicy};
 
 /// Convert a workspace [`RetryPolicy`] into a `backon::ExponentialBuilder`
 /// pinned to the research.md §R-002 schedule (jitter on by default).
@@ -123,72 +119,35 @@ pub fn is_retryable(err: &JudgeError) -> bool {
     matches!(err, JudgeError::Transport(_))
 }
 
-/// Wrapper around a [`JudgeClient`] providing a batched dispatch surface.
+/// Blocking convenience wrapper around any cloneable [`JudgeClient`].
 ///
-/// Call sites ask for `judge_batch(prompts)`; this helper enforces the
-/// bounded batch size `[1, 128]` from FR-005 and falls back to sequential
-/// dispatch for providers that do not ship a native batch endpoint. When a
-/// provider later grows a native batch call it can reimplement this wrapper
-/// without disturbing callers.
-pub struct BatchedJudgeClient {
-    inner: Arc<dyn JudgeClient>,
-    batch_size: usize,
+/// Safe to call outside Tokio or from a Tokio runtime; [`block_on_judge`]
+/// owns a runtime when the ambient runtime cannot be blocked directly.
+#[derive(Clone, Debug)]
+pub struct BlockingJudgeClient<C> {
+    inner: C,
 }
 
-impl BatchedJudgeClient {
-    /// Error value returned when `batch_size` falls outside the supported
-    /// `[1, 128]` window.
-    pub const INVALID_BATCH_MESSAGE: &'static str = "batch_size must be in 1..=128";
-
-    /// Build a batching wrapper around `inner` with the supplied
-    /// `batch_size`.
-    ///
-    /// Returns [`JudgeError::Other`] when `batch_size` is outside the
-    /// supported window to match the rest of the judge-layer error model.
-    pub fn new(inner: Arc<dyn JudgeClient>, batch_size: usize) -> Result<Self, JudgeError> {
-        if !(1..=MAX_BATCH_SIZE).contains(&batch_size) {
-            return Err(JudgeError::Other(format!(
-                "{}, got {batch_size}",
-                Self::INVALID_BATCH_MESSAGE
-            )));
-        }
-        Ok(Self { inner, batch_size })
+impl<C> BlockingJudgeClient<C> {
+    /// Wrap an existing async judge client.
+    #[must_use]
+    pub const fn new(inner: C) -> Self {
+        Self { inner }
     }
 
-    /// Bounded batch size, always in `[1, 128]`.
+    /// Borrow the underlying async client for mixed sync/async call sites.
     #[must_use]
-    pub const fn batch_size(&self) -> usize {
-        self.batch_size
-    }
-
-    /// Borrow the wrapped judge client.
-    #[must_use]
-    pub fn inner(&self) -> &Arc<dyn JudgeClient> {
+    pub const fn inner(&self) -> &C {
         &self.inner
     }
-
-    /// Dispatch `prompts` in chunks of at most `batch_size`.
-    ///
-    /// Non-native-batch providers fall through to sequential dispatch here;
-    /// the wrapper preserves input order and returns one `Result<_, _>` per
-    /// prompt (never short-circuits on the first error) so callers can
-    /// decide per-case remediation.
-    pub async fn judge_batch(&self, prompts: &[String]) -> Vec<Result<JudgeVerdict, JudgeError>> {
-        let mut out = Vec::with_capacity(prompts.len());
-        for chunk in prompts.chunks(self.batch_size) {
-            for prompt in chunk {
-                out.push(self.inner.judge(prompt).await);
-            }
-        }
-        out
-    }
 }
 
-impl std::fmt::Debug for BatchedJudgeClient {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("BatchedJudgeClient")
-            .field("batch_size", &self.batch_size)
-            .finish_non_exhaustive()
+impl<C: JudgeClient + Clone + 'static> BlockingJudgeClient<C> {
+    /// Run a single judge call synchronously.
+    pub fn judge(&self, prompt: &str) -> Result<JudgeVerdict, JudgeError> {
+        let client = self.inner.clone();
+        let prompt = prompt.to_string();
+        block_on_judge(async move { client.judge(&prompt).await })
     }
 }
 
@@ -238,47 +197,6 @@ where
             ))
         })?;
     runtime.block_on(future)
-}
-
-/// Legacy extension trait for blocking on arbitrary futures.
-///
-/// Provider-specific blocking judge clients use [`block_on_judge`] so they can
-/// own the runtime context needed by provider futures.
-#[deprecated(note = "use block_on_judge for judge futures")]
-pub trait BlockingExt: Future + Send + 'static
-where
-    Self::Output: Send + 'static,
-{
-    /// Block on the future outside Tokio or from a multi-thread runtime.
-    ///
-    /// Panics inside a current-thread Tokio runtime because an arbitrary
-    /// future output type cannot represent a typed runtime-context error.
-    fn block_on(self) -> Self::Output
-    where
-        Self: Sized,
-    {
-        match Handle::try_current() {
-            Ok(handle) if handle.runtime_flavor() == RuntimeFlavor::MultiThread => {
-                block_in_place_on(self)
-            }
-            Ok(_) => panic!(
-                "BlockingExt::block_on cannot run inside a current-thread Tokio runtime; use an async API instead"
-            ),
-            Err(_) => Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .expect("build current-thread runtime for blocking future")
-                .block_on(self),
-        }
-    }
-}
-
-#[allow(deprecated)]
-impl<F> BlockingExt for F
-where
-    F: Future + Send + 'static,
-    F::Output: Send + 'static,
-{
 }
 
 /// Small policy used by tests and callers that want a tight retry schedule.

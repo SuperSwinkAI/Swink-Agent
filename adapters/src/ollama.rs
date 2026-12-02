@@ -241,7 +241,7 @@ fn ollama_stream<'a>(
     cancellation_token: CancellationToken,
 ) -> impl Stream<Item = AssistantMessageEvent> + Send + 'a {
     stream::once(async move {
-        let response = match crate::base::race_pre_stream_cancellation(
+        let response = match swink_agent::race_pre_stream_cancellation(
             &cancellation_token,
             "Ollama request cancelled",
             send_request(ollama, model, context, options),
@@ -251,26 +251,21 @@ fn ollama_stream<'a>(
             Ok(resp) => resp,
             Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
         };
-        crate::base::report_rate_limit(response.headers(), options.on_rate_limit.as_ref());
-
-        if !response.status().is_success() {
-            let code = response.status().as_u16();
-            let body = match crate::base::read_error_body_or_cancelled(
-                response,
-                &cancellation_token,
-                "Ollama request cancelled",
-            )
-            .await
-            {
-                Ok(body) => body,
-                Err(event) => {
-                    return stream::iter(crate::base::pre_stream_error(event)).left_stream();
-                }
-            };
-            warn!(status = code, "Ollama HTTP error");
-            let event = crate::classify::error_event_from_status(code, &body, "Ollama");
-            return stream::iter(crate::base::pre_stream_error(event)).left_stream();
-        }
+        let response = match crate::base::check_response(
+            response,
+            &cancellation_token,
+            "Ollama request cancelled",
+            options.on_rate_limit.as_ref(),
+            |code, _, body| {
+                warn!(status = code, "Ollama HTTP error");
+                crate::classify::error_event_from_status(code, body, "Ollama")
+            },
+        )
+        .await
+        {
+            Ok(resp) => resp,
+            Err(event) => return stream::iter(crate::base::pre_stream_error(event)).left_stream(),
+        };
 
         parse_ndjson_stream(response, cancellation_token).right_stream()
     })
@@ -420,10 +415,12 @@ fn emit_tool_calls(
             .blocks
             .open_tool_call(tool_id, tc.function.name.clone());
         events.push(start_ev);
-        events.push(crate::block_accumulator::BlockAccumulator::tool_call_delta(
-            ci,
-            tc.function.arguments.to_string(),
-        ));
+        events.push(
+            swink_agent::stream_assembly::BlockAccumulator::tool_call_delta(
+                ci,
+                tc.function.arguments.to_string(),
+            ),
+        );
         if let Some(ev) = state.blocks.close_tool_call(ci) {
             events.push(ev);
         }
@@ -444,13 +441,13 @@ fn parse_ndjson_stream(
         line_stream,
         cancellation_token,
         StreamState {
-            blocks: crate::block_accumulator::BlockAccumulator::new(),
+            blocks: swink_agent::stream_assembly::BlockAccumulator::new(),
         },
         "Ollama request cancelled",
         |item, state| match item {
             None => {
                 // Stream ended without done=true
-                let mut events = crate::finalize::finalize_blocks(state);
+                let mut events = swink_agent::stream_assembly::finalize_blocks(state);
                 events.push(AssistantMessageEvent::error_network(
                     "Ollama stream ended unexpectedly",
                 ));
@@ -460,7 +457,7 @@ fn parse_ndjson_stream(
                 // Transport-level failure — surface as network error
                 // instead of silently treating as EOF.
                 error!(error = %err, "Ollama transport error");
-                let mut events = crate::finalize::finalize_blocks(state);
+                let mut events = swink_agent::stream_assembly::finalize_blocks(state);
                 events.push(AssistantMessageEvent::error_network(format!(
                     "Ollama {err}"
                 )));
@@ -471,7 +468,7 @@ fn parse_ndjson_stream(
                     Ok(c) => c,
                     Err(e) => {
                         error!(error = %e, "Ollama JSON parse error");
-                        let mut events = crate::finalize::finalize_blocks(state);
+                        let mut events = swink_agent::stream_assembly::finalize_blocks(state);
                         events.push(AssistantMessageEvent::error(format!(
                             "Ollama JSON parse error: {e}"
                         )));
@@ -514,7 +511,7 @@ fn parse_ndjson_stream(
 
                 // Handle done
                 if chunk.done {
-                    events.extend(crate::finalize::finalize_blocks(state));
+                    events.extend(swink_agent::stream_assembly::finalize_blocks(state));
 
                     let stop_reason = match chunk.done_reason.as_deref() {
                         Some("tool_calls") => StopReason::ToolUse,
@@ -549,15 +546,15 @@ fn parse_ndjson_stream(
     )
 }
 
-impl crate::finalize::StreamFinalize for StreamState {
-    fn drain_open_blocks(&mut self) -> Vec<crate::finalize::OpenBlock> {
-        crate::finalize::StreamFinalize::drain_open_blocks(&mut self.blocks)
+impl swink_agent::stream_assembly::StreamFinalize for StreamState {
+    fn drain_open_blocks(&mut self) -> Vec<swink_agent::stream_assembly::OpenBlock> {
+        swink_agent::stream_assembly::StreamFinalize::drain_open_blocks(&mut self.blocks)
     }
 }
 
 /// State machine tracking which content blocks have been started.
 struct StreamState {
-    blocks: crate::block_accumulator::BlockAccumulator,
+    blocks: swink_agent::stream_assembly::BlockAccumulator,
 }
 
 /// Convert a byte stream into a stream of complete NDJSON lines.

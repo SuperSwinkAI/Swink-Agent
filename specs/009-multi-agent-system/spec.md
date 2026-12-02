@@ -101,6 +101,11 @@ A developer uses an orchestrator to manage the lifecycle of multiple agents. The
 - **SubAgent**: Tool wrapper that invokes a child agent — bridges tool system with multi-agent composition.
 - **AgentOrchestrator**: Supervisor managing lifecycle, delegation, and shutdown of multiple agents.
 
+## Removed (2026-11-28)
+
+- User Story 2 messaging layer (FR-003, FR-004, FR-005, SC-002, SC-005) and the `AgentMailbox` entity: `AgentMailbox`, `send_to` — unused over-engineering, removed in ponytail audit; no in-repo consumers. Hosts deliver messages via `AgentRegistry` lookup plus `Agent::steer`.
+- User Story 4 (Supervise Multiple Agents), FR-009, SC-004, and the `AgentOrchestrator` entity: `AgentOrchestrator`, `OrchestratedHandle`, `AgentRequest`, `SupervisorPolicy`, `SupervisorAction`, `DefaultSupervisor` — unused over-engineering, removed in ponytail audit; no in-repo consumers.
+
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes

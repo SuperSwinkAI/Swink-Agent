@@ -107,7 +107,6 @@ pub struct BlockAccumulator {
 #[allow(clippy::missing_const_for_fn)]
 impl BlockAccumulator {
     /// Create a new accumulator starting at content index 0.
-    #[allow(dead_code)]
     #[inline]
     pub fn new() -> Self {
         Self::default()
@@ -144,7 +143,6 @@ impl BlockAccumulator {
     }
 
     /// Return `true` if a text block is currently open.
-    #[allow(dead_code)]
     #[inline]
     pub fn text_open(&self) -> bool {
         self.text_index.is_some()
@@ -152,7 +150,6 @@ impl BlockAccumulator {
 
     /// Return the content index of the open text block, or `None` if no text
     /// block is open.
-    #[allow(dead_code)]
     #[inline]
     pub fn text_index(&self) -> Option<usize> {
         self.text_index
@@ -195,7 +192,6 @@ impl BlockAccumulator {
     }
 
     /// Return `true` if a thinking block is currently open.
-    #[allow(dead_code)]
     #[inline]
     pub fn thinking_open(&self) -> bool {
         self.thinking_index.is_some()
@@ -203,7 +199,6 @@ impl BlockAccumulator {
 
     /// Return the content index of the open thinking block, or `None` if no
     /// thinking block is open.
-    #[allow(dead_code)]
     #[inline]
     pub fn thinking_index(&self) -> Option<usize> {
         self.thinking_index.as_ref().map(|(idx, _)| *idx)
@@ -213,7 +208,6 @@ impl BlockAccumulator {
     /// event when the block is closed.
     ///
     /// No-op if no thinking block is open.
-    #[allow(dead_code)]
     pub fn set_thinking_signature(&mut self, signature: String) {
         if let Some((_, sig)) = &mut self.thinking_index {
             *sig = Some(signature);
@@ -239,7 +233,6 @@ impl BlockAccumulator {
     /// Build a `ThinkingDelta` event for the currently-open thinking block.
     ///
     /// Returns `None` if no thinking block is open.
-    #[allow(dead_code)]
     pub fn thinking_delta(&self, delta: String) -> Option<AssistantMessageEvent> {
         self.thinking_index
             .as_ref()
@@ -271,7 +264,6 @@ impl BlockAccumulator {
     ///
     /// Returns a `ToolCallEnd` event, or `None` if no open block with that
     /// index exists.
-    #[allow(dead_code)]
     pub fn close_tool_call(&mut self, content_index: usize) -> Option<AssistantMessageEvent> {
         if let Some(pos) = self
             .open_tool_calls

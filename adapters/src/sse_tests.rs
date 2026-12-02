@@ -492,7 +492,7 @@ async fn paired_events_on_raw_payload_panic_caught() {
 
 #[tokio::test]
 async fn adapter_stream_emits_start_first() {
-    use crate::finalize::{OpenBlock, StreamFinalize};
+    use swink_agent::stream_assembly::{OpenBlock, StreamFinalize};
 
     struct EmptyState;
     impl StreamFinalize for EmptyState {
@@ -524,7 +524,7 @@ async fn adapter_stream_emits_start_first() {
 
 #[tokio::test]
 async fn adapter_stream_finalizes_on_cancel() {
-    use crate::finalize::{OpenBlock, StreamFinalize};
+    use swink_agent::stream_assembly::{OpenBlock, StreamFinalize};
 
     struct TextState;
     impl StreamFinalize for TextState {
@@ -617,7 +617,7 @@ async fn sse_lines_surfaces_transport_error() {
 
 #[tokio::test]
 async fn adapter_stream_delegates_lines_to_callback() {
-    use crate::finalize::{OpenBlock, StreamFinalize};
+    use swink_agent::stream_assembly::{OpenBlock, StreamFinalize};
 
     struct EmptyState;
     impl StreamFinalize for EmptyState {

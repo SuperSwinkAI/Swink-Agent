@@ -33,9 +33,9 @@ use swink_agent::{
     ServingOptionSupport, StopReason, StreamFn, StreamOptions, Usage,
 };
 
-use crate::block_accumulator::BlockAccumulator;
+use swink_agent::stream_assembly::{BlockAccumulator, StreamFinalize, finalize_blocks};
+
 use crate::convert::extract_tool_schemas;
-use crate::finalize::{self, StreamFinalize};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -135,12 +135,6 @@ struct BedrockToolResultContent {
 // --- Streaming event deserialization types ---
 
 #[derive(Debug, Deserialize)]
-struct MessageStartEvent {
-    #[allow(dead_code)]
-    role: String,
-}
-
-#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ContentBlockStartEvent {
     content_block_index: usize,
@@ -191,10 +185,6 @@ struct MessageStopEvent {
 #[derive(Debug, Deserialize)]
 struct MetadataEvent {
     usage: BedrockStreamUsage,
-    // Deserialized for completeness but not currently used.
-    #[serde(default)]
-    #[allow(dead_code)]
-    metrics: Option<BedrockMetrics>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -207,14 +197,6 @@ struct BedrockStreamUsage {
     output_tokens: u64,
     #[serde(default)]
     total_tokens: u64,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(dead_code)]
-struct BedrockMetrics {
-    #[serde(default)]
-    latency_ms: u64,
 }
 
 // --- Streaming state ---
@@ -256,14 +238,14 @@ impl BedrockStreamState {
 }
 
 impl StreamFinalize for BedrockStreamState {
-    fn drain_open_blocks(&mut self) -> Vec<crate::finalize::OpenBlock> {
+    fn drain_open_blocks(&mut self) -> Vec<swink_agent::stream_assembly::OpenBlock> {
         self.provider_blocks.clear();
         self.blocks.drain_open_blocks()
     }
 }
 
 fn unexpected_eof_events(state: &mut BedrockStreamState) -> Vec<AssistantMessageEvent> {
-    let mut events = finalize::finalize_blocks(state);
+    let mut events = finalize_blocks(state);
     events.push(AssistantMessageEvent::error_network(
         "Bedrock stream ended unexpectedly",
     ));
@@ -400,32 +382,22 @@ impl BedrockStreamFn {
         let response = self.client.execute(request).await.map_err(|e| {
             AssistantMessageEvent::error_network(format!("Bedrock connection error: {e}"))
         })?;
-        crate::base::report_rate_limit(response.headers(), options.on_rate_limit.as_ref());
-
-        let status = response.status();
-        if !status.is_success() {
-            let code = status.as_u16();
-            let body = crate::base::read_error_body_or_cancelled(
-                response,
-                cancellation_token,
-                "Bedrock request cancelled",
-            )
-            .await?;
-            warn!(status = code, "Bedrock HTTP error");
-            // Bedrock reports context overflow as HTTP 400 ValidationException
-            // with a documented message (e.g. "Input is too long for requested
-            // model.") — classify it structurally before status-based mapping.
-            if code == 400 && crate::classify::is_context_overflow_message(&body) {
-                return Err(AssistantMessageEvent::error_context_overflow(format!(
-                    "Bedrock context window exceeded (HTTP {code}): {body}"
-                )));
-            }
-            return Err(crate::classify::error_event_from_status(
-                code, &body, "Bedrock",
-            ));
-        }
-
-        Ok(response)
+        crate::base::check_response(
+            response,
+            cancellation_token,
+            "Bedrock request cancelled",
+            options.on_rate_limit.as_ref(),
+            |code, _, body| {
+                warn!(status = code, "Bedrock HTTP error");
+                if code == 400 && crate::classify::is_context_overflow_message(body) {
+                    return AssistantMessageEvent::error_context_overflow(format!(
+                        "Bedrock context window exceeded (HTTP {code}): {body}"
+                    ));
+                }
+                crate::classify::error_event_from_status(code, body, "Bedrock")
+            },
+        )
+        .await
     }
 
     /// Stream events from the Bedrock `ConverseStream` API.
@@ -459,13 +431,15 @@ impl BedrockStreamFn {
                             return Some((
                                 vec![
                                     AssistantMessageEvent::Start,
-                                    crate::base::cancelled_error("Bedrock request cancelled"),
+                                    AssistantMessageEvent::error_aborted(
+                                        "Bedrock request cancelled",
+                                    ),
                                 ],
                                 StreamUnfoldState::Done,
                             ));
                         }
 
-                        match crate::base::race_pre_stream_cancellation(
+                        match swink_agent::race_pre_stream_cancellation(
                             &cancellation_token,
                             "Bedrock request cancelled",
                             self.send_converse_stream(
@@ -544,7 +518,7 @@ impl BedrockStreamFn {
                                 }
                                 Err(e) => {
                                     warn!(error = %e, "Bedrock event-stream decode error");
-                                    let mut events = finalize::finalize_blocks(state.as_mut());
+                                    let mut events = finalize_blocks(state.as_mut());
                                     events.push(AssistantMessageEvent::error_network(format!(
                                         "Bedrock event-stream decode error: {e}"
                                     )));
@@ -558,8 +532,8 @@ impl BedrockStreamFn {
                             tokio::select! {
                                 biased;
                                 () = cancellation_token.cancelled() => {
-                                    let mut events = finalize::finalize_blocks(state.as_mut());
-                                    events.push(crate::base::cancelled_error(
+                                    let mut events = finalize_blocks(state.as_mut());
+                                    events.push(AssistantMessageEvent::error_aborted(
                                         "Bedrock stream cancelled",
                                     ));
                                     let events =
@@ -573,7 +547,7 @@ impl BedrockStreamFn {
                                             // Loop back to try decoding
                                         }
                                         Some(Err(e)) => {
-                                            let mut events = finalize::finalize_blocks(state.as_mut());
+                                            let mut events = finalize_blocks(state.as_mut());
                                             events.push(AssistantMessageEvent::error_network(
                                                 format!("Bedrock stream read error: {e}"),
                                             ));
@@ -656,7 +630,7 @@ fn process_smithy_message(
         let payload_str = std::str::from_utf8(message.payload()).unwrap_or("(binary)");
         warn!(exception_type = exc_type, "Bedrock exception frame");
         let error_event = classify_bedrock_exception(exc_type, payload_str);
-        let mut events = finalize::finalize_blocks(state);
+        let mut events = finalize_blocks(state);
         events.push(error_event);
         if state.started {
             return events;
@@ -670,7 +644,7 @@ fn process_smithy_message(
         Ok(None) => Vec::new(),
         Err(error_text) => {
             warn!(event_type = %et, "Bedrock event deserialization failed for known event type");
-            let mut events = finalize::finalize_blocks(state);
+            let mut events = finalize_blocks(state);
             events.push(AssistantMessageEvent::error(error_text));
             prefix_pre_start_terminal_error(events, &mut state.started)
         }
@@ -752,7 +726,7 @@ fn parse_metadata_frame(
             event.usage.total_tokens
         });
     let stop_reason = map_stop_reason(state.stop_reason.as_deref());
-    let mut events = finalize::finalize_blocks(state);
+    let mut events = finalize_blocks(state);
     match stop_reason {
         Ok(stop_reason) => {
             events.push(AssistantMessageEvent::Done {
@@ -775,7 +749,7 @@ fn parse_event_frame(
 ) -> Result<Option<Vec<AssistantMessageEvent>>, String> {
     match event_type {
         "messageStart" => {
-            let _event: MessageStartEvent = serde_json::from_slice(payload)
+            serde_json::from_slice::<serde::de::IgnoredAny>(payload)
                 .map_err(|e| format!("Bedrock messageStart parse error: {e}"))?;
             state.started = true;
             Ok(Some(vec![AssistantMessageEvent::Start]))

@@ -665,7 +665,7 @@ fn unexpected_eof_finalizes_open_blocks_before_error() {
 
 #[test]
 fn stream_finalize_closes_open_text_block() {
-    use crate::finalize::OpenBlock;
+    use swink_agent::stream_assembly::OpenBlock;
     let mut state = BedrockStreamState::new();
     // Simulate opening a text block through the accumulator
     let payload = br#"{"contentBlockIndex":0,"start":{"type":"text"}}"#;
@@ -677,7 +677,7 @@ fn stream_finalize_closes_open_text_block() {
 
 #[test]
 fn stream_finalize_closes_open_tool_block() {
-    use crate::finalize::OpenBlock;
+    use swink_agent::stream_assembly::OpenBlock;
     let mut state = BedrockStreamState::new();
     // Simulate opening a tool-call block through the accumulator
     let payload =
@@ -700,7 +700,7 @@ fn stream_finalize_empty_when_no_open_blocks() {
 
 #[test]
 fn stream_finalize_drains_multiple_open_blocks() {
-    use crate::finalize::OpenBlock;
+    use swink_agent::stream_assembly::OpenBlock;
     let mut state = BedrockStreamState::new();
     // Open text block (provider index 0)
     let payload = br#"{"contentBlockIndex":0,"start":{"type":"text"}}"#;

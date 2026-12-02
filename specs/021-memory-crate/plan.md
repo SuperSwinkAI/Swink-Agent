@@ -62,7 +62,7 @@ memory/
     ├── meta.rs           # SessionMeta struct (with version + sequence)
     ├── entry.rs          # SessionEntry enum (rich entry types)
     ├── interrupt.rs      # InterruptState, PendingToolCall
-    ├── migrate.rs        # SessionMigrator trait
+    ├── migrate.rs        # SessionMigrator trait (REMOVED 2026-11-28, ponytail audit)
     ├── load_options.rs   # LoadOptions struct
     └── time.rs           # Timestamp utilities
 

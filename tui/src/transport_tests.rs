@@ -10,10 +10,6 @@ fn transport_error_constructors_build_expected_variants() {
         TransportError::channel_closed(),
         TransportError::ChannelClosed
     ));
-    match TransportError::stream_start("boom") {
-        TransportError::StreamStart(reason) => assert_eq!(reason, "boom"),
-        other => panic!("unexpected variant: {other:?}"),
-    }
     assert!(matches!(
         TransportError::unsupported(),
         TransportError::Unsupported
