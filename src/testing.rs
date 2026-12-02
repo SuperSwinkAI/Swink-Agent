@@ -1178,6 +1178,7 @@ pub fn event_variant_name(event: &AgentEvent) -> String {
     match event {
         AgentEvent::AgentStart => "AgentStart".into(),
         AgentEvent::AgentEnd { .. } => "AgentEnd".into(),
+        AgentEvent::PolicyStopped { .. } => "PolicyStopped".into(),
         AgentEvent::TurnStart => "TurnStart".into(),
         AgentEvent::TurnEnd { .. } => "TurnEnd".into(),
         AgentEvent::MessageStart => "MessageStart".into(),

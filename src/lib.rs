@@ -173,7 +173,7 @@ pub use display::{CoreDisplayMessage, DisplayRole, IntoDisplayMessages};
 #[cfg(feature = "plugins")]
 pub use plugin::{NamespacedTool, Plugin, PluginRegistry};
 pub use policy::{
-    PolicyContext, PolicyVerdict, PostLoopPolicy, PostTurnPolicy, PreDispatchPolicy,
+    PolicyContext, PolicySlot, PolicyVerdict, PostLoopPolicy, PostTurnPolicy, PreDispatchPolicy,
     PreDispatchVerdict, PreTurnPolicy, ToolDispatchContext, TurnPolicyContext, run_policies,
     run_post_loop_policies, run_post_turn_policies, run_pre_dispatch_policies,
 };

@@ -223,7 +223,9 @@ async fn run_loop_inner(
 
             // Post-loop policies: evaluate after inner loop exits
             {
-                use crate::policy::{PolicyContext, PolicyVerdict, run_post_loop_policies};
+                use crate::policy::{
+                    PolicyContext, PolicySlot, PolicyVerdict, run_post_loop_policies_named,
+                };
 
                 let state_snapshot = {
                     let guard = config
@@ -241,9 +243,17 @@ async fn run_loop_inner(
                     new_messages: &[], // no new messages at post-loop
                     state: &state_snapshot,
                 };
-                match run_post_loop_policies(&config.post_loop_policies, &policy_ctx) {
+                let (verdict, stopped_by) =
+                    run_post_loop_policies_named(&config.post_loop_policies, &policy_ctx);
+                match verdict {
                     PolicyVerdict::Continue => {}
-                    PolicyVerdict::Stop(_reason) => {
+                    PolicyVerdict::Stop(reason) => {
+                        turn::emit_policy_stopped(
+                            &tx,
+                            PolicySlot::PostLoop,
+                            (stopped_by.unwrap_or_default(), reason),
+                        )
+                        .await;
                         let _ = emit(
                             &tx,
                             AgentEvent::AgentEnd {
@@ -251,7 +261,6 @@ async fn run_loop_inner(
                             },
                         )
                         .await;
-                        info!("post-loop policy stopped agent");
                         return;
                     }
                     PolicyVerdict::Inject(msgs) => {

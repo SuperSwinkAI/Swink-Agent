@@ -144,8 +144,8 @@ pub(super) async fn overflow_error(
     );
 
     let snapshot = build_snapshot(state, StopReason::Error, None);
-    if let Some(reason) = policy_stop {
-        tracing::info!("post-turn policy stopped agent: {reason}");
+    if let Some(stop) = policy_stop {
+        super::turn::emit_policy_stopped(tx, crate::policy::PolicySlot::PostTurn, stop).await;
     }
     OverflowRecoveryResult::Failed(
         emit_turn_end_and_agent_end(
