@@ -79,9 +79,26 @@ struct CacheControl {
 
 /// Thinking configuration.
 #[derive(Debug, Serialize)]
-struct AnthropicThinking {
-    r#type: String,
-    budget_tokens: u64,
+#[serde(tag = "type", rename_all = "snake_case")]
+enum AnthropicThinking {
+    Enabled { budget_tokens: u64 },
+    Adaptive,
+    Disabled,
+    BetweenTools,
+}
+
+/// `output_config` of a `/v1/messages` request.
+#[derive(Debug, Serialize)]
+struct OutputConfig {
+    effort: &'static str,
+}
+
+/// The thinking, effort and sampling fields of one request.
+#[derive(Debug)]
+struct RequestControls {
+    thinking: Option<AnthropicThinking>,
+    output_config: Option<OutputConfig>,
+    temperature: Option<f64>,
 }
 
 /// Full request body for Anthropic `/v1/messages`.
@@ -99,6 +116,8 @@ struct AnthropicChatRequest {
     temperature: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     thinking: Option<AnthropicThinking>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_config: Option<OutputConfig>,
 }
 
 // ─── SSE event / block tracking ─────────────────────────────────────────────
@@ -321,16 +340,7 @@ async fn send_request(
 
     let max_tokens = options.max_tokens.unwrap_or(4096);
 
-    // Resolve thinking budget from model spec
-    let thinking = resolve_thinking(model, max_tokens);
-
-    // When thinking is enabled, temperature must not be set (Anthropic requires
-    // temperature=1 which is the default when omitted).
-    let temperature = if thinking.is_some() {
-        None
-    } else {
-        options.temperature
-    };
+    let controls = request_controls(model, max_tokens, options.temperature);
 
     let body = AnthropicChatRequest {
         model: model.model_id.clone(),
@@ -339,8 +349,9 @@ async fn send_request(
         system,
         messages,
         tools,
-        temperature,
-        thinking,
+        temperature: controls.temperature,
+        thinking: controls.thinking,
+        output_config: controls.output_config,
     };
 
     let api_key = options
@@ -374,6 +385,7 @@ async fn send_request(
             "tools",
             "temperature",
             "thinking",
+            "output_config",
         ];
         let mut value = serde_json::to_value(&body).map_err(|e| {
             AssistantMessageEvent::error_network(format!("Anthropic JSON error: {e}"))
@@ -389,13 +401,153 @@ async fn send_request(
     })
 }
 
-/// Resolve thinking configuration from the model spec.
-fn resolve_thinking(model: &ModelSpec, max_tokens: u64) -> Option<AnthropicThinking> {
+/// A Claude model's family and version, read from its model ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ClaudeModel {
+    family: ClaudeFamily,
+    version: (u32, u32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ClaudeFamily {
+    Opus,
+    Sonnet,
+    Haiku,
+    Fable,
+    Mythos,
+    Other,
+}
+
+impl ClaudeModel {
+    /// Reads `claude-<family>-<major>[-<minor>]` anywhere in `model_id`, so
+    /// Bedrock and Vertex forms match too. Older `claude-<major>-<minor>-<family>`
+    /// IDs and anything unrecognised read as version 0.
+    fn parse(model_id: &str) -> Self {
+        let tail = model_id
+            .find("claude-")
+            .map_or("", |at| &model_id[at + "claude-".len()..]);
+        let mut parts = tail.split(['-', '.', '@', ':']);
+        let family = match parts.next() {
+            Some("opus") => ClaudeFamily::Opus,
+            Some("sonnet") => ClaudeFamily::Sonnet,
+            Some("haiku") => ClaudeFamily::Haiku,
+            Some("fable") => ClaudeFamily::Fable,
+            Some("mythos") => ClaudeFamily::Mythos,
+            _ => {
+                return Self {
+                    family: ClaudeFamily::Other,
+                    version: (0, 0),
+                };
+            }
+        };
+        let mut number = || {
+            parts
+                .next()
+                .filter(|part| part.len() <= 2)
+                .and_then(|part| part.parse::<u32>().ok())
+        };
+        let major = number().unwrap_or(0);
+        let minor = number().unwrap_or(0);
+        Self {
+            family,
+            version: (major, minor),
+        }
+    }
+
+    fn at_least(self, major: u32, minor: u32) -> bool {
+        self.version >= (major, minor)
+    }
+
+    fn thinks_adaptively(self) -> bool {
+        matches!(self.family, ClaudeFamily::Fable | ClaudeFamily::Mythos) || self.at_least(4, 6)
+    }
+
+    fn accepts_sampling(self) -> bool {
+        !self.thinks_adaptively() || self.version == (4, 6)
+    }
+
+    fn has_xhigh_effort(self) -> bool {
+        self.thinks_adaptively() && self.version != (4, 6)
+    }
+
+    fn thinking_off(self) -> (Option<AnthropicThinking>, Option<OutputConfig>) {
+        match self.family {
+            ClaudeFamily::Fable | ClaudeFamily::Mythos => {
+                (None, Some(OutputConfig { effort: "low" }))
+            }
+            ClaudeFamily::Opus if self.at_least(5, 5) => {
+                (None, Some(OutputConfig { effort: "low" }))
+            }
+            ClaudeFamily::Sonnet if self.at_least(5, 5) => {
+                (Some(AnthropicThinking::BetweenTools), None)
+            }
+            _ if self.version == (4, 6) => (None, None),
+            _ => (Some(AnthropicThinking::Disabled), None),
+        }
+    }
+}
+
+/// The thinking, effort and temperature fields for `model` at its thinking
+/// level. Models before the 4.6 generation take a thinking budget; later ones
+/// think adaptively, at an effort, and refuse sampling parameters (4.6 still
+/// takes a temperature with thinking off). Turning thinking off follows each
+/// model's rules: Opus 5.5 and later and the Fable and Mythos models cannot
+/// disable it and run at low effort, and Sonnet 5.5 and later think only
+/// between tool calls.
+fn request_controls(
+    model: &ModelSpec,
+    max_tokens: u64,
+    temperature: Option<f64>,
+) -> RequestControls {
+    let claude = ClaudeModel::parse(&model.model_id);
+
+    if !claude.thinks_adaptively() {
+        let thinking = budget_thinking(model, max_tokens);
+        return RequestControls {
+            temperature: if thinking.is_some() {
+                None
+            } else {
+                temperature
+            },
+            thinking,
+            output_config: None,
+        };
+    }
+
+    if model.thinking_level == ThinkingLevel::Off {
+        let (thinking, output_config) = claude.thinking_off();
+        return RequestControls {
+            temperature: if claude.accepts_sampling() && thinking.is_none() {
+                temperature
+            } else {
+                None
+            },
+            thinking,
+            output_config,
+        };
+    }
+
+    let effort = match model.thinking_level {
+        ThinkingLevel::Minimal | ThinkingLevel::Low => "low",
+        ThinkingLevel::High => "high",
+        ThinkingLevel::ExtraHigh if claude.has_xhigh_effort() => "xhigh",
+        ThinkingLevel::ExtraHigh => "high",
+        _ => "medium",
+    };
+    RequestControls {
+        thinking: Some(AnthropicThinking::Adaptive),
+        output_config: Some(OutputConfig { effort }),
+        temperature: None,
+    }
+}
+
+/// The `budget_tokens` thinking configuration of a model before the 4.6
+/// generation, or `None` with thinking off.
+fn budget_thinking(model: &ModelSpec, max_tokens: u64) -> Option<AnthropicThinking> {
     if model.thinking_level == ThinkingLevel::Off {
         return None;
     }
 
-    // Try to get a budget from the thinking_budgets map first, then use defaults.
     let budget = model
         .thinking_budgets
         .as_ref()
@@ -405,22 +557,11 @@ fn resolve_thinking(model: &ModelSpec, max_tokens: u64) -> Option<AnthropicThink
             ThinkingLevel::Low => 2048,
             ThinkingLevel::High => 10_000,
             ThinkingLevel::ExtraHigh => 20_000,
-            ThinkingLevel::Off => unreachable!(),
-            // Covers ThinkingLevel::Medium and, since ThinkingLevel is
-            // #[non_exhaustive], any future variant not yet known to this
-            // adapter — both fall back to the Medium-tier budget.
             _ => 5000,
         });
 
-    // Anthropic requires `budget_tokens` to be strictly less than `max_tokens`.
-    // Silently capping here is intentional — callers set budgets in terms of the
-    // thinking level, not the absolute token limit, so exceeding max_tokens is a
-    // normal edge case rather than a user error worth surfacing.
-    let budget = budget.min(max_tokens.saturating_sub(1));
-
-    Some(AnthropicThinking {
-        r#type: "enabled".to_string(),
-        budget_tokens: budget,
+    Some(AnthropicThinking::Enabled {
+        budget_tokens: budget.min(max_tokens.saturating_sub(1)),
     })
 }
 
