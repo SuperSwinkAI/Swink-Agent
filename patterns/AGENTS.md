@@ -1,12 +1,5 @@
-# AGENTS.md — swink-agent-patterns
+# Agent Instructions
 
-## Scope
+**IMPORTANT**: DO NOT USE INLINE CODE COMMENTS
 
-`patterns/` — Composable multi-agent pipeline primitives: sequential, parallel, loop.
-
-## Key Facts
-
-- `Pipeline` → sequence of steps, each backed by `AgentFactory`. `PipelineExecutor` drives execution, emits `PipelineEvent`.
-- `PipelineRegistry` — named collection. `PipelineTool` exposes a pipeline as `AgentTool`.
-- `ExitCondition` — regex or custom predicate for loop termination. `MergeStrategy` for parallel output combination.
-- `parallel.rs` must convert branch panics and silent exits into `PipelineError::StepFailed` — never `expect()` missing results.
+**IMPORTANT**: DO NOT ADD COMMENTS TO JUSTIFY CODING DECISIONS
