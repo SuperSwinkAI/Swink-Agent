@@ -170,3 +170,44 @@ command = "echo 2"
     assert_eq!(map.len(), 1);
     assert_eq!(map.values().next().unwrap().def.description, "Second");
 }
+
+#[tokio::test]
+async fn watcher_follows_files_added_and_deleted_together() {
+    async fn wait_for(updates: &mut mpsc::Receiver<Vec<Arc<dyn AgentTool>>>, expected: &[&str]) {
+        let reached = async {
+            while let Some(tools) = updates.recv().await {
+                let mut names: Vec<_> = tools.iter().map(|t| t.name().to_string()).collect();
+                names.sort();
+                if names == expected {
+                    return true;
+                }
+            }
+            false
+        };
+        let result = tokio::time::timeout(std::time::Duration::from_secs(15), reached).await;
+        assert_eq!(result, Ok(true), "never saw tools {expected:?}");
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let cancel = CancellationToken::new();
+    let mut updates = ToolWatcher::new(dir.path())
+        .unwrap()
+        .start(cancel.clone())
+        .await;
+    wait_for(&mut updates, &[]).await;
+
+    for name in ["one", "two"] {
+        std::fs::write(
+            dir.path().join(format!("{name}.toml")),
+            format!("name = \"{name}\"\ndescription = \"d\"\ncommand = \"echo hi\"\n"),
+        )
+        .unwrap();
+    }
+    wait_for(&mut updates, &["one", "two"]).await;
+
+    for name in ["one", "two"] {
+        std::fs::remove_file(dir.path().join(format!("{name}.toml"))).unwrap();
+    }
+    wait_for(&mut updates, &[]).await;
+    cancel.cancel();
+}
