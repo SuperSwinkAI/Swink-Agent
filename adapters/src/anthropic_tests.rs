@@ -883,3 +883,11 @@ fn a_refusal_ends_as_a_content_filter_error_naming_its_category() {
             .any(|event| matches!(event, AssistantMessageEvent::Done { .. }))
     );
 }
+
+#[test]
+fn a_request_without_max_tokens_leaves_room_for_adaptive_thinking() {
+    for id in ["claude-sonnet-5-5", "claude-opus-5-5", "claude-sonnet-4-6"] {
+        assert_eq!(default_max_tokens(id), 64_000, "{id}");
+    }
+    assert_eq!(default_max_tokens("claude-haiku-4-5-20251001"), 4096);
+}

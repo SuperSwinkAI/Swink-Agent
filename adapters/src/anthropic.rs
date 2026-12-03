@@ -340,7 +340,9 @@ async fn send_request(
         system_text.map(Value::String)
     };
 
-    let max_tokens = options.max_tokens.unwrap_or(4096);
+    let max_tokens = options
+        .max_tokens
+        .unwrap_or_else(|| default_max_tokens(&model.model_id));
 
     let controls = request_controls(model, max_tokens, options.temperature);
 
@@ -489,6 +491,16 @@ impl ClaudeModel {
     }
 }
 
+/// The output limit of a request that sets none. Thinking counts towards it,
+/// so models that think adaptively get more room.
+fn default_max_tokens(model_id: &str) -> u64 {
+    if ClaudeModel::parse(model_id).thinks_adaptively() {
+        64_000
+    } else {
+        4096
+    }
+}
+
 /// The thinking, effort and temperature fields for `model` at its thinking
 /// level. Models before the 4.6 generation take a thinking budget; later ones
 /// think adaptively, at an effort, and refuse sampling parameters (4.6 still
@@ -531,9 +543,8 @@ fn request_controls(
 
     let effort = match model.thinking_level {
         ThinkingLevel::Minimal | ThinkingLevel::Low => "low",
-        ThinkingLevel::High => "high",
         ThinkingLevel::ExtraHigh if claude.has_xhigh_effort() => "xhigh",
-        ThinkingLevel::ExtraHigh => "high",
+        ThinkingLevel::High | ThinkingLevel::ExtraHigh => "high",
         _ => "medium",
     };
     RequestControls {
@@ -554,7 +565,7 @@ fn budget_thinking(model: &ModelSpec, max_tokens: u64) -> Option<AnthropicThinki
         .thinking_budgets
         .as_ref()
         .and_then(|b| b.get(&model.thinking_level))
-        .unwrap_or_else(|| match model.thinking_level {
+        .unwrap_or(match model.thinking_level {
             ThinkingLevel::Minimal => 1024,
             ThinkingLevel::Low => 2048,
             ThinkingLevel::High => 10_000,
