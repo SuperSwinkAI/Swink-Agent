@@ -25,9 +25,9 @@ default = ["cli"]
 cli = ["dep:clap"]
 
 [dependencies]
-swink-agent = { path = "..", version = "0.15.0", default-features = false }
-swink-agent-tui = { path = "../tui", version = "0.15.0", default-features = false }
-swink-agent-rpc = { path = "../rpc", version = "0.15.0", default-features = false, features = ["client"] }
+swink-agent = { path = "..", version = "0.16.0", default-features = false }
+swink-agent-tui = { path = "../tui", version = "0.16.0", default-features = false }
+swink-agent-rpc = { path = "../rpc", version = "0.16.0", default-features = false, features = ["client"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
 serde_json.workspace = true
 tracing.workspace = true

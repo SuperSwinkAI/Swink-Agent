@@ -30,7 +30,7 @@ use tracing::{debug, warn};
 
 use swink_agent::{
     AgentContext, AgentMessage, AssistantMessageEvent, ContentBlock, Cost, LlmMessage, ModelSpec,
-    ServingOptionSupport, StopReason, StreamFn, StreamOptions, Usage,
+    SecretString, ServingOptionSupport, StopReason, StreamFn, StreamOptions, Usage,
 };
 
 use swink_agent::stream_assembly::{BlockAccumulator, StreamFinalize, finalize_blocks};
@@ -271,8 +271,8 @@ pub struct BedrockStreamFn {
     base_url: String,
     region: String,
     access_key_id: String,
-    secret_access_key: String,
-    session_token: Option<String>,
+    secret_access_key: SecretString,
+    session_token: Option<SecretString>,
     client: Client,
 }
 
@@ -285,14 +285,13 @@ impl BedrockStreamFn {
         session_token: Option<String>,
     ) -> Self {
         let region = region.into();
-        Self {
-            base_url: format!("https://bedrock-runtime.{region}.amazonaws.com"),
+        Self::new_with_base_url(
+            format!("https://bedrock-runtime.{region}.amazonaws.com"),
             region,
-            access_key_id: access_key_id.into(),
-            secret_access_key: secret_access_key.into(),
+            access_key_id,
+            secret_access_key,
             session_token,
-            client: crate::base::adapter_http_client(),
-        }
+        )
     }
 
     #[must_use]
@@ -303,13 +302,15 @@ impl BedrockStreamFn {
         secret_access_key: impl Into<String>,
         session_token: Option<String>,
     ) -> Self {
+        let base_url = base_url.into().trim_end_matches('/').to_string();
+        let client = crate::base::adapter_http_client(&base_url);
         Self {
-            base_url: base_url.into().trim_end_matches('/').to_string(),
+            base_url,
             region: region.into(),
             access_key_id: access_key_id.into(),
-            secret_access_key: secret_access_key.into(),
-            session_token,
-            client: crate::base::adapter_http_client(),
+            secret_access_key: secret_access_key.into().into(),
+            session_token: session_token.map(Into::into),
+            client,
         }
     }
 }
@@ -681,9 +682,11 @@ fn classify_bedrock_exception(exc_type: &str, payload: &str) -> AssistantMessage
         "throttlingexception" | "toomanyrequestsexception"
     ) {
         AssistantMessageEvent::error_throttled(format!("Bedrock throttled: {payload}"))
+    } else if exception_name == "accessdeniedexception" {
+        AssistantMessageEvent::error_auth(format!("Bedrock auth error ({exc_type})"))
     } else if matches!(
         exception_name.as_str(),
-        "accessdeniedexception" | "validationexception" | "resourcenotfoundexception"
+        "validationexception" | "resourcenotfoundexception"
     ) {
         AssistantMessageEvent::error_auth(format!("Bedrock client error ({exc_type}): {payload}"))
     } else if matches!(
@@ -998,8 +1001,8 @@ impl BedrockStreamFn {
     ) -> Result<(), AssistantMessageEvent> {
         let credentials = Credentials::new(
             self.access_key_id.clone(),
-            self.secret_access_key.clone(),
-            self.session_token.clone(),
+            self.secret_access_key.to_string(),
+            self.session_token.as_deref().map(str::to_owned),
             None,
             "swink-agent-bedrock",
         );
@@ -1056,11 +1059,12 @@ impl BedrockStreamFn {
                     "Bedrock signed header name error: {e}"
                 ))
             })?;
-            let value = HttpHeaderValue::from_str(header.value()).map_err(|e| {
-                AssistantMessageEvent::error_network(format!(
-                    "Bedrock signed header value error: {e}"
-                ))
-            })?;
+            let value = HttpHeaderValue::try_from(crate::base::AuthHeader(header.value()))
+                .map_err(|e| {
+                    AssistantMessageEvent::error_network(format!(
+                        "Bedrock signed header value error: {e}"
+                    ))
+                })?;
             request.headers_mut().insert(name, value);
         }
         Ok(())

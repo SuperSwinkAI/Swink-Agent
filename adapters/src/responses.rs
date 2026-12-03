@@ -343,6 +343,8 @@ struct OutputItem {
 #[derive(Deserialize)]
 struct ResponseObject {
     #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
     usage: Option<ResponsesUsage>,
     #[serde(default)]
     incomplete_details: Option<IncompleteDetails>,
@@ -504,6 +506,11 @@ impl ResponsesState {
     fn on_event(&mut self, event_type: &str, payload: &StreamPayload, provider: &str) -> SseAction {
         let mut events = Vec::new();
         match event_type {
+            "response.created" => {
+                if let Some(model_id) = payload.response.as_ref().and_then(|r| r.model.clone()) {
+                    events.push(AssistantMessageEvent::ModelServed { model_id });
+                }
+            }
             "response.output_item.added" => {
                 if let Some(item) = &payload.item
                     && item.r#type == "function_call"
@@ -810,10 +817,7 @@ impl ResponsesAdapterShell {
         // headers override the default `Authorization`, and per-request
         // headers override static ones — one value per name throughout.
         request
-            .header(
-                reqwest::header::AUTHORIZATION,
-                format!("Bearer {}", self.api_key(options)),
-            )
+            .bearer_auth(self.api_key(options))
             .headers(self.base.headers.clone())
             .headers(per_request.clone())
     }

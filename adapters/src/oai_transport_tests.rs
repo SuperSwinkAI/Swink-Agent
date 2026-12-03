@@ -84,8 +84,16 @@ fn oai_body_invalid_api_key_is_auth() {
     )
     .expect("expected classification");
     match event {
-        AssistantMessageEvent::Error { error_kind, .. } => {
+        AssistantMessageEvent::Error {
+            error_kind,
+            error_message,
+            ..
+        } => {
             assert_eq!(error_kind, Some(swink_agent::StreamErrorKind::Auth));
+            assert_eq!(
+                error_message,
+                "OpenAI auth error (HTTP 400): invalid_api_key"
+            );
         }
         other => panic!("expected Error, got {other:?}"),
     }
@@ -104,4 +112,20 @@ fn custom_chat_path_is_used() {
         shell.chat_completions_url(),
         "https://example.openai.azure.com/openai/deployments/gpt-4/chat/completions"
     );
+}
+
+#[test]
+fn authorization_header_is_sensitive() {
+    let shell = OaiAdapterShell::new_with_path("Azure", "https://example.com", "key", "/chat");
+    let request = shell
+        .authorize(
+            shell.base.client.post("https://example.com"),
+            &StreamOptions::default().with_api_key("per-call"),
+        )
+        .build()
+        .unwrap();
+    let value = &request.headers()[reqwest::header::AUTHORIZATION];
+
+    assert_eq!(value, "Bearer per-call");
+    assert!(value.is_sensitive());
 }

@@ -587,7 +587,7 @@ pub struct StreamOptions {
     /// Provider-side session identifier for caching (optional).
     pub session_id: Option<String>,
     /// Dynamically resolved API key for this specific request (optional).
-    pub api_key: Option<String>,
+    pub api_key: Option<crate::SecretString>,
     /// Preferred transport protocol.
     pub transport: StreamTransport,
     /// Provider-agnostic caching configuration.
@@ -626,7 +626,7 @@ impl StreamOptions {
     /// Set a dynamically resolved API key for this specific request.
     #[must_use]
     pub fn with_api_key(mut self, api_key: impl Into<String>) -> Self {
-        self.api_key = Some(api_key.into());
+        self.api_key = Some(api_key.into().into());
         self
     }
 
@@ -672,7 +672,7 @@ impl std::fmt::Debug for StreamOptions {
             .field("temperature", &self.temperature)
             .field("max_tokens", &self.max_tokens)
             .field("session_id", &self.session_id)
-            .field("api_key", &self.api_key.as_ref().map(|_| "[REDACTED]"))
+            .field("api_key", &self.api_key)
             .field("transport", &self.transport)
             .field("cache_strategy", &self.cache_strategy)
             .field(
@@ -700,6 +700,9 @@ impl std::fmt::Debug for StreamOptions {
 pub enum AssistantMessageEvent {
     /// The stream has opened.
     Start,
+
+    /// The provider named the model serving this response.
+    ModelServed { model_id: String },
 
     /// A new text content block is starting at `content_index`.
     TextStart { content_index: usize },
@@ -1237,6 +1240,7 @@ pub fn accumulate_message(
     // its matching `*End` event). Finalization (on `Done`) fails if any block
     // is still open, preventing silently-corrupt assistant messages.
     let mut open_blocks: Vec<bool> = Vec::new();
+    let mut served_model_id: Option<String> = None;
     let mut stop_reason: Option<StopReason> = None;
     let mut usage: Option<Usage> = None;
     let mut cost: Option<Cost> = None;
@@ -1286,6 +1290,7 @@ pub fn accumulate_message(
                     return Err("Start event after terminal event".into());
                 }
             }
+            AssistantMessageEvent::ModelServed { .. } => {}
         }
 
         match event {
@@ -1296,6 +1301,8 @@ pub fn accumulate_message(
                 saw_start = true;
                 content = Some(Vec::new());
             }
+
+            AssistantMessageEvent::ModelServed { model_id } => served_model_id = Some(model_id),
 
             AssistantMessageEvent::TextStart { content_index } => {
                 let blocks = content.as_mut().ok_or("TextStart before Start")?;
@@ -1542,6 +1549,7 @@ pub fn accumulate_message(
         content,
         provider: provider.to_owned(),
         model_id: model_id.to_owned(),
+        served_model_id,
         usage: usage.unwrap_or_default(),
         cost: cost.unwrap_or_default(),
         stop_reason,

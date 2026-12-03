@@ -610,6 +610,10 @@ impl RetryStrategy for SharedRetryStrategy {
         self.0.delay(attempt)
     }
 
+    fn max_retry_after(&self) -> std::time::Duration {
+        self.0.max_retry_after()
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }

@@ -175,8 +175,11 @@ async fn adapter_http_client_times_out_between_body_reads() {
         }
     });
 
-    let client =
-        adapter_http_client_with_timeouts(Duration::from_secs(1), Duration::from_millis(50));
+    let client = adapter_http_client_with_timeouts(
+        &format!("http://{addr}"),
+        Duration::from_secs(1),
+        Duration::from_millis(50),
+    );
     let response = client
         .get(format!("http://{addr}/"))
         .send()
@@ -203,5 +206,23 @@ fn local_read_timeout_exceeds_hosted_default() {
 #[cfg(feature = "ollama")]
 #[test]
 fn local_adapter_http_client_builds() {
-    let _client = local_adapter_http_client();
+    let _client = local_adapter_http_client("http://localhost:11434");
+}
+
+#[test]
+fn only_loopback_endpoints_skip_the_proxy() {
+    for url in [
+        "http://localhost:11434",
+        "http://127.0.0.1:8080/v1",
+        "http://[::1]:1234",
+    ] {
+        assert!(is_loopback(url), "{url}");
+    }
+    for url in [
+        "https://api.openai.com",
+        "http://192.168.1.5:8080",
+        "http://localhost.example.com",
+    ] {
+        assert!(!is_loopback(url), "{url}");
+    }
 }

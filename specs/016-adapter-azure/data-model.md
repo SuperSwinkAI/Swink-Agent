@@ -10,7 +10,7 @@ Authentication credential for Azure OpenAI.
 
 | Field | Type | Notes |
 |---|---|---|
-| (variant) | `ApiKey(String)` | API key passed via `api-key` header |
+| (variant) | `ApiKey(SecretString)` | API key passed via `api-key` header |
 | (variant) | `EntraId { tenant_id, client_id, client_secret }` | All `String`. OAuth2 client credentials flow |
 
 **Relationships**: Owned by `AzureStreamFn`. Determines auth header strategy.

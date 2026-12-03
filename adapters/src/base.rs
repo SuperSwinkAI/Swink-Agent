@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use swink_agent::SecretString;
 use tokio_util::sync::CancellationToken;
 
 const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
@@ -49,7 +50,7 @@ const LOCAL_READ_TIMEOUT: Duration = Duration::from_secs(600);
 #[allow(dead_code)]
 pub struct AdapterBase {
     pub base_url: String,
-    pub api_key: String,
+    pub api_key: SecretString,
     pub client: reqwest::Client,
     /// Static headers sent on every request this adapter issues.
     ///
@@ -67,10 +68,12 @@ pub struct AdapterBase {
 impl AdapterBase {
     #[allow(dead_code)]
     pub fn new(base_url: impl Into<String>, api_key: impl Into<String>) -> Self {
+        let base_url = base_url.into().trim_end_matches('/').to_string();
+        let client = adapter_http_client(&base_url);
         Self {
-            base_url: base_url.into().trim_end_matches('/').to_string(),
-            api_key: api_key.into(),
-            client: adapter_http_client(),
+            base_url,
+            api_key: api_key.into().into(),
+            client,
             headers: reqwest::header::HeaderMap::new(),
         }
     }
@@ -81,8 +84,9 @@ impl AdapterBase {
     pub fn with_header(
         mut self,
         name: reqwest::header::HeaderName,
-        value: reqwest::header::HeaderValue,
+        mut value: reqwest::header::HeaderValue,
     ) -> Self {
+        value.set_sensitive(true);
         self.headers.insert(name, value);
         self
     }
@@ -102,6 +106,20 @@ impl std::fmt::Debug for AdapterBase {
             .field("api_key", &"[REDACTED]")
             .field("headers", &header_names)
             .finish_non_exhaustive()
+    }
+}
+
+/// The value of an authentication header, marked sensitive.
+#[allow(dead_code)]
+pub(crate) struct AuthHeader<'a>(pub(crate) &'a str);
+
+impl TryFrom<AuthHeader<'_>> for reqwest::header::HeaderValue {
+    type Error = reqwest::header::InvalidHeaderValue;
+
+    fn try_from(header: AuthHeader<'_>) -> Result<Self, Self::Error> {
+        let mut value = Self::from_str(header.0)?;
+        value.set_sensitive(true);
+        Ok(value)
     }
 }
 
@@ -233,8 +251,21 @@ pub fn ensure_default_crypto_provider() {
 /// valid response can run for minutes. Connect and per-read timeouts still keep
 /// dead sockets from pinning a turn forever.
 #[must_use]
-pub(crate) fn adapter_http_client() -> reqwest::Client {
-    adapter_http_client_with_timeouts(DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT)
+pub(crate) fn adapter_http_client(base_url: &str) -> reqwest::Client {
+    adapter_http_client_with_timeouts(base_url, DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT)
+}
+
+/// Whether `base_url` points at this machine, which no proxy can reach.
+fn is_loopback(base_url: &str) -> bool {
+    reqwest::Url::parse(base_url).is_ok_and(|url| {
+        url.host_str().is_some_and(|host| {
+            host == "localhost"
+                || host
+                    .trim_matches(['[', ']'])
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+        })
+    })
 }
 
 /// Build the HTTP client used by local-inference adapters (e.g. Ollama).
@@ -244,18 +275,23 @@ pub(crate) fn adapter_http_client() -> reqwest::Client {
 /// cold-load or long prompt prefill does not trip the hosted-provider default.
 #[cfg(feature = "ollama")]
 #[must_use]
-pub(crate) fn local_adapter_http_client() -> reqwest::Client {
-    adapter_http_client_with_timeouts(DEFAULT_CONNECT_TIMEOUT, LOCAL_READ_TIMEOUT)
+pub(crate) fn local_adapter_http_client(base_url: &str) -> reqwest::Client {
+    adapter_http_client_with_timeouts(base_url, DEFAULT_CONNECT_TIMEOUT, LOCAL_READ_TIMEOUT)
 }
 
 pub(crate) fn adapter_http_client_with_timeouts(
+    base_url: &str,
     connect_timeout: Duration,
     read_timeout: Duration,
 ) -> reqwest::Client {
     ensure_default_crypto_provider();
-    reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder()
         .connect_timeout(connect_timeout)
-        .read_timeout(read_timeout)
+        .read_timeout(read_timeout);
+    if is_loopback(base_url) {
+        builder = builder.no_proxy();
+    }
+    builder
         .build()
         .expect("adapter HTTP client builder should be valid")
 }

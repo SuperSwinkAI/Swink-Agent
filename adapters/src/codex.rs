@@ -172,7 +172,8 @@ pub struct CodexStreamFn {
 
 impl CodexStreamFn {
     /// Build against [`CODEX_BASE_URL`], resolving the OAuth credential under
-    /// [`DEFAULT_CREDENTIAL_KEY`] through `resolver` on every request. Hosts
+    /// [`DEFAULT_CREDENTIAL_KEY`] through `resolver` on every request that
+    /// carries no [`StreamOptions::api_key`] (a ChatGPT access token). Hosts
     /// that own a credential namespace rename the key with
     /// [`with_credential_key`](Self::with_credential_key).
     ///
@@ -315,6 +316,9 @@ impl StreamFn for CodexStreamFn {
                     &cancellation_token,
                     "Codex credential resolution cancelled",
                     async {
+                        if let Some(key) = &options.api_key {
+                            return Ok(key.to_string());
+                        }
                         match resolver.resolve(&key).await {
                             Ok(
                                 ResolvedCredential::OAuth2AccessToken(token)

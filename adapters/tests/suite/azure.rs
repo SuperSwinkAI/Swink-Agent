@@ -1224,6 +1224,7 @@ async fn entra_id_token_endpoint_auth_failure_is_terminal() {
                 error_message.contains("token endpoint auth error"),
                 "error message should mention auth classification: {error_message}"
             );
+            assert!(!error_message.contains("invalid_client"));
         }
         _ => unreachable!(),
     }
@@ -1274,10 +1275,8 @@ async fn entra_id_token_endpoint_configuration_4xx_is_auth_failure() {
                 error_message.contains("token endpoint auth error"),
                 "error message should mention auth classification: {error_message}"
             );
-            assert!(
-                error_message.contains("tenant not found"),
-                "error message should preserve token endpoint diagnostics: {error_message}"
-            );
+            assert!(error_message.contains("HTTP 404"));
+            assert!(!error_message.contains("tenant not found"));
         }
         _ => unreachable!(),
     }

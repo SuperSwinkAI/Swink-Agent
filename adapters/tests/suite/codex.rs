@@ -230,6 +230,29 @@ async fn sends_bearer_account_id_beta_originator_and_a_fresh_session_id() {
     assert!(!body["instructions"].as_str().unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn a_per_call_key_is_used_instead_of_the_resolver() {
+    let token = jwt_with_account("leased");
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/responses"))
+        .and(header("authorization", format!("Bearer {token}").as_str()))
+        .and(header("chatgpt-account-id", "leased"))
+        .respond_with(sse_response(&completed_body()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let resolver = StaticResolver::token(&jwt_with_account("stored"));
+    let stream_fn = CodexStreamFn::new(resolver.clone(), "superswink")
+        .unwrap()
+        .with_base_url(server.uri());
+
+    let events = collect(&stream_fn, StreamOptions::default().with_api_key(token)).await;
+
+    assert_eq!(event_name(events.last().unwrap()), "Done", "{events:?}");
+    assert_eq!(resolver.calls(), 0);
+}
+
 /// The host owns the credential namespace: the key it names is the key the
 /// resolver is asked for, verbatim, and the default is the documented
 /// constant. Removing `with_credential_key` broke SuperSwink-Core (#1300).

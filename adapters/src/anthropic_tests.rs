@@ -21,6 +21,7 @@ fn cache_strategy_none_no_markers() {
         tools,
         temperature: None,
         thinking: None,
+        output_config: None,
     };
 
     let json = serde_json::to_value(&request).unwrap();
@@ -67,6 +68,7 @@ fn cache_strategy_auto_anthropic_markers() {
         tools,
         temperature: None,
         thinking: None,
+        output_config: None,
     };
 
     let json = serde_json::to_value(&request).unwrap();
@@ -99,6 +101,7 @@ fn new_state() -> SseStreamState {
         provider_blocks: HashMap::new(),
         usage: Usage::default(),
         stop_reason: None,
+        refusal: None,
     }
 }
 
@@ -111,6 +114,20 @@ fn process(
     let mut done = false;
     let events = process_sse_event(event_type, data, state, &mut done);
     (events, done)
+}
+
+#[test]
+fn message_start_reports_the_served_model() {
+    let (events, _) = process(
+        "message_start",
+        r#"{"message":{"model":"claude-haiku-4-5-20251001","usage":{"input_tokens":3}}}"#,
+        &mut new_state(),
+    );
+
+    assert!(matches!(
+        events.as_slice(),
+        [AssistantMessageEvent::ModelServed { model_id }] if model_id == "claude-haiku-4-5-20251001"
+    ));
 }
 
 #[test]
@@ -732,4 +749,182 @@ fn convert_messages_sanitized_tool_use_becomes_empty_object_input() {
         block["input"]
     );
     assert_eq!(block["input"].as_object().unwrap().len(), 0);
+}
+
+fn controls(model_id: &str, level: ThinkingLevel, temperature: Option<f64>) -> Value {
+    let model = ModelSpec::new("anthropic", model_id).with_thinking_level(level);
+    let c = request_controls(&model, 16_000, temperature);
+    serde_json::json!({
+        "thinking": c.thinking,
+        "output_config": c.output_config,
+        "temperature": c.temperature,
+    })
+}
+
+#[test]
+fn a_pre_4_6_model_keeps_the_thinking_budget() {
+    let c = controls("claude-haiku-4-5-20251001", ThinkingLevel::High, Some(0.2));
+    assert_eq!(c["thinking"]["type"], "enabled");
+    assert_eq!(c["thinking"]["budget_tokens"], 10_000);
+    assert!(c["output_config"].is_null());
+    assert!(c["temperature"].is_null());
+}
+
+#[test]
+fn a_pre_4_6_model_with_thinking_off_keeps_its_temperature() {
+    let c = controls("claude-3-7-sonnet-20250219", ThinkingLevel::Off, Some(0.2));
+    assert!(c["thinking"].is_null());
+    assert_eq!(c["temperature"], 0.2);
+}
+
+#[test]
+fn current_models_think_adaptively_with_an_effort_and_never_send_a_budget() {
+    for id in [
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+        "claude-fable-5-2",
+        "claude-opus-5",
+        "claude-sonnet-5",
+        "claude-fable-5-1",
+        "us.anthropic.claude-opus-4-8-v1",
+    ] {
+        let c = controls(id, ThinkingLevel::ExtraHigh, Some(0.7));
+        assert_eq!(
+            c["thinking"],
+            serde_json::json!({"type": "adaptive"}),
+            "{id}"
+        );
+        assert_eq!(c["output_config"]["effort"], "xhigh", "{id}");
+        assert!(c["temperature"].is_null(), "{id}");
+    }
+}
+
+#[test]
+fn thinking_levels_map_to_efforts() {
+    for (level, effort) in [
+        (ThinkingLevel::Minimal, "low"),
+        (ThinkingLevel::Low, "low"),
+        (ThinkingLevel::Medium, "medium"),
+        (ThinkingLevel::High, "high"),
+        (ThinkingLevel::ExtraHigh, "xhigh"),
+    ] {
+        assert_eq!(
+            controls("claude-sonnet-5-5", level, None)["output_config"]["effort"],
+            effort
+        );
+    }
+}
+
+#[test]
+fn a_4_6_model_has_no_xhigh_effort_and_keeps_its_temperature_with_thinking_off() {
+    let c = controls("claude-sonnet-4-6", ThinkingLevel::ExtraHigh, None);
+    assert_eq!(c["thinking"], serde_json::json!({"type": "adaptive"}));
+    assert_eq!(c["output_config"]["effort"], "high");
+    let off = controls("claude-opus-4-6", ThinkingLevel::Off, Some(0.3));
+    assert!(off["thinking"].is_null());
+    assert_eq!(off["temperature"], 0.3);
+}
+
+#[test]
+fn thinking_off_omits_thinking_at_low_effort_where_it_cannot_be_disabled() {
+    for id in [
+        "claude-opus-5-5",
+        "claude-fable-5-2",
+        "claude-mythos-5-2",
+        "claude-fable-5",
+    ] {
+        let c = controls(id, ThinkingLevel::Off, Some(0.5));
+        assert!(c["thinking"].is_null(), "{id}");
+        assert_eq!(c["output_config"]["effort"], "low", "{id}");
+        assert!(c["temperature"].is_null(), "{id}");
+    }
+}
+
+#[test]
+fn thinking_off_on_sonnet_5_5_runs_between_tools() {
+    let c = controls("claude-sonnet-5-5", ThinkingLevel::Off, Some(0.5));
+    assert_eq!(c["thinking"], serde_json::json!({"type": "between_tools"}));
+    assert!(c["output_config"].is_null());
+    assert!(c["temperature"].is_null());
+}
+
+#[test]
+fn thinking_off_disables_thinking_where_the_model_accepts_it() {
+    for id in [
+        "claude-haiku-5-5",
+        "claude-opus-5",
+        "claude-sonnet-5",
+        "claude-opus-4-7",
+    ] {
+        let c = controls(id, ThinkingLevel::Off, Some(0.5));
+        assert_eq!(
+            c["thinking"],
+            serde_json::json!({"type": "disabled"}),
+            "{id}"
+        );
+        assert!(c["output_config"].is_null(), "{id}");
+        assert!(c["temperature"].is_null(), "{id}");
+    }
+}
+
+#[test]
+fn a_refusal_ends_as_a_content_filter_error_naming_its_category() {
+    let mut state = new_state();
+    process(
+        "message_delta",
+        r#"{"delta":{"stop_reason":"refusal","stop_details":{"type":"refusal","category":"cyber","explanation":null}},"usage":{"output_tokens":3}}"#,
+        &mut state,
+    );
+    let (events, done) = process("message_stop", r"{}", &mut state);
+    assert!(done);
+    let error = events
+        .iter()
+        .find_map(|event| match event {
+            AssistantMessageEvent::Error {
+                error_message,
+                error_kind,
+                ..
+            } => Some((error_message.clone(), *error_kind)),
+            _ => None,
+        })
+        .expect("a refusal is an error, not a completed message");
+    assert!(error.0.contains("cyber"), "{}", error.0);
+    assert_eq!(error.1, Some(swink_agent::StreamErrorKind::ContentFiltered));
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, AssistantMessageEvent::Done { .. }))
+    );
+}
+
+#[test]
+fn a_request_without_max_tokens_leaves_room_for_adaptive_thinking() {
+    for id in ["claude-sonnet-5-5", "claude-opus-5-5", "claude-sonnet-4-6"] {
+        assert_eq!(default_max_tokens(id), 64_000, "{id}");
+    }
+    assert_eq!(default_max_tokens("claude-haiku-4-5-20251001"), 4096);
+}
+
+#[test]
+fn a_stream_auth_error_leaves_out_the_provider_message() {
+    let mut state = new_state();
+    let (events, done) = process(
+        "error",
+        r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key sk-secret"}}"#,
+        &mut state,
+    );
+
+    assert!(done);
+    match events.last() {
+        Some(AssistantMessageEvent::Error {
+            error_kind,
+            error_message,
+            ..
+        }) => {
+            assert_eq!(*error_kind, Some(swink_agent::StreamErrorKind::Auth));
+            assert_eq!(error_message, "Anthropic auth error: authentication_error");
+        }
+        other => panic!("expected Error, got {other:?}"),
+    }
 }

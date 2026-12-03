@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use swink_agent::{
-    AgentContext, AssistantMessageEvent, Cost, LlmMessage, ModelSpec, StopReason, StreamErrorKind,
-    StreamFn, StreamOptions, Usage,
+    AgentContext, AssistantMessageEvent, Cost, LlmMessage, ModelSpec, SecretString, StopReason,
+    StreamErrorKind, StreamFn, StreamOptions, Usage,
 };
 
 use crate::classify::error_event_from_status;
@@ -106,7 +106,7 @@ enum SseEventData {
 /// values.
 pub struct ProxyStreamFn {
     base_url: String,
-    bearer_token: String,
+    bearer_token: SecretString,
     client: Client,
 }
 
@@ -119,10 +119,12 @@ impl ProxyStreamFn {
     /// * `bearer_token` - Bearer token for authentication.
     #[must_use]
     pub fn new(base_url: impl Into<String>, bearer_token: impl Into<String>) -> Self {
+        let base_url = base_url.into().trim_end_matches('/').to_string();
+        let client = crate::base::adapter_http_client(&base_url);
         Self {
-            base_url: base_url.into().trim_end_matches('/').to_string(),
-            bearer_token: bearer_token.into(),
-            client: crate::base::adapter_http_client(),
+            base_url,
+            bearer_token: bearer_token.into().into(),
+            client,
         }
     }
 

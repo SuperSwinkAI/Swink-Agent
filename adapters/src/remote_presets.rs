@@ -216,7 +216,7 @@ pub fn build_connection_from_preset(
     };
     let stream_fn: Arc<dyn StreamFn> = match provider_key {
         #[cfg(feature = "anthropic")]
-        "anthropic" => Arc::new(AnthropicStreamFn::new(resolved_base_url()?, &api_key)),
+        "anthropic" => Arc::new(AnthropicStreamFn::new(resolved_base_url()?, api_key)),
         #[cfg(feature = "openai")]
         "openai" => {
             // The catalog's `openai` provider is OpenAI proper (Responses), but
@@ -231,26 +231,24 @@ pub fn build_connection_from_preset(
             Arc::new(OpenAiStreamFn::new_for_wire(
                 wire,
                 resolved_base_url()?,
-                &api_key,
+                api_key,
             ))
         }
         #[cfg(feature = "gemini")]
         "google" => Arc::new(GeminiStreamFn::new(
             resolved_base_url()?,
-            &api_key,
+            api_key,
             preset.api_version.clone().unwrap_or(ApiVersion::V1beta),
         )),
         #[cfg(feature = "azure")]
-        #[allow(clippy::redundant_clone)]
-        // Clone needed when multiple adapter features enabled
         "azure" => Arc::new(AzureStreamFn::new(
             resolved_base_url()?,
-            AzureAuth::ApiKey(api_key.clone()),
+            AzureAuth::ApiKey(api_key.into()),
         )),
         #[cfg(feature = "xai")]
-        "xai" => Arc::new(XAiStreamFn::new(resolved_base_url()?, &api_key)),
+        "xai" => Arc::new(XAiStreamFn::new(resolved_base_url()?, api_key)),
         #[cfg(feature = "mistral")]
-        "mistral" => Arc::new(MistralStreamFn::new(resolved_base_url()?, &api_key)),
+        "mistral" => Arc::new(MistralStreamFn::new(resolved_base_url()?, api_key)),
         #[cfg(feature = "codex")]
         "codex" => {
             let mut codex = CodexStreamFn::from_env().map_err(|e| {

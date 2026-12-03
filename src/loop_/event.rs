@@ -67,6 +67,14 @@ pub enum AgentEvent {
     /// Emitted once when the loop exits, carrying the final message context.
     AgentEnd { messages: Arc<Vec<AgentMessage>> },
 
+    /// A policy stopped the loop. Emitted before [`AgentEvent::AgentEnd`],
+    /// naming the slot, the policy and its reason.
+    PolicyStopped {
+        slot: crate::policy::PolicySlot,
+        policy: String,
+        reason: String,
+    },
+
     /// Emitted at the beginning of each assistant turn.
     TurnStart,
 

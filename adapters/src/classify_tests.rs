@@ -134,7 +134,7 @@ fn error_event_401_is_auth() {
         } => {
             assert!(error_message.contains("TestProvider"));
             assert!(error_message.contains("401"));
-            assert!(error_message.contains("bad key"));
+            assert!(!error_message.contains("bad key"));
             assert_eq!(error_kind, Some(swink_agent::StreamErrorKind::Auth));
         }
         other => panic!("expected Error, got {other:?}"),

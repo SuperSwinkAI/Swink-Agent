@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-03
+
+Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2, and an event for policy stops. Minor bump because `AgentEvent` gains a variant and it is not `#[non_exhaustive]`.
+
+### Added
+- `swink-agent`: `AgentEvent::PolicyStopped { slot, policy, reason }`, emitted before `AgentEnd` when a `PreTurn`, `PostTurn` or `PostLoop` policy stops the loop, and `PolicySlot`. A host no longer has to wrap a policy to learn that it stopped the loop. **Breaking:** an exhaustive `match` on `AgentEvent` needs an arm.
+- Catalog: `claude-opus-5-5` (`opus_55`), `claude-sonnet-5-5` (`sonnet_55`), `claude-haiku-5-5` (`haiku_55`) and `claude-fable-5-2` (`fable_52`): 1M context, 128K output. Haiku 5.5 carries its base price tier (prompts up to 100K tokens). Bedrock presets are unchanged.
+- `swink-agent`: `SecretString`, a string whose memory is zeroed on drop and whose `Debug` output is redacted.
+- `swink-agent`: `AssistantMessageEvent::ModelServed` and `AssistantMessage.served_model_id`, the model the provider says it served. The Anthropic, OpenAI (and compatible), Azure, Mistral, xAI and Gemini adapters report it. `model_id` stays the requested model, which pricing uses.
+- `swink-agent`: `RetryStrategy::max_retry_after`, one minute by default and `max_delay` for `DefaultRetryStrategy`.
+
+### Changed
+- `adapters` (`anthropic`): a request without `max_tokens` to a model from the 4.6 generation on asks for up to 64,000 output tokens instead of 4096, because thinking counts towards the limit. Older models keep 4096.
+- `adapters` (`anthropic`): `claude-sonnet-4-6` and `claude-opus-4-6` move from thinking budgets to adaptive thinking; `thinking_budgets` is ignored from 4.6 on.
+- `swink-agent`, `adapters`: provider keys are held as `SecretString` (#1440). **Breaking:** `StreamOptions.api_key` is `Option<SecretString>`, and `AzureAuth::ApiKey` and `AzureAuth::EntraId.client_secret` take one. `with_api_key` and the adapter constructors still take `&str` or `String`. Copies inside the HTTP client are not zeroed.
+- `adapters`: authentication headers are marked sensitive, and authentication errors no longer include the provider's response body (Bedrock validation and not-found errors, which share the kind, still do).
+- `swink-agent`: a provider's `Retry-After` is capped at `RetryStrategy::max_retry_after`.
+- `adapters` (`codex`): a per-call `StreamOptions.api_key` is used instead of the credential resolver. It must be a ChatGPT access token.
+- `adapters`: requests to a loopback endpoint no longer go through the proxy set in the environment.
+- Dependencies: `jsonschema` 0.63, `minijinja` 3.1.
+
+### Fixed
+- `adapters` (`anthropic`): models from the 4.6 generation on get adaptive thinking with `output_config.effort` mapped from the thinking level (`minimal`/`low` → `low`, `medium`, `high`, `extra_high` → `xhigh`, or `high` on 4.6) and no `budget_tokens`; from 4.7 on, no `temperature`. `claude-opus-5`, `claude-sonnet-5` and `claude-fable-5-1` rejected the budget form with HTTP 400. Thinking off follows each model: omitted at `low` effort on Opus 5.5 and the Fable and Mythos models (thinking cannot be disabled there), `between_tools` on Sonnet 5.5, `disabled` on the others, and omitted on 4.6. Models before 4.6 keep the budget form.
+- `adapters` (`anthropic`): a response with `stop_reason: "refusal"` ends as a `ContentFiltered` error naming the refusal category, instead of a completed (often empty) message.
+- `swink-agent`: cancelling a run during the wait before a retry ends it at once instead of after the wait.
+- `swink-agent`: the assistant message of a failed step keeps the `error_kind` of the stream error.
+- `swink-agent`: the loop logs the kind of a stream error, not its message, which can hold the provider's response body.
+
 ## [0.15.0] - 2026-11-29
 
 Over-engineering audit (#1454): about 5.7k lines of dead, duplicated or speculative code removed. Minor bump because public API and Cargo features are removed.

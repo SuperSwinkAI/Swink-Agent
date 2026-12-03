@@ -166,7 +166,8 @@ When the provider stops mid-response because it hit the output token limit and t
 - **FR-013c**: Emergency overflow recovery MUST be independent of the `RetryStrategy` — it has its own single-retry limit and does not consume retry attempts.
 - **FR-013d**: Emergency overflow recovery MUST skip the retry if neither transformer reports compaction (both return `None`) — the error MUST be surfaced immediately.
 - **FR-014**: When the provider returns stop reason "length" with incomplete tool calls, the loop MUST replace each incomplete tool call with an error result and continue.
-- **FR-015**: Cancellation via the cancellation token MUST cause the loop to exit cleanly with an aborted stop reason.
+- **FR-015**: Cancellation via the cancellation token MUST cause the loop to exit cleanly with an aborted stop reason, including while the loop waits to retry.
+- **FR-015a**: A provider-supplied retry delay MUST be capped at the retry strategy's maximum.
 - **FR-016**: The convert-to-LLM function MUST be able to filter messages by returning nothing for messages that should not reach the provider.
 
 ### Key Entities

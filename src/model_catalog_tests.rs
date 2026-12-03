@@ -225,6 +225,7 @@ fn message(model_id: &str, usage: Usage, cost: Cost) -> AssistantMessage {
         content: vec![],
         provider: "anthropic".to_string(),
         model_id: model_id.to_string(),
+        served_model_id: None,
         usage,
         cost,
         stop_reason: crate::types::StopReason::Stop,
@@ -817,4 +818,29 @@ fn reasoning_levels_parse_from_toml() {
             ThinkingLevel::ExtraHigh
         ]))
     );
+}
+
+#[test]
+fn the_claude_5_5_and_fable_5_2_presets_carry_their_limits_and_prices() {
+    for (model_id, preset_id, input, output, cache_read) in [
+        ("claude-opus-5-5", "opus_55", 4.0, 20.0, 0.20),
+        ("claude-sonnet-5-5", "sonnet_55", 2.0, 10.0, 0.10),
+        ("claude-haiku-5-5", "haiku_55", 0.10, 0.50, 0.01),
+        ("claude-fable-5-2", "fable_52", 8.0, 40.0, 0.20),
+    ] {
+        let preset = model_catalog()
+            .find_preset_by_model_id(model_id)
+            .unwrap_or_else(|| panic!("{model_id} is in the catalog"));
+        assert_eq!(preset.preset_id, preset_id);
+        assert_eq!(preset.provider_key, "anthropic");
+        assert_eq!(preset.context_window_tokens, Some(1_000_000), "{model_id}");
+        assert_eq!(preset.max_output_tokens, Some(131_072), "{model_id}");
+        assert_eq!(preset.cost_per_million_input, Some(input), "{model_id}");
+        assert_eq!(preset.cost_per_million_output, Some(output), "{model_id}");
+        assert_eq!(
+            preset.cost_per_million_cache_read,
+            Some(cache_read),
+            "{model_id}"
+        );
+    }
 }

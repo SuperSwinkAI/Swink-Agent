@@ -335,3 +335,9 @@ Setup → Foundational → US1 → US2 → US3
 - Test helpers (`MockStreamFn`, `MockTool`, etc.) live in `tests/common/mod.rs`
 - Commit after each task or logical group
 - Stop at any checkpoint to validate story independently
+
+## Retry wait and stream errors (0.16.0)
+
+- [x] Cancellation ends the retry wait, and `Retry-After` is capped (FR-015, FR-015a). Evidence: `cancelling_during_the_retry_wait_aborts_the_run`, `a_provider_retry_after_is_capped_at_the_strategy_maximum`.
+- [x] A failed step keeps its `error_kind`. Evidence: `a_failed_step_keeps_the_kind_of_its_stream_error`.
+- [x] `AssistantMessage.served_model_id`. Evidence: `a_served_model_is_kept_apart_from_the_requested_one`.

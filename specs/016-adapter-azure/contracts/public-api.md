@@ -14,12 +14,12 @@ pub use azure::AzureAuth;
 #[derive(Clone)]
 pub enum AzureAuth {
     /// API key authentication via `api-key` header.
-    ApiKey(String),
+    ApiKey(SecretString),
     /// Azure AD / Entra ID via OAuth2 client credentials flow.
     EntraId {
         tenant_id: String,
         client_id: String,
-        client_secret: String,
+        client_secret: SecretString,
     },
 }
 ```
