@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `swink-agent` (`hot-reload`): `ToolWatcher` handles every tool file that changed, not only the first one, and no longer misses some deletions.
+
+### Changed
+- Dependencies: `notify` 9.
+
 ## [0.16.0] - 2026-12-03
 
 Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2, and an event for policy stops. Minor bump because `AgentEvent` gains a variant and it is not `#[non_exhaustive]`.
