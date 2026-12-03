@@ -28,7 +28,11 @@ fn stream_fn() -> AzureStreamFn {
     dotenvy::dotenv().ok();
     AzureStreamFn::new(
         std::env::var("AZURE_BASE_URL").expect("AZURE_BASE_URL must be set"),
-        AzureAuth::ApiKey(std::env::var("AZURE_API_KEY").expect("AZURE_API_KEY must be set")),
+        AzureAuth::ApiKey(
+            std::env::var("AZURE_API_KEY")
+                .expect("AZURE_API_KEY must be set")
+                .into(),
+        ),
     )
 }
 

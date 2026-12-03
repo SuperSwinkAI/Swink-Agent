@@ -188,13 +188,15 @@ impl OllamaStreamFn {
     /// * `base_url` - Ollama server URL (e.g. `http://localhost:11434`).
     #[must_use]
     pub fn new(base_url: impl Into<String>) -> Self {
+        let base_url = base_url.into().trim_end_matches('/').to_string();
+        let client = crate::base::local_adapter_http_client(&base_url);
         Self {
-            base_url: base_url.into().trim_end_matches('/').to_string(),
+            base_url,
             // Local inference: model cold-load into VRAM (or a huge-prompt
             // prefill) can sit silent well past the default 120s idle read
             // timeout before the first streamed byte — see the regression
             // caveat on issue #920. Use the generous local client instead.
-            client: crate::base::local_adapter_http_client(),
+            client,
         }
     }
 }

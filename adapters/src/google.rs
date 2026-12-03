@@ -16,8 +16,8 @@ use tracing::{debug, error, warn};
 use swink_agent::ApiVersion;
 use swink_agent::{
     AgentContext, AgentMessage, AssistantMessage as HarnessAssistantMessage, AssistantMessageEvent,
-    ContentBlock, Cost, ImageSource, LlmMessage, ModelSpec, StopReason, StreamFn, StreamOptions,
-    ToolResultMessage, Usage,
+    ContentBlock, Cost, ImageSource, LlmMessage, ModelSpec, SecretString, StopReason, StreamFn,
+    StreamOptions, ToolResultMessage, Usage,
 };
 
 use crate::convert::extract_tool_schemas;
@@ -140,6 +140,8 @@ struct GeminiFunctionResponse {
 #[serde(rename_all = "camelCase")]
 struct GeminiChunk {
     #[serde(default)]
+    model_version: Option<String>,
+    #[serde(default)]
     candidates: Vec<GeminiCandidate>,
     #[serde(default)]
     usage_metadata: Option<GeminiUsageMetadata>,
@@ -207,6 +209,7 @@ struct GeminiStreamState {
     generated_tool_call_keys_by_part_index: HashMap<usize, String>,
     next_generated_tool_call: usize,
     saw_tool_call: bool,
+    model_reported: bool,
     usage: Usage,
     stop_reason: Option<StopReason>,
     /// Set to `true` when a terminal error (e.g. SAFETY finish reason) has
@@ -217,7 +220,7 @@ struct GeminiStreamState {
 
 pub struct GeminiStreamFn {
     base_url: String,
-    api_key: String,
+    api_key: SecretString,
     api_version: ApiVersion,
     client: Client,
 }
@@ -229,11 +232,13 @@ impl GeminiStreamFn {
         api_key: impl Into<String>,
         api_version: ApiVersion,
     ) -> Self {
+        let base_url = base_url.into().trim_end_matches('/').to_string();
+        let client = crate::base::adapter_http_client(&base_url);
         Self {
-            base_url: base_url.into().trim_end_matches('/').to_string(),
-            api_key: api_key.into(),
+            base_url,
+            api_key: api_key.into().into(),
             api_version,
-            client: crate::base::adapter_http_client(),
+            client,
         }
     }
 
@@ -369,7 +374,10 @@ async fn send_request(
     let body = convert_request(context, options);
     let api_key = options.api_key.as_deref().unwrap_or(&gemini.api_key);
 
-    let request = gemini.client.post(&url).header("x-goog-api-key", api_key);
+    let request = gemini
+        .client
+        .post(&url)
+        .header("x-goog-api-key", crate::base::AuthHeader(api_key));
 
     // `ServingOptions::extra` merges into `generationConfig` — Gemini's
     // provider-native generation knobs (`topK`, `topP`, `candidateCount`,
@@ -743,6 +751,13 @@ fn process_chunk(
     state: &mut GeminiStreamState,
     events: &mut Vec<AssistantMessageEvent>,
 ) {
+    if let Some(model_id) = chunk.model_version
+        && !state.model_reported
+    {
+        state.model_reported = true;
+        events.push(AssistantMessageEvent::ModelServed { model_id });
+    }
+
     if let Some(usage) = chunk.usage_metadata {
         state.usage = Usage::default()
             .with_input(usage.prompt_token_count)

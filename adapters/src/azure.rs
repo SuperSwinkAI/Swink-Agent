@@ -13,7 +13,8 @@ use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 use swink_agent::{
-    AgentContext, AssistantMessageEvent, ModelSpec, ServingOptionSupport, StreamFn, StreamOptions,
+    AgentContext, AssistantMessageEvent, ModelSpec, SecretString, ServingOptionSupport, StreamFn,
+    StreamOptions,
 };
 use swink_agent_auth::{ExpiringValue, SingleFlightTokenSource};
 
@@ -29,12 +30,12 @@ use crate::openai_compat::OaiParserOptions;
 #[derive(Clone)]
 pub enum AzureAuth {
     /// API key authentication via the `api-key` header.
-    ApiKey(String),
+    ApiKey(SecretString),
     /// Azure AD / Entra ID `OAuth2` client credentials flow.
     EntraId {
         tenant_id: String,
         client_id: String,
-        client_secret: String,
+        client_secret: SecretString,
     },
 }
 
@@ -100,7 +101,7 @@ enum TokenAcquireError {
 pub struct AzureStreamFn {
     shell: OaiAdapterShell,
     auth: AzureAuth,
-    token_source: SingleFlightTokenSource<String, TokenAcquireError>,
+    token_source: SingleFlightTokenSource<SecretString, TokenAcquireError>,
     cloud: AzureCloud,
     /// Override the complete token endpoint URL.
     token_endpoint_override: Option<String>,
@@ -109,18 +110,8 @@ pub struct AzureStreamFn {
 impl AzureStreamFn {
     #[must_use]
     pub fn new(base_url: impl Into<String>, auth: AzureAuth) -> Self {
-        let shell_api_key = match &auth {
-            AzureAuth::ApiKey(key) => key.clone(),
-            AzureAuth::EntraId { .. } => String::new(),
-        };
-
         Self {
-            shell: OaiAdapterShell::new_with_path(
-                "Azure",
-                base_url,
-                shell_api_key,
-                "/chat/completions",
-            ),
+            shell: OaiAdapterShell::new_with_path("Azure", base_url, "", "/chat/completions"),
             auth,
             token_source: SingleFlightTokenSource::new(REFRESH_MARGIN),
             cloud: AzureCloud::Public,
@@ -149,16 +140,13 @@ impl AzureStreamFn {
         client: reqwest::Client,
         token_url: String,
         client_id: String,
-        client_secret: String,
-    ) -> Result<ExpiringValue<String>, TokenAcquireError> {
+        client_secret: SecretString,
+    ) -> Result<ExpiringValue<SecretString>, TokenAcquireError> {
         let params = [
-            ("grant_type", "client_credentials".to_string()),
-            ("client_id", client_id),
-            ("client_secret", client_secret),
-            (
-                "scope",
-                "https://cognitiveservices.azure.com/.default".to_string(),
-            ),
+            ("grant_type", "client_credentials"),
+            ("client_id", client_id.as_str()),
+            ("client_secret", &*client_secret),
+            ("scope", "https://cognitiveservices.azure.com/.default"),
         ];
 
         let resp = client
@@ -172,9 +160,9 @@ impl AzureStreamFn {
             let status = resp.status().as_u16();
             let body = resp.text().await.unwrap_or_default();
             return Err(match classify_token_endpoint_status(status) {
-                Some(HttpErrorKind::Auth) => TokenAcquireError::Auth(format!(
-                    "token endpoint auth error (HTTP {status}): {body}"
-                )),
+                Some(HttpErrorKind::Auth) => {
+                    TokenAcquireError::Auth(format!("token endpoint auth error (HTTP {status})"))
+                }
                 Some(HttpErrorKind::Throttled) => TokenAcquireError::Throttled(format!(
                     "token endpoint rate limit (HTTP {status}): {body}"
                 )),
@@ -192,7 +180,7 @@ impl AzureStreamFn {
         })?;
 
         Ok(ExpiringValue::new(
-            token_resp.access_token,
+            token_resp.access_token.into(),
             Instant::now() + Duration::from_secs(token_resp.expires_in),
         ))
     }
@@ -202,12 +190,12 @@ impl AzureStreamFn {
         &self,
         tenant_id: &str,
         client_id: &str,
-        client_secret: &str,
-    ) -> Result<String, TokenAcquireError> {
+        client_secret: &SecretString,
+    ) -> Result<SecretString, TokenAcquireError> {
         let client = self.shell.client().clone();
         let token_url = self.token_url(tenant_id);
         let client_id = client_id.to_string();
-        let client_secret = client_secret.to_string();
+        let client_secret = client_secret.clone();
 
         self.token_source
             .get_or_refresh(move || {
@@ -232,7 +220,7 @@ impl AzureStreamFn {
         match &self.auth {
             AzureAuth::ApiKey(key) => {
                 let api_key = options.api_key.as_deref().unwrap_or(key);
-                Ok(request.header("api-key", api_key))
+                Ok(request.header("api-key", crate::base::AuthHeader(api_key)))
             }
             AzureAuth::EntraId {
                 tenant_id,
@@ -260,7 +248,7 @@ impl AzureStreamFn {
                             AssistantMessageEvent::error(format!("Azure token error: {message}"))
                         }
                     })?;
-                Ok(request.header("Authorization", format!("Bearer {token}")))
+                Ok(request.bearer_auth(&*token))
             }
         }
     }

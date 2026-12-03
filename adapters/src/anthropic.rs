@@ -367,7 +367,7 @@ async fn send_request(
         .base
         .client
         .post(&url)
-        .header("x-api-key", api_key)
+        .header("x-api-key", crate::base::AuthHeader(api_key))
         .header("anthropic-version", "2023-06-01")
         .header("content-type", "application/json");
 
@@ -810,6 +810,11 @@ fn process_sse_event(
                     return malformed_event_parse_error(state, event_type, &parse_error);
                 }
             };
+            if let Some(model_id) = parsed.pointer("/message/model").and_then(Value::as_str) {
+                events.push(AssistantMessageEvent::ModelServed {
+                    model_id: model_id.to_owned(),
+                });
+            }
             if let Some(input) = parsed
                 .pointer("/message/usage/input_tokens")
                 .and_then(Value::as_u64)
@@ -1090,6 +1095,12 @@ fn process_sse_event(
             let error_type = parsed
                 .as_ref()
                 .and_then(|v| v.pointer("/error/type").and_then(Value::as_str));
+            let msg = match error_type {
+                Some(kind @ ("authentication_error" | "permission_error")) => {
+                    format!("Anthropic auth error: {kind}")
+                }
+                _ => msg,
+            };
 
             error!(error = %msg, "Anthropic stream error");
 

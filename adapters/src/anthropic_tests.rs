@@ -117,6 +117,20 @@ fn process(
 }
 
 #[test]
+fn message_start_reports_the_served_model() {
+    let (events, _) = process(
+        "message_start",
+        r#"{"message":{"model":"claude-haiku-4-5-20251001","usage":{"input_tokens":3}}}"#,
+        &mut new_state(),
+    );
+
+    assert!(matches!(
+        events.as_slice(),
+        [AssistantMessageEvent::ModelServed { model_id }] if model_id == "claude-haiku-4-5-20251001"
+    ));
+}
+
+#[test]
 fn text_block_lifecycle_via_sse() {
     let mut state = new_state();
 
@@ -890,4 +904,27 @@ fn a_request_without_max_tokens_leaves_room_for_adaptive_thinking() {
         assert_eq!(default_max_tokens(id), 64_000, "{id}");
     }
     assert_eq!(default_max_tokens("claude-haiku-4-5-20251001"), 4096);
+}
+
+#[test]
+fn a_stream_auth_error_leaves_out_the_provider_message() {
+    let mut state = new_state();
+    let (events, done) = process(
+        "error",
+        r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key sk-secret"}}"#,
+        &mut state,
+    );
+
+    assert!(done);
+    match events.last() {
+        Some(AssistantMessageEvent::Error {
+            error_kind,
+            error_message,
+            ..
+        }) => {
+            assert_eq!(*error_kind, Some(swink_agent::StreamErrorKind::Auth));
+            assert_eq!(error_message, "Anthropic auth error: authentication_error");
+        }
+        other => panic!("expected Error, got {other:?}"),
+    }
 }

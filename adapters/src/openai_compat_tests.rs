@@ -6,6 +6,7 @@ use super::*;
 /// Helper: create an `OaiChunk` with one choice containing the given delta.
 fn chunk_with_delta(delta: OaiDelta, finish_reason: Option<&str>) -> OaiChunk {
     OaiChunk {
+        model: None,
         choices: vec![OaiChoice {
             delta,
             finish_reason: finish_reason.map(String::from),
@@ -515,4 +516,27 @@ fn done_sentinel_reports_protocol_error_for_pending_tool_call_without_name() {
         }
         other => panic!("expected terminal protocol error, got {other:?}"),
     }
+}
+
+#[test]
+fn the_served_model_is_reported_once() {
+    let mut state = OaiSseStreamState::default();
+    let mut events = Vec::new();
+    let mut chunk = chunk_with_delta(OaiDelta::default(), None);
+    chunk.model = Some("gpt-served".to_string());
+
+    for _ in 0..2 {
+        process_oai_chunk_with_options(
+            &chunk,
+            &mut state,
+            &mut events,
+            "test",
+            OaiParserOptions::default(),
+        );
+    }
+
+    assert!(matches!(
+        events.as_slice(),
+        [AssistantMessageEvent::ModelServed { model_id }] if model_id == "gpt-served"
+    ));
 }

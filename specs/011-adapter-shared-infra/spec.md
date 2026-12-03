@@ -149,6 +149,7 @@ A developer configures an optional callback in `StreamOptions` that fires with e
 - **FR-011**: System MUST provide a `ProxyStreamFn` that relays raw SSE bytes from a provider without parsing them into `AssistantMessageEvent`.
 - **FR-012**: System MUST provide an optional `on_raw_payload: Option<OnRawPayload>` field in `StreamOptions` that receives raw SSE data line strings before event parsing.
 - **FR-013**: The `on_raw_payload` callback MUST NOT block the streaming pipeline. Panics in the callback MUST be caught and the stream MUST continue.
+- **FR-014**: Adapters MUST hold provider keys in a zeroising secret type (`SecretString`, also the type of `StreamOptions.api_key`), mark every authentication header sensitive, and keep provider response bodies out of authentication error text ([#1440](https://github.com/SuperSwinkAI/Swink-Agent/issues/1440)).
 
 ### Key Entities
 

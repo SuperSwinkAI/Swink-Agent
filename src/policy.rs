@@ -271,6 +271,11 @@ pub trait PostLoopPolicy: Send + Sync {
 
 // ─── Slot Runners ───────────────────────────────────────────────────────────
 
+/// Evaluate `PreTurn` policies in order.
+///
+/// - **Stop** short-circuits: first Stop wins, remaining policies don't run.
+/// - **Inject** accumulates: all non-short-circuited policies contribute messages.
+/// - **Panics** are caught via `catch_unwind` and treated as Continue.
 pub fn run_policies(policies: &[Arc<dyn PreTurnPolicy>], ctx: &PolicyContext<'_>) -> PolicyVerdict {
     run_pre_turn_policies_named(policies, ctx).0
 }

@@ -143,6 +143,10 @@ pub struct AssistantMessage {
     pub content: Vec<ContentBlock>,
     pub provider: String,
     pub model_id: String,
+    /// The model the provider says it served, when it reports one. It can
+    /// differ from `model_id`, the requested model that pricing uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub served_model_id: Option<String>,
     pub usage: Usage,
     pub cost: Cost,
     pub stop_reason: StopReason,
@@ -175,6 +179,7 @@ impl AssistantMessage {
             content,
             provider: provider.into(),
             model_id: model_id.into(),
+            served_model_id: None,
             usage: Usage::default(),
             cost: Cost::default(),
             stop_reason: StopReason::Stop,
@@ -206,6 +211,12 @@ impl AssistantMessage {
     #[must_use]
     pub fn with_error_message(mut self, error_message: impl Into<String>) -> Self {
         self.error_message = Some(error_message.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_served_model_id(mut self, served_model_id: impl Into<String>) -> Self {
+        self.served_model_id = Some(served_model_id.into());
         self
     }
 
@@ -338,6 +349,7 @@ impl ToolResultMessage {
 #[non_exhaustive]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "role", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum LlmMessage {
     User(UserMessage),
     Assistant(AssistantMessage),

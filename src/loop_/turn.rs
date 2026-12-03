@@ -264,7 +264,9 @@ pub async fn run_single_turn(
 
     // iv. Resolve a per-call API key if configured
     let api_key = if let Some(ref get_key) = config.get_api_key {
-        get_key(&config.model.provider).await
+        get_key(&config.model.provider)
+            .await
+            .map(crate::SecretString::from)
     } else {
         None
     };
@@ -620,7 +622,6 @@ pub(super) async fn emit_turn_end_and_agent_end(
     TurnOutcome::Return
 }
 
-/// Emit only `AgentEnd`, returning `TurnOutcome::Return`.
 /// Emits [`AgentEvent::PolicyStopped`] for a policy that stopped the loop.
 pub(super) async fn emit_policy_stopped(
     tx: &mpsc::Sender<AgentEvent>,
@@ -639,6 +640,7 @@ pub(super) async fn emit_policy_stopped(
     .await;
 }
 
+/// Emit only `AgentEnd`, returning `TurnOutcome::Return`.
 async fn emit_agent_end(state: &mut LoopState, tx: &mpsc::Sender<AgentEvent>) -> TurnOutcome {
     let _ = emit(
         tx,
@@ -823,14 +825,11 @@ async fn handle_error_stop(
 
     let is_abort = assistant_message.stop_reason == StopReason::Aborted;
     if is_abort {
-        warn!(
-            error = ?assistant_message.error_message,
-            "agent loop stopping due to abort"
-        );
+        warn!("agent loop stopping due to abort");
     } else {
         error!(
             stop_reason = ?assistant_message.stop_reason,
-            error = ?assistant_message.error_message,
+            error_kind = ?assistant_message.error_kind,
             "agent loop stopping due to error"
         );
     }

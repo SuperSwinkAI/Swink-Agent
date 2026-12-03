@@ -26,7 +26,7 @@ fn sigv4_signs_request_with_expected_headers() {
 
     signer.sign_request(&mut request, body).unwrap();
 
-    assert!(request.headers().contains_key("authorization"));
+    assert!(request.headers()["authorization"].is_sensitive());
     assert!(request.headers().contains_key("x-amz-date"));
     assert!(request.headers().contains_key("x-amz-content-sha256"));
     let authorization = request.headers()["authorization"].to_str().unwrap();
@@ -1097,4 +1097,19 @@ fn convert_messages_sanitized_tool_use_becomes_empty_object_input() {
         "toolUse.input must be a JSON object, got {input:?}"
     );
     assert_eq!(input.as_object().unwrap().len(), 0);
+}
+
+#[test]
+fn access_denied_error_leaves_out_the_payload() {
+    match classify_bedrock_exception("accessDeniedException", "token AKIDEXAMPLE rejected") {
+        AssistantMessageEvent::Error {
+            error_kind,
+            error_message,
+            ..
+        } => {
+            assert_eq!(error_kind, Some(StreamErrorKind::Auth));
+            assert!(!error_message.contains("AKIDEXAMPLE"));
+        }
+        other => panic!("expected Error, got {other:?}"),
+    }
 }

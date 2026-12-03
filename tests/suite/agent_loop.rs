@@ -1399,6 +1399,104 @@ async fn error_exit_no_follow_up() {
     );
 }
 
+fn failed_attempt(
+    error_kind: swink_agent::StreamErrorKind,
+    retry_after: Option<std::time::Duration>,
+) -> Vec<AssistantMessageEvent> {
+    vec![
+        AssistantMessageEvent::Start,
+        AssistantMessageEvent::Error {
+            stop_reason: StopReason::Error,
+            error_message: "provider refused".to_string(),
+            usage: None,
+            error_kind: Some(error_kind),
+            retry_after,
+        },
+    ]
+}
+
+const HOUR: std::time::Duration = std::time::Duration::from_secs(3600);
+
+#[tokio::test]
+async fn cancelling_during_the_retry_wait_aborts_the_run() {
+    let mut config = default_config(Arc::new(MockStreamFn::new(vec![failed_attempt(
+        swink_agent::StreamErrorKind::Throttled,
+        Some(HOUR),
+    )])));
+    config.retry_strategy =
+        Box::new(swink_agent::DefaultRetryStrategy::default().with_max_delay(HOUR));
+    let token = CancellationToken::new();
+    let cancel = token.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        cancel.cancel();
+    });
+
+    let events = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        collect_events(agent_loop(vec![], "system".to_string(), config, token)),
+    )
+    .await
+    .expect("the retry wait must end on cancellation");
+
+    assert!(events.iter().any(|event| matches!(
+        event,
+        AgentEvent::MessageEnd { message } if message.stop_reason == StopReason::Aborted
+    )));
+    assert!(has_event(&events, "AgentEnd"));
+}
+
+#[tokio::test]
+async fn a_provider_retry_after_is_capped_at_the_strategy_maximum() {
+    let mut config = default_config(Arc::new(MockStreamFn::new(vec![
+        failed_attempt(swink_agent::StreamErrorKind::Throttled, Some(HOUR)),
+        text_only_events("recovered"),
+    ])));
+    config.retry_strategy = Box::new(
+        swink_agent::DefaultRetryStrategy::default()
+            .with_max_delay(std::time::Duration::from_millis(10)),
+    );
+
+    let events = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        collect_events(agent_loop(
+            vec![],
+            "system".to_string(),
+            config,
+            CancellationToken::new(),
+        )),
+    )
+    .await
+    .expect("the provider's delay must be capped");
+
+    assert!(events.iter().any(|event| matches!(
+        event,
+        AgentEvent::MessageEnd { message } if message.stop_reason == StopReason::Stop
+    )));
+}
+
+#[tokio::test]
+async fn a_failed_step_keeps_the_kind_of_its_stream_error() {
+    let config = default_config(Arc::new(MockStreamFn::new(vec![failed_attempt(
+        swink_agent::StreamErrorKind::Auth,
+        None,
+    )])));
+
+    let events = collect_events(agent_loop(
+        vec![],
+        "system".to_string(),
+        config,
+        CancellationToken::new(),
+    ))
+    .await;
+
+    assert!(events.iter().any(|event| matches!(
+        event,
+        AgentEvent::TurnEnd { assistant_message, .. }
+            if assistant_message.error_kind == Some(swink_agent::StreamErrorKind::Auth)
+    )));
+}
+
 // ─── 3.10: Abort via CancellationToken ───────────────────────────────────
 
 #[tokio::test]

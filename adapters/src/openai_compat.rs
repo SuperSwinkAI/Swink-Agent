@@ -113,6 +113,8 @@ pub struct OaiChatRequest {
 #[derive(Deserialize)]
 pub struct OaiChunk {
     #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
     pub choices: Vec<OaiChoice>,
     #[serde(default)]
     pub usage: Option<OaiUsage>,
@@ -360,6 +362,8 @@ pub struct OaiSseStreamState {
     /// Terminal provider error captured from a finish reason that should not
     /// be downgraded into a normal `Done` event.
     pub terminal_error: Option<AssistantMessageEvent>,
+    /// Whether the served model was reported; every chunk names it.
+    pub model_reported: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -424,6 +428,15 @@ fn process_oai_chunk_with_options(
     provider: &str,
     options: OaiParserOptions,
 ) {
+    if let Some(model_id) = chunk.model.as_ref().filter(|id| !id.is_empty())
+        && !state.model_reported
+    {
+        state.model_reported = true;
+        events.push(AssistantMessageEvent::ModelServed {
+            model_id: model_id.clone(),
+        });
+    }
+
     if let Some(u) = &chunk.usage {
         state.usage = Some(u.to_usage());
     }

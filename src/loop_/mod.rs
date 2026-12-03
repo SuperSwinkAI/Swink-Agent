@@ -313,6 +313,7 @@ fn build_terminal_message(
         content: vec![],
         provider: model.provider.clone(),
         model_id: model.model_id.clone(),
+        served_model_id: None,
         usage: crate::types::Usage::default(),
         cost: crate::types::Cost::default(),
         stop_reason,
@@ -334,7 +335,23 @@ pub fn build_abort_message(model: &ModelSpec) -> AssistantMessage {
 
 /// Build an error `AssistantMessage` from a `AgentError`.
 pub fn build_error_message(model: &ModelSpec, error: &AgentError) -> AssistantMessage {
-    build_terminal_message(model, StopReason::Error, format_error_with_sources(error))
+    AssistantMessage {
+        error_kind: stream_error_kind(error),
+        ..build_terminal_message(model, StopReason::Error, format_error_with_sources(error))
+    }
+}
+
+/// The [`StreamErrorKind`] that [`classify_stream_error`] maps to `error`.
+pub const fn stream_error_kind(error: &AgentError) -> Option<StreamErrorKind> {
+    match error {
+        AgentError::ModelThrottled => Some(StreamErrorKind::Throttled),
+        AgentError::ContextWindowOverflow { .. } => Some(StreamErrorKind::ContextWindowExceeded),
+        AgentError::Auth { .. } => Some(StreamErrorKind::Auth),
+        AgentError::NetworkError { .. } => Some(StreamErrorKind::Network),
+        AgentError::ContentFiltered => Some(StreamErrorKind::ContentFiltered),
+        AgentError::ModelRetired { .. } => Some(StreamErrorKind::ModelRetired),
+        _ => None,
+    }
 }
 
 pub fn format_error_with_sources(error: &AgentError) -> String {

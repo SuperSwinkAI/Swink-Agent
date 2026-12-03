@@ -225,6 +225,7 @@ fn message(model_id: &str, usage: Usage, cost: Cost) -> AssistantMessage {
         content: vec![],
         provider: "anthropic".to_string(),
         model_id: model_id.to_string(),
+        served_model_id: None,
         usage,
         cost,
         stop_reason: crate::types::StopReason::Stop,

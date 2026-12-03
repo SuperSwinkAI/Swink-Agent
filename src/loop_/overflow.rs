@@ -44,7 +44,7 @@ pub(super) async fn attempt_overflow_recovery(
     system_prompt: &str,
     agent_context: &crate::types::AgentContext,
     dynamic_prompt_injected: Option<&LlmMessage>,
-    api_key: Option<String>,
+    api_key: Option<crate::SecretString>,
     cancellation_token: &CancellationToken,
     tx: &mpsc::Sender<AgentEvent>,
 ) -> OverflowRecoveryResult {

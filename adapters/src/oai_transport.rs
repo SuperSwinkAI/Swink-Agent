@@ -143,10 +143,7 @@ impl OaiAdapterShell {
         // a static `Authorization` (or `Content-Type`) *replaces* the default
         // instead of appending a second value the way `.header()` would.
         request
-            .header(
-                reqwest::header::AUTHORIZATION,
-                format!("Bearer {}", self.api_key(options)),
-            )
+            .bearer_auth(self.api_key(options))
             .headers(self.base.headers.clone())
     }
 
@@ -277,7 +274,7 @@ pub(crate) fn classify_oai_error_fields(
         "authentication_error" | "invalid_api_key" | "permission_error" | "permission_denied"
     ) {
         return Some(AssistantMessageEvent::error_auth(format!(
-            "{provider} auth error{source}: {detail}"
+            "{provider} auth error{source}: {code}"
         )));
     }
     if matches!(

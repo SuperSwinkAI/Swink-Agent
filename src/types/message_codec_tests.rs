@@ -120,6 +120,7 @@ fn assistant_msg(text: &str) -> AgentMessage {
         }],
         provider: "test".to_string(),
         model_id: "m".to_string(),
+        served_model_id: None,
         usage: Usage::default(),
         cost: Cost::default(),
         stop_reason: StopReason::Stop,

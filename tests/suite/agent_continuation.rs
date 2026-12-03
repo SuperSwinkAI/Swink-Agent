@@ -389,7 +389,7 @@ async fn session_id_forwarding() {
             self.captured_api_keys
                 .lock()
                 .unwrap()
-                .push(options.api_key.clone());
+                .push(options.api_key.as_deref().map(str::to_owned));
             let events = {
                 let mut responses = self.responses.lock().unwrap();
                 if responses.is_empty() {
