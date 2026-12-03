@@ -101,6 +101,7 @@ fn new_state() -> SseStreamState {
         provider_blocks: HashMap::new(),
         usage: Usage::default(),
         stop_reason: None,
+        refusal: None,
     }
 }
 
@@ -851,4 +852,34 @@ fn thinking_off_disables_thinking_where_the_model_accepts_it() {
         assert!(c["output_config"].is_null(), "{id}");
         assert!(c["temperature"].is_null(), "{id}");
     }
+}
+
+#[test]
+fn a_refusal_ends_as_a_content_filter_error_naming_its_category() {
+    let mut state = new_state();
+    process(
+        "message_delta",
+        r#"{"delta":{"stop_reason":"refusal","stop_details":{"type":"refusal","category":"cyber","explanation":null}},"usage":{"output_tokens":3}}"#,
+        &mut state,
+    );
+    let (events, done) = process("message_stop", r"{}", &mut state);
+    assert!(done);
+    let error = events
+        .iter()
+        .find_map(|event| match event {
+            AssistantMessageEvent::Error {
+                error_message,
+                error_kind,
+                ..
+            } => Some((error_message.clone(), *error_kind)),
+            _ => None,
+        })
+        .expect("a refusal is an error, not a completed message");
+    assert!(error.0.contains("cyber"), "{}", error.0);
+    assert_eq!(error.1, Some(swink_agent::StreamErrorKind::ContentFiltered));
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, AssistantMessageEvent::Done { .. }))
+    );
 }

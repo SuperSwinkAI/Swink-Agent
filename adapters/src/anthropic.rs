@@ -144,6 +144,8 @@ struct SseStreamState {
     provider_blocks: HashMap<usize, (BlockType, usize)>,
     usage: Usage,
     stop_reason: Option<StopReason>,
+    /// The refusal category, when the model declined the request.
+    refusal: Option<String>,
 }
 
 // NOTE: Event/data pairing is handled by `SseEvent` from `crate::sse::sse_paired_events`.
@@ -684,6 +686,7 @@ fn parse_sse_stream(
         provider_blocks: HashMap::new(),
         usage: Usage::default(),
         stop_reason: None,
+        refusal: None,
     };
 
     crate::sse::sse_adapter_stream(
@@ -1007,6 +1010,15 @@ fn process_sse_event(
             };
             // Extract stop reason
             if let Some(reason) = parsed.pointer("/delta/stop_reason").and_then(Value::as_str) {
+                if reason == "refusal" {
+                    state.refusal = Some(
+                        parsed
+                            .pointer("/delta/stop_details/category")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unspecified")
+                            .to_owned(),
+                    );
+                }
                 state.stop_reason = Some(match reason {
                     "tool_use" => StopReason::ToolUse,
                     "max_tokens" => StopReason::Length,
@@ -1026,6 +1038,13 @@ fn process_sse_event(
         "message_stop" => {
             *done = true;
             events.extend(swink_agent::stream_assembly::finalize_blocks(state));
+
+            if let Some(category) = state.refusal.take() {
+                events.push(AssistantMessageEvent::error_content_filtered(format!(
+                    "Anthropic declined the request (refusal category: {category})"
+                )));
+                return events;
+            }
 
             let stop_reason = state.stop_reason.unwrap_or(StopReason::Stop);
             state.usage.total = state.usage.input

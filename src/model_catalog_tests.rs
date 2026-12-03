@@ -836,6 +836,10 @@ fn the_claude_5_5_and_fable_5_2_presets_carry_their_limits_and_prices() {
         assert_eq!(preset.max_output_tokens, Some(131_072), "{model_id}");
         assert_eq!(preset.cost_per_million_input, Some(input), "{model_id}");
         assert_eq!(preset.cost_per_million_output, Some(output), "{model_id}");
-        assert_eq!(preset.cost_per_million_cache_read, Some(cache_read), "{model_id}");
+        assert_eq!(
+            preset.cost_per_million_cache_read,
+            Some(cache_read),
+            "{model_id}"
+        );
     }
 }

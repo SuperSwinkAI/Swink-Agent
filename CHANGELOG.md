@@ -17,6 +17,7 @@ Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2, and an event for policy st
 
 ### Fixed
 - `adapters` (`anthropic`): models from the 4.6 generation on get adaptive thinking with `output_config.effort` mapped from the thinking level (`minimal`/`low` → `low`, `medium`, `high`, `extra_high` → `xhigh`, or `high` on 4.6) and no `budget_tokens`; from 4.7 on, no `temperature`. `claude-opus-5`, `claude-sonnet-5` and `claude-fable-5-1` rejected the budget form with HTTP 400. Thinking off follows each model: omitted at `low` effort on Opus 5.5 and the Fable and Mythos models (thinking cannot be disabled there), `between_tools` on Sonnet 5.5, `disabled` on the others, and omitted on 4.6. Models before 4.6 keep the budget form.
+- `adapters` (`anthropic`): a response with `stop_reason: "refusal"` ends as a `ContentFiltered` error naming the refusal category, instead of a completed (often empty) message.
 
 ## [0.15.0] - 2026-11-29
 
