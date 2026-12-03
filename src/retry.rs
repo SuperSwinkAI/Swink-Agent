@@ -33,6 +33,12 @@ pub trait RetryStrategy: Send + Sync {
     /// Attempt numbering starts at 1.
     fn delay(&self, attempt: u32) -> Duration;
 
+    /// Upper bound on a delay the provider asked for (`Retry-After`), which
+    /// otherwise replaces [`delay`](Self::delay). One minute by default.
+    fn max_retry_after(&self) -> Duration {
+        Duration::from_mins(1)
+    }
+
     /// Downcast helper for type-safe access to concrete strategy types.
     ///
     /// Used by [`AgentOptions::to_config`](crate::AgentOptions::to_config) to
@@ -140,6 +146,10 @@ impl RetryStrategy for DefaultRetryStrategy {
 
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+
+    fn max_retry_after(&self) -> Duration {
+        self.max_delay
     }
 
     fn delay(&self, attempt: u32) -> Duration {

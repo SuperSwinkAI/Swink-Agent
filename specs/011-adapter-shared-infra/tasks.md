@@ -335,3 +335,9 @@ Task T025: "Re-exports in lib.rs"
 - US5 (Caching) adds `CacheStrategy` to core `StreamOptions` and modifies Anthropic adapter
 - US6 (Proxy) adds `ProxyStreamFn` — new struct in adapters crate
 - US7 (Raw Payload) adds `OnRawPayload` to core `StreamOptions` and modifies `sse_data_lines()`
+
+## Provider key handling (#1440, FR-014)
+
+- [x] `SecretString` in `src/secret.rs`, used by `StreamOptions.api_key` and every adapter's stored key. Evidence: `src/secret_tests.rs`.
+- [x] Authentication headers are sensitive. Evidence: `authorization_header_is_sensitive`, `sigv4_signs_request_with_expected_headers`.
+- [x] Authentication errors leave out the provider's response body. Evidence: `error_event_401_is_auth`, `oai_body_invalid_api_key_is_auth`, `a_stream_auth_error_leaves_out_the_provider_message`, `access_denied_error_leaves_out_the_payload`, `entra_id_token_endpoint_auth_failure_is_terminal`.

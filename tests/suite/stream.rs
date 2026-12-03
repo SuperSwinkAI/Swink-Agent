@@ -348,6 +348,25 @@ fn accumulate_error_event_without_usage() {
 // ── Additional coverage tests ──
 
 #[test]
+fn a_served_model_is_kept_apart_from_the_requested_one() {
+    let events = vec![
+        AssistantMessageEvent::Start,
+        AssistantMessageEvent::ModelServed {
+            model_id: "m-2026-01-01".into(),
+        },
+        AssistantMessageEvent::Done {
+            stop_reason: StopReason::Stop,
+            usage: Usage::default(),
+            cost: Cost::default(),
+        },
+    ];
+
+    let msg = accumulate_message(events, "p", "m").unwrap();
+    assert_eq!(msg.model_id, "m");
+    assert_eq!(msg.served_model_id.as_deref(), Some("m-2026-01-01"));
+}
+
+#[test]
 fn duplicate_start_event_errors() {
     let events = vec![AssistantMessageEvent::Start, AssistantMessageEvent::Start];
     let result = accumulate_message(events, "p", "m");

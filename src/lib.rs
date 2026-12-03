@@ -48,6 +48,7 @@ pub mod pricing;
 mod registry;
 mod retry;
 mod schema;
+mod secret;
 mod state;
 pub(crate) mod stream;
 pub mod stream_assembly;
@@ -126,6 +127,7 @@ pub use registry::{AgentRef, AgentRegistry};
 pub use retry::{DefaultRetryStrategy, RetryStrategy};
 pub use schema::schema_for;
 pub use schemars::JsonSchema;
+pub use secret::SecretString;
 pub use state::{SessionState, StateDelta};
 pub use stream::{
     AssistantMessageDelta, AssistantMessageEvent, CacheStrategy, MapOptionsStreamFn, MappedOptions,
@@ -173,7 +175,7 @@ pub use display::{CoreDisplayMessage, DisplayRole, IntoDisplayMessages};
 #[cfg(feature = "plugins")]
 pub use plugin::{NamespacedTool, Plugin, PluginRegistry};
 pub use policy::{
-    PolicyContext, PolicyVerdict, PostLoopPolicy, PostTurnPolicy, PreDispatchPolicy,
+    PolicyContext, PolicySlot, PolicyVerdict, PostLoopPolicy, PostTurnPolicy, PreDispatchPolicy,
     PreDispatchVerdict, PreTurnPolicy, ToolDispatchContext, TurnPolicyContext, run_policies,
     run_post_loop_policies, run_post_turn_policies, run_pre_dispatch_policies,
 };

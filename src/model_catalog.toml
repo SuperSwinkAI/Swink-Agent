@@ -19,6 +19,67 @@ base_url_env_var = "ANTHROPIC_BASE_URL"
 default_base_url = "https://api.anthropic.com"
 
 [[providers.presets]]
+id = "fable_52"
+display_name = "Anthropic Fable 5.2"
+group = "fable"
+model_id = "claude-fable-5-2"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "minimal", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 1000000
+max_output_tokens = 131072
+cost_per_million_input = 8.0
+cost_per_million_output = 40.0
+cost_per_million_cache_read = 0.20
+cost_per_million_cache_write = 10.0
+
+[[providers.presets]]
+id = "opus_55"
+display_name = "Anthropic Opus 5.5"
+group = "opus"
+model_id = "claude-opus-5-5"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "minimal", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 1000000
+max_output_tokens = 131072
+cost_per_million_input = 4.0
+cost_per_million_output = 20.0
+cost_per_million_cache_read = 0.20
+cost_per_million_cache_write = 5.0
+
+[[providers.presets]]
+id = "sonnet_55"
+display_name = "Anthropic Sonnet 5.5"
+group = "sonnet"
+model_id = "claude-sonnet-5-5"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "minimal", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 1000000
+max_output_tokens = 131072
+cost_per_million_input = 2.0
+cost_per_million_output = 10.0
+cost_per_million_cache_read = 0.10
+cost_per_million_cache_write = 2.50
+
+[[providers.presets]]
+id = "haiku_55"
+display_name = "Anthropic Haiku 5.5"
+group = "haiku"
+model_id = "claude-haiku-5-5"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "minimal", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 1000000
+max_output_tokens = 131072
+cost_per_million_input = 0.10
+cost_per_million_output = 0.50
+# Prompts past 100K tokens bill at 0.50 / 2.50; the catalog carries the base tier.
+cost_per_million_cache_read = 0.01
+cost_per_million_cache_write = 0.125
+
+[[providers.presets]]
 id = "fable_51"
 display_name = "Anthropic Fable 5.1"
 group = "fable"

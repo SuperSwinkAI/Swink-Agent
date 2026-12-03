@@ -171,6 +171,9 @@ impl PostTurnPolicy for PiiRedactor {
                 .with_cost(orig.cost.clone())
                 .with_stop_reason(orig.stop_reason)
                 .with_timestamp(orig.timestamp);
+                if let Some(served_model_id) = &orig.served_model_id {
+                    msg = msg.with_served_model_id(served_model_id);
+                }
                 if let Some(error_kind) = orig.error_kind {
                     msg = msg.with_error_kind(error_kind);
                 }

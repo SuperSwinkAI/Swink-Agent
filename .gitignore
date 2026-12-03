@@ -36,10 +36,22 @@ core
 tmp/
 
 # ── Tool / agent state ──────────────────────────────────────────────
-.claude/
+.claude/*
 .agents/
 .specify/
 .worktrees/
 QA_Report.md
 AG_QA.md
 graphify-out/
+
+# Local Graphify artifacts
+**/graphify-out/
+.claude/settings.json.bak
+
+# Share Graphify setup while retaining local Claude state exclusions
+!.claude/CLAUDE.md
+!.claude/settings.json
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/graphify/
+.claude/settings.json.graphify-bak

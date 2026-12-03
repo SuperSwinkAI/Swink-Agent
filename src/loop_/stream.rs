@@ -16,7 +16,7 @@ use crate::types::{
 
 use super::{
     AgentEvent, AgentLoopConfig, StreamResult, build_abort_message, build_error_message,
-    classify_stream_error, classify_stream_error_for_model, emit,
+    classify_stream_error, classify_stream_error_for_model, emit, stream_error_kind,
 };
 
 /// Stream an assistant response with retry logic and optional model fallback,
@@ -32,7 +32,7 @@ pub async fn stream_with_retry(
     agent_context: &AgentContext,
     llm_messages: &[LlmMessage],
     system_prompt: &str,
-    api_key: Option<String>,
+    api_key: Option<crate::SecretString>,
     emit_message_start: bool,
     cancellation_token: &CancellationToken,
     tx: &mpsc::Sender<AgentEvent>,
@@ -155,7 +155,7 @@ async fn stream_with_retry_single(
     agent_context: &AgentContext,
     llm_messages: &[LlmMessage],
     system_prompt: &str,
-    api_key: Option<String>,
+    api_key: Option<crate::SecretString>,
     emit_message_start: bool,
     cancellation_token: &CancellationToken,
     tx: &mpsc::Sender<AgentEvent>,
@@ -255,8 +255,16 @@ async fn stream_with_retry_single(
                             prior_prefix_len,
                         );
                     }
-                    tokio::time::sleep(delay).await;
-                    continue;
+                    tokio::select! {
+                        () = cancellation_token.cancelled() => {
+                            let message = build_abort_message(model);
+                            if !emit(tx, AgentEvent::MessageEnd { message }).await {
+                                return StreamResult::ChannelClosed;
+                            }
+                            return StreamResult::Aborted;
+                        }
+                        () = tokio::time::sleep(delay) => continue,
+                    }
                 }
                 StreamErrorAction::FatalError { result, message } => {
                     if !defer_fallback_eligible_fatal_errors
@@ -517,12 +525,15 @@ fn handle_stream_error(
     // A provider-supplied Retry-After hint takes precedence over the
     // strategy's computed backoff (the provider knows its own limits).
     if !retry_strategy_consulted && config.retry_strategy.should_retry(&harness_error, attempt) {
-        let delay = retry_after.unwrap_or_else(|| config.retry_strategy.delay(attempt));
+        let delay = retry_after.map_or_else(
+            || config.retry_strategy.delay(attempt),
+            |hint| hint.min(config.retry_strategy.max_retry_after()),
+        );
         warn!(
             attempt,
             ?delay,
             provider_hint = retry_after.is_some(),
-            error = %harness_error,
+            error_kind = ?stream_error_kind(&harness_error),
             "retrying after transient error"
         );
         return StreamErrorAction::Retry {
@@ -532,7 +543,10 @@ fn handle_stream_error(
     }
 
     // Non-retryable error
-    error!(error = %harness_error, "non-retryable stream error");
+    error!(
+        error_kind = ?stream_error_kind(&harness_error),
+        "non-retryable stream error"
+    );
     let error_msg = build_error_message(model, &harness_error);
     StreamErrorAction::FatalError {
         result: StreamResult::Message(error_msg.clone()),

@@ -123,3 +123,19 @@ async fn pre_cancelled_stream_aborts_before_request_send() {
         other => panic!("expected aborted terminal event, got {other:?}"),
     }
 }
+
+#[test]
+fn the_served_model_is_reported_once() {
+    let mut state = GeminiStreamState::default();
+    let mut events = Vec::new();
+
+    for _ in 0..2 {
+        let chunk = serde_json::from_str(r#"{"modelVersion":"gemini-served"}"#).unwrap();
+        process_chunk(chunk, &mut state, &mut events);
+    }
+
+    assert!(matches!(
+        events.as_slice(),
+        [AssistantMessageEvent::ModelServed { model_id }] if model_id == "gemini-served"
+    ));
+}

@@ -5,7 +5,9 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info_span, warn};
 
-use crate::policy::{PolicyContext, PolicyVerdict, TurnPolicyContext, run_post_turn_policies};
+use crate::policy::{
+    PolicyContext, PolicySlot, PolicyVerdict, TurnPolicyContext, run_post_turn_policies_named,
+};
 use crate::types::{
     AgentContext, AgentMessage, AssistantMessage, ContentBlock, LlmMessage, StopReason,
     ToolResultMessage, TurnSnapshot,
@@ -110,8 +112,7 @@ pub async fn run_single_turn(
     // Pre-turn policies: check budget, turn caps, etc. against the transformed
     // context that will be prepared for the provider call.
     {
-        use crate::policy::{PolicyContext, PolicyVerdict, run_policies};
-        use tracing::info;
+        use crate::policy::{PolicyContext, PolicyVerdict, run_pre_turn_policies_named};
 
         let state_snapshot = {
             let guard = config
@@ -129,10 +130,17 @@ pub async fn run_single_turn(
             new_messages: &fresh_messages,
             state: &state_snapshot,
         };
-        match run_policies(&config.pre_turn_policies, &policy_ctx) {
+        let (verdict, stopped_by) =
+            run_pre_turn_policies_named(&config.pre_turn_policies, &policy_ctx);
+        match verdict {
             PolicyVerdict::Continue => {}
             PolicyVerdict::Stop(reason) => {
-                info!("pre-turn policy stopped agent: {reason}");
+                emit_policy_stopped(
+                    tx,
+                    PolicySlot::PreTurn,
+                    (stopped_by.unwrap_or_default(), reason),
+                )
+                .await;
                 // Emit AgentEnd directly — no TurnStart was emitted yet.
                 let _ = super::emit(
                     tx,
@@ -256,7 +264,9 @@ pub async fn run_single_turn(
 
     // iv. Resolve a per-call API key if configured
     let api_key = if let Some(ref get_key) = config.get_api_key {
-        get_key(&config.model.provider).await
+        get_key(&config.model.provider)
+            .await
+            .map(crate::SecretString::from)
     } else {
         None
     };
@@ -612,6 +622,24 @@ pub(super) async fn emit_turn_end_and_agent_end(
     TurnOutcome::Return
 }
 
+/// Emits [`AgentEvent::PolicyStopped`] for a policy that stopped the loop.
+pub(super) async fn emit_policy_stopped(
+    tx: &mpsc::Sender<AgentEvent>,
+    slot: PolicySlot,
+    (policy, reason): (String, String),
+) {
+    tracing::info!(policy = %policy, ?slot, "policy stopped agent: {reason}");
+    let _ = emit(
+        tx,
+        AgentEvent::PolicyStopped {
+            slot,
+            policy,
+            reason,
+        },
+    )
+    .await;
+}
+
 /// Emit only `AgentEnd`, returning `TurnOutcome::Return`.
 async fn emit_agent_end(state: &mut LoopState, tx: &mpsc::Sender<AgentEvent>) -> TurnOutcome {
     let _ = emit(
@@ -763,8 +791,8 @@ async fn handle_stream_result(
                 AgentMessage::Llm(LlmMessage::Assistant(msg_for_event.clone())),
             );
             let snapshot = build_snapshot(state, StopReason::Aborted, None);
-            if let Some(reason) = policy_stop {
-                tracing::info!("post-turn policy stopped agent: {reason}");
+            if let Some(stop) = policy_stop {
+                emit_policy_stopped(tx, PolicySlot::PostTurn, stop).await;
             }
             emit_turn_end_and_agent_end(
                 msg_for_event,
@@ -797,14 +825,11 @@ async fn handle_error_stop(
 
     let is_abort = assistant_message.stop_reason == StopReason::Aborted;
     if is_abort {
-        warn!(
-            error = ?assistant_message.error_message,
-            "agent loop stopping due to abort"
-        );
+        warn!("agent loop stopping due to abort");
     } else {
         error!(
             stop_reason = ?assistant_message.stop_reason,
-            error = ?assistant_message.error_message,
+            error_kind = ?assistant_message.error_kind,
             "agent loop stopping due to error"
         );
     }
@@ -827,8 +852,8 @@ async fn handle_error_stop(
         TurnEndReason::Error
     };
     // CRITICAL: On error/abort, exit immediately — no follow-up polling
-    if let Some(reason) = policy_stop {
-        tracing::info!("post-turn policy stopped agent: {reason}");
+    if let Some(stop) = policy_stop {
+        emit_policy_stopped(tx, PolicySlot::PostTurn, stop).await;
     }
     emit_turn_end_and_agent_end(msg_for_event, vec![], reason, snapshot, state, tx).await
 }
@@ -872,7 +897,7 @@ pub(super) fn run_post_turn_policy_check(
     state: &mut LoopState,
     config: &Arc<AgentLoopConfig>,
     system_prompt: &str,
-) -> (AssistantMessage, Option<String>) {
+) -> (AssistantMessage, Option<(String, String)>) {
     if config.post_turn_policies.is_empty() {
         return (assistant_message.clone(), None);
     }
@@ -901,9 +926,14 @@ pub(super) fn run_post_turn_policy_check(
         model_spec: &config.model,
         context_messages: state.context_messages.as_slice(),
     };
-    match run_post_turn_policies(&config.post_turn_policies, &policy_ctx, &turn_ctx) {
+    let (verdict, stopped_by) =
+        run_post_turn_policies_named(&config.post_turn_policies, &policy_ctx, &turn_ctx);
+    match verdict {
         PolicyVerdict::Continue => (assistant_message.clone(), None),
-        PolicyVerdict::Stop(reason) => (assistant_message.clone(), Some(reason)),
+        PolicyVerdict::Stop(reason) => (
+            assistant_message.clone(),
+            Some((stopped_by.unwrap_or_default(), reason)),
+        ),
         PolicyVerdict::Inject(msgs) => {
             // If the injection includes an assistant message, use the last one
             // as a replacement. All other injected messages go to pending.
@@ -1041,8 +1071,8 @@ async fn handle_no_tool_calls(
         return TurnOutcome::Return;
     }
 
-    if let Some(reason) = policy_stop {
-        tracing::info!("post-turn policy stopped agent: {reason}");
+    if let Some(stop) = policy_stop {
+        emit_policy_stopped(tx, PolicySlot::PostTurn, stop).await;
         return emit_agent_end(state, tx).await;
     }
 
@@ -1349,8 +1379,8 @@ async fn handle_tool_calls(
                     return TurnOutcome::Return;
                 }
 
-                if let Some(reason) = policy_stop {
-                    tracing::info!("post-turn policy stopped agent: {reason}");
+                if let Some(stop) = policy_stop {
+                    emit_policy_stopped(tx, PolicySlot::PostTurn, stop).await;
                     return emit_agent_end(state, tx).await;
                 }
 
@@ -1423,8 +1453,8 @@ async fn handle_tool_calls(
         return emit_agent_end(state, tx).await;
     }
 
-    if let Some(reason) = policy_stop {
-        tracing::info!("post-turn policy stopped agent: {reason}");
+    if let Some(stop) = policy_stop {
+        emit_policy_stopped(tx, PolicySlot::PostTurn, stop).await;
         return emit_agent_end(state, tx).await;
     }
 

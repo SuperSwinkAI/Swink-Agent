@@ -74,6 +74,8 @@ mod plugin_integration;
 mod plugin_registry;
 #[cfg(feature = "testkit")]
 mod policy_slots;
+#[cfg(feature = "testkit")]
+mod policy_stop_event;
 mod pre_policy_panic_rollback;
 mod property;
 mod public_api;

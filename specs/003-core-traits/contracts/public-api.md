@@ -90,6 +90,7 @@ pub async fn accumulate_message(
 pub trait RetryStrategy: Send + Sync {
     fn should_retry(&self, error: &AgentError, attempt: usize) -> bool;
     fn delay(&self, attempt: usize) -> Duration;
+    fn max_retry_after(&self) -> Duration; // default: 1 minute
 }
 
 pub struct DefaultRetryStrategy {

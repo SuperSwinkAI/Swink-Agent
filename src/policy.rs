@@ -29,6 +29,20 @@ use crate::types::{
 
 // ─── Verdict Enums ──────────────────────────────────────────────────────────
 
+/// The policy slot whose policy stopped the loop, as reported by
+/// [`AgentEvent::PolicyStopped`](crate::AgentEvent::PolicyStopped).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PolicySlot {
+    /// Before an LLM call.
+    PreTurn,
+    /// After a completed turn.
+    PostTurn,
+    /// After the inner loop exits.
+    PostLoop,
+}
+
 /// Outcome of a policy evaluation for `PreTurn`, `PostTurn`, and `PostLoop` slots.
 ///
 /// Does not include `Skip` — that is only available in [`PreDispatchVerdict`].
@@ -257,13 +271,13 @@ pub trait PostLoopPolicy: Send + Sync {
 
 // ─── Slot Runners ───────────────────────────────────────────────────────────
 
-/// Evaluate `PreTurn`, `PostTurn`, or `PostLoop` policies in order.
+/// Evaluate `PreTurn` policies in order.
 ///
 /// - **Stop** short-circuits: first Stop wins, remaining policies don't run.
 /// - **Inject** accumulates: all non-short-circuited policies contribute messages.
 /// - **Panics** are caught via `catch_unwind` and treated as Continue.
 pub fn run_policies(policies: &[Arc<dyn PreTurnPolicy>], ctx: &PolicyContext<'_>) -> PolicyVerdict {
-    run_policies_inner(policies.iter().map(std::convert::AsRef::as_ref), ctx)
+    run_pre_turn_policies_named(policies, ctx).0
 }
 
 /// Evaluate `PostTurn` policies in order.
@@ -272,32 +286,7 @@ pub fn run_post_turn_policies(
     ctx: &PolicyContext<'_>,
     turn: &TurnPolicyContext<'_>,
 ) -> PolicyVerdict {
-    let mut injections: Vec<AgentMessage> = Vec::new();
-
-    for policy in policies {
-        let policy_name = policy.name().to_string();
-        let result = std::panic::catch_unwind(AssertUnwindSafe(|| policy.evaluate(ctx, turn)));
-
-        match result {
-            Ok(PolicyVerdict::Continue) => {}
-            Ok(PolicyVerdict::Stop(reason)) => {
-                debug!(policy = %policy_name, reason = %reason, "policy stopped loop");
-                return PolicyVerdict::Stop(reason);
-            }
-            Ok(PolicyVerdict::Inject(msgs)) => {
-                injections.extend(msgs);
-            }
-            Err(_) => {
-                warn!(policy = %policy_name, "policy panicked during evaluation, skipping");
-            }
-        }
-    }
-
-    if injections.is_empty() {
-        PolicyVerdict::Continue
-    } else {
-        PolicyVerdict::Inject(injections)
-    }
+    run_post_turn_policies_named(policies, ctx, turn).0
 }
 
 /// Evaluate `PostLoop` policies in order.
@@ -305,50 +294,53 @@ pub fn run_post_loop_policies(
     policies: &[Arc<dyn PostLoopPolicy>],
     ctx: &PolicyContext<'_>,
 ) -> PolicyVerdict {
-    let mut injections: Vec<AgentMessage> = Vec::new();
-
-    for policy in policies {
-        let policy_name = policy.name().to_string();
-        let result = std::panic::catch_unwind(AssertUnwindSafe(|| policy.evaluate(ctx)));
-
-        match result {
-            Ok(PolicyVerdict::Continue) => {}
-            Ok(PolicyVerdict::Stop(reason)) => {
-                debug!(policy = %policy_name, reason = %reason, "policy stopped loop");
-                return PolicyVerdict::Stop(reason);
-            }
-            Ok(PolicyVerdict::Inject(msgs)) => {
-                injections.extend(msgs);
-            }
-            Err(_) => {
-                warn!(policy = %policy_name, "policy panicked during evaluation, skipping");
-            }
-        }
-    }
-
-    if injections.is_empty() {
-        PolicyVerdict::Continue
-    } else {
-        PolicyVerdict::Inject(injections)
-    }
+    run_post_loop_policies_named(policies, ctx).0
 }
 
-/// Internal runner for `PreTurn` policies (same signature pattern).
-fn run_policies_inner<'a>(
-    policies: impl Iterator<Item = &'a dyn PreTurnPolicy>,
+/// [`run_policies`], plus the name of the policy that stopped the loop.
+pub(crate) fn run_pre_turn_policies_named(
+    policies: &[Arc<dyn PreTurnPolicy>],
     ctx: &PolicyContext<'_>,
-) -> PolicyVerdict {
+) -> (PolicyVerdict, Option<String>) {
+    run_in_order(policies, |p| p.name(), |p| p.evaluate(ctx))
+}
+
+/// [`run_post_turn_policies`], plus the name of the policy that stopped the loop.
+pub(crate) fn run_post_turn_policies_named(
+    policies: &[Arc<dyn PostTurnPolicy>],
+    ctx: &PolicyContext<'_>,
+    turn: &TurnPolicyContext<'_>,
+) -> (PolicyVerdict, Option<String>) {
+    run_in_order(policies, |p| p.name(), |p| p.evaluate(ctx, turn))
+}
+
+/// [`run_post_loop_policies`], plus the name of the policy that stopped the loop.
+pub(crate) fn run_post_loop_policies_named(
+    policies: &[Arc<dyn PostLoopPolicy>],
+    ctx: &PolicyContext<'_>,
+) -> (PolicyVerdict, Option<String>) {
+    run_in_order(policies, |p| p.name(), |p| p.evaluate(ctx))
+}
+
+/// Evaluates `policies` in order: the first `Stop` wins and is returned with
+/// its policy's name, injections accumulate, and a panicking policy is
+/// skipped.
+fn run_in_order<P: ?Sized>(
+    policies: &[Arc<P>],
+    name: impl Fn(&P) -> &str,
+    evaluate: impl Fn(&P) -> PolicyVerdict,
+) -> (PolicyVerdict, Option<String>) {
     let mut injections: Vec<AgentMessage> = Vec::new();
 
     for policy in policies {
-        let policy_name = policy.name().to_string();
-        let result = std::panic::catch_unwind(AssertUnwindSafe(|| policy.evaluate(ctx)));
+        let policy_name = name(policy).to_string();
+        let result = std::panic::catch_unwind(AssertUnwindSafe(|| evaluate(policy)));
 
         match result {
             Ok(PolicyVerdict::Continue) => {}
             Ok(PolicyVerdict::Stop(reason)) => {
                 debug!(policy = %policy_name, reason = %reason, "policy stopped loop");
-                return PolicyVerdict::Stop(reason);
+                return (PolicyVerdict::Stop(reason), Some(policy_name));
             }
             Ok(PolicyVerdict::Inject(msgs)) => {
                 injections.extend(msgs);
@@ -360,9 +352,9 @@ fn run_policies_inner<'a>(
     }
 
     if injections.is_empty() {
-        PolicyVerdict::Continue
+        (PolicyVerdict::Continue, None)
     } else {
-        PolicyVerdict::Inject(injections)
+        (PolicyVerdict::Inject(injections), None)
     }
 }
 

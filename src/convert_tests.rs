@@ -94,6 +94,7 @@ fn make_assistant(text: &str) -> AgentMessage {
         }],
         provider: String::new(),
         model_id: String::new(),
+        served_model_id: None,
         usage: Usage::default(),
         cost: Cost::default(),
         stop_reason: StopReason::Stop,

@@ -30,9 +30,9 @@ Or embed the TUI in your own crate:
 
 ```toml
 [dependencies]
-swink-agent = "0.15.0"
-swink-agent-adapters = { version = "0.15.0", features = ["anthropic", "openai"] }
-swink-agent-tui = "0.15.0"
+swink-agent = "0.16.0"
+swink-agent-adapters = { version = "0.16.0", features = ["anthropic", "openai"] }
+swink-agent-tui = "0.16.0"
 tokio = { version = "1", features = ["full"] }
 dotenvy = "0.15"
 ```

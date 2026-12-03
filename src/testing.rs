@@ -467,7 +467,7 @@ impl StreamFn for MockApiKeyCapturingStreamFn {
         self.captured_api_keys
             .lock()
             .unwrap()
-            .push(options.api_key.clone());
+            .push(options.api_key.as_deref().map(str::to_owned));
         let events = next_response(&self.responses, default_exhausted_fallback());
         Box::pin(futures::stream::iter(events))
     }
@@ -762,6 +762,7 @@ pub fn assistant_msg(text: &str) -> AgentMessage {
         }],
         provider: String::new(),
         model_id: String::new(),
+        served_model_id: None,
         usage: Usage::default(),
         cost: Cost::default(),
         stop_reason: StopReason::Stop,
@@ -1178,6 +1179,7 @@ pub fn event_variant_name(event: &AgentEvent) -> String {
     match event {
         AgentEvent::AgentStart => "AgentStart".into(),
         AgentEvent::AgentEnd { .. } => "AgentEnd".into(),
+        AgentEvent::PolicyStopped { .. } => "PolicyStopped".into(),
         AgentEvent::TurnStart => "TurnStart".into(),
         AgentEvent::TurnEnd { .. } => "TurnEnd".into(),
         AgentEvent::MessageStart => "MessageStart".into(),

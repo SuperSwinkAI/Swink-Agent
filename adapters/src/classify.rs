@@ -205,9 +205,9 @@ pub fn error_event_from_status_with_overrides(
 ) -> AssistantMessageEvent {
     let kind = classify_with_overrides(status, overrides);
     match kind {
-        Some(HttpErrorKind::Auth) => AssistantMessageEvent::error_auth(format!(
-            "{provider} auth error (HTTP {status}): {body}"
-        )),
+        Some(HttpErrorKind::Auth) => {
+            AssistantMessageEvent::error_auth(format!("{provider} auth error (HTTP {status})"))
+        }
         Some(HttpErrorKind::Throttled) => AssistantMessageEvent::error_throttled(format!(
             "{provider} rate limit (HTTP {status}): {body}"
         )),
