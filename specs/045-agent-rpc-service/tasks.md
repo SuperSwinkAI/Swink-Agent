@@ -1,5 +1,7 @@
 # Tasks: JSON-RPC Agent Service
 
+> **Removed in 0.17.0 (#1473).** `swink-agent-rpc` and `swink-agent-tui-remote` were deleted because nothing used them. This document is kept as history.
+
 **Input**: Design documents from `/specs/045-agent-rpc-service/`
 **Prerequisites**: plan.md (required), spec.md (required), research.md, data-model.md, contracts/public-api.md
 

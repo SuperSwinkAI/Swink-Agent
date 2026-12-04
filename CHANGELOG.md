@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.17.0] - 2026-12-04
 
-Opt-in thinking replay for Claude, and a frozen wire format for messages.
+Opt-in thinking replay for Claude, a frozen wire format for messages, and the removal of code with no known users. Minor bump because crates, public API and Cargo features are removed.
 
 ### Added
 - `adapters` (`anthropic`): `AnthropicStreamFn::with_thinking_replay()` sends Claude's earlier thinking blocks back in later turns, so it keeps its reasoning between turns and tool calls (#1463). Off by default.
@@ -19,13 +19,15 @@ Opt-in thinking replay for Claude, and a frozen wire format for messages.
 - `tui`: the keychain store is compiled only with the `cli` feature, which is on by default. Without it, `#key` and `#keys` report that the build does not store API keys (#1474).
 - `adapters` (`anthropic`): a `redacted_thinking` block arrives as an empty thinking block whose signature holds its data, instead of being dropped.
 - `eval`: `trace-otlp` no longer pulls in `opentelemetry-otlp` (#1472).
-- Dependencies: `notify` 9.
+- `eval`, `eval-judges`, `evolve`: versioned separately from the other crates, so a patch release no longer republishes `swink-agent-eval` (#1471).
+- Dependencies: `notify` 9, `jsonschema` 0.64.
 
-### Deprecated
-- `swink-agent-macros`, `swink-agent-rpc`, `swink-agent-tui-remote` and `swink-agent-artifacts`. They still work and will be removed in a later release (#1473). Replace the macros with `FnTool` and `schema_for`.
-- `swink-agent`: `CacheStrategy::Anthropic` and `CacheStrategy::Google` (use `Auto`); `MapOptionsStreamFn`, `estimate_context_tokens`, `is_context_overflow`, `price_assistant_message` (use `price_assistant_message_with`), `run_policies`, `run_post_turn_policies` and `run_post_loop_policies`; and the `AgentOptions` builders `with_follow_up_mode`, `with_custom_message_registry_arc`, `with_message_channel`, `with_initial_state` and `with_static_system_prompt` (#1473).
-- `policies`: `MemoryNudgePolicy` and `CheckpointPolicy` (use `RollingCheckpointPolicy`) (#1473).
-- `memory`: `TantivyIndex` and the `search` feature. `SessionStore::search` stays (#1473).
+### Removed
+- The `swink-agent-macros`, `swink-agent-rpc`, `swink-agent-tui-remote` and `swink-agent-artifacts` crates (#1473). Replace the macros with `FnTool` and `schema_for`. The versions on crates.io stay.
+- `swink-agent`: `CacheStrategy::Anthropic` and `CacheStrategy::Google` (use `Auto`); `MapOptionsStreamFn`, `MappedOptions`, `estimate_context_tokens`, `is_context_overflow`, `price_assistant_message` (use `price_assistant_message_with`), `run_policies`, `run_post_turn_policies` and `run_post_loop_policies`; and the `AgentOptions` builders `with_follow_up_mode`, `with_custom_message_registry_arc`, `with_initial_state`, `with_static_system_prompt` (set the fields instead) and `with_message_channel` (use `with_external_message_provider`) (#1473).
+- `policies`: `MemoryNudgePolicy` and its `memory-nudge` feature, and `CheckpointPolicy` (use `RollingCheckpointPolicy`) (#1473).
+- `memory`: `TantivyIndex` and the `search` feature. `SessionStore::search` scans the session files (#1473).
+- `tui`: the `skills` feature and `TuiExtensions::with_skill_dirs`. Use `with_skill_completions`, `with_skill_details` and `with_skill_resolver` (#1474).
 
 ### Fixed
 - `adapters` (`gemini`): a thinking signature from another provider is no longer sent to Gemini.

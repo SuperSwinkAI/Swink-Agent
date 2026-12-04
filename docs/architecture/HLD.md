@@ -7,7 +7,7 @@
 
 ## System Overview
 
-The Swink Agent is a Rust workspace composed of sixteen library/binary/plugin crates plus an `xtask` build-tooling crate that provide the core scaffolding for building LLM-powered agentic applications. The **core library** (`swink-agent`) manages the agent loop, message context, tool dispatch, streaming, lifecycle events, model catalogs, agent registries, loop policies, middleware, and inter-agent messaging. The **adapters crate** (`swink-agent-adapters`) provides ready-made `StreamFn` implementations for nine LLM providers: Anthropic, Azure, AWS Bedrock, Google Gemini, Mistral, Ollama, OpenAI (multi-provider compatible), Proxy, and xAI. The **policies crate** (`swink-agent-policies`) provides the shared reusable policy implementations built against the core policy trait API, each feature-gated independently, while plugin crates can also define crate-local policies. The **memory crate** (`swink-agent-memory`) provides session persistence and summarization-aware context compaction. The **local-llm crate** (`swink-agent-local-llm`) provides on-device inference via llama.cpp (Rust bindings: `llama-cpp-2`) with SmolLM3-3B for text/tool generation and EmbeddingGemma-300M for embeddings. All models use GGUF format. The **eval crate** (`swink-agent-eval`) provides trajectory tracing, golden path verification, response matching, cost/latency governance, plus (spec 043) a versioned prompt-template registry, 24 judge-backed/deterministic evaluators across seven families, multi-turn simulation (`ActorSimulator` / `ToolSimulator`), auto-generation (`ExperimentGenerator`), OTel / Langfuse / OpenSearch / CloudWatch trace ingestion, Console/JSON/Markdown/HTML reporters, a LangSmith exporter, and a `swink-eval` CLI binary. The **eval-judges crate** (`swink-agent-eval-judges`, new in spec 043) hosts per-provider `JudgeClient` implementations (Anthropic, OpenAI, Bedrock, Gemini, Mistral, Azure, xAI, Ollama, Proxy) behind feature flags, plus synchronous `Blocking<Provider>JudgeClient` wrappers. The **evolve crate** (`swink-agent-evolve`) provides an eval-driven self-improvement loop over prompts and tool schemas: baseline evaluation → diagnosis → mutation → re-evaluation → acceptance gating → versioned persistence. The **rpc crate** (`swink-agent-rpc`) exposes an `Agent` over a Unix-domain socket as newline-delimited JSON-RPC 2.0 and ships the `swink-agentd` daemon binary (behind its `cli` feature). The **artifacts crate** (`swink-agent-artifacts`) provides versioned artifact storage with filesystem and in-memory backends. The **auth crate** (`swink-agent-auth`) provides OAuth2 credential management and refresh for *tool authentication* (in-memory `CredentialStore` by default, plus an optional keychain-backed store behind its `keychain` feature; see spec 035) — distinct from the TUI's keychain-backed *LLM provider API key* storage described below, which shares only the `keyring` crate and a different service name. The **macros crate** (`swink-agent-macros`) provides derive macros for the agent framework. The **MCP crate** (`swink-agent-mcp`) provides Model Context Protocol integration (stdio/SSE). The **patterns crate** (`swink-agent-patterns`) provides multi-agent orchestration patterns (pipeline, parallel, loop). The **web plugin** (`swink-agent-plugin-web`) provides web browsing and search tools as a plugin. The **TUI crate** (`swink-agent-tui`) is a binary that provides an interactive terminal interface. All LLM provider access is delegated to a `StreamFn` implementation, keeping the core harness fully provider-agnostic.
+The Swink Agent is a Rust workspace composed of thirteen library/binary/plugin crates plus an `xtask` build-tooling crate that provide the core scaffolding for building LLM-powered agentic applications. The **core library** (`swink-agent`) manages the agent loop, message context, tool dispatch, streaming, lifecycle events, model catalogs, agent registries, loop policies, middleware, and inter-agent messaging. The **adapters crate** (`swink-agent-adapters`) provides ready-made `StreamFn` implementations for nine LLM providers: Anthropic, Azure, AWS Bedrock, Google Gemini, Mistral, Ollama, OpenAI (multi-provider compatible), Proxy, and xAI. The **policies crate** (`swink-agent-policies`) provides the shared reusable policy implementations built against the core policy trait API, each feature-gated independently, while plugin crates can also define crate-local policies. The **memory crate** (`swink-agent-memory`) provides session persistence and summarization-aware context compaction. The **local-llm crate** (`swink-agent-local-llm`) provides on-device inference via llama.cpp (Rust bindings: `llama-cpp-2`) with SmolLM3-3B for text/tool generation and EmbeddingGemma-300M for embeddings. All models use GGUF format. The **eval crate** (`swink-agent-eval`) provides trajectory tracing, golden path verification, response matching, cost/latency governance, plus (spec 043) a versioned prompt-template registry, 24 judge-backed/deterministic evaluators across seven families, multi-turn simulation (`ActorSimulator` / `ToolSimulator`), auto-generation (`ExperimentGenerator`), OTel / Langfuse / OpenSearch / CloudWatch trace ingestion, Console/JSON/Markdown/HTML reporters, a LangSmith exporter, and a `swink-eval` CLI binary. The **eval-judges crate** (`swink-agent-eval-judges`, new in spec 043) hosts per-provider `JudgeClient` implementations (Anthropic, OpenAI, Bedrock, Gemini, Mistral, Azure, xAI, Ollama, Proxy) behind feature flags, plus synchronous `Blocking<Provider>JudgeClient` wrappers. The **evolve crate** (`swink-agent-evolve`) provides an eval-driven self-improvement loop over prompts and tool schemas: baseline evaluation → diagnosis → mutation → re-evaluation → acceptance gating → versioned persistence. The **auth crate** (`swink-agent-auth`) provides OAuth2 credential management and refresh for *tool authentication* (in-memory `CredentialStore` by default, plus an optional keychain-backed store behind its `keychain` feature; see spec 035) — distinct from the TUI's keychain-backed *LLM provider API key* storage described below, which shares only the `keyring` crate and a different service name. The **MCP crate** (`swink-agent-mcp`) provides Model Context Protocol integration (stdio/SSE). The **patterns crate** (`swink-agent-patterns`) provides multi-agent orchestration patterns (pipeline, parallel, loop). The **web plugin** (`swink-agent-plugin-web`) provides web browsing and search tools as a plugin. The **TUI crate** (`swink-agent-tui`) is a binary that provides an interactive terminal interface. All LLM provider access is delegated to a `StreamFn` implementation, keeping the core harness fully provider-agnostic.
 
 ---
 
@@ -99,15 +99,13 @@ The turn-by-turn data flow (streaming, tool extraction/execution, steering and f
 
 ## Workspace Crate Dependencies
 
-Crate-level dependency graph for all sixteen crates plus `xtask` (dashed = optional / feature-gated). Module-level detail lives in the per-subsystem docs linked above.
+Crate-level dependency graph for all thirteen crates plus `xtask` (dashed = optional / feature-gated). Module-level detail lives in the per-subsystem docs linked above.
 
 ```mermaid
 flowchart TB
     core["swink-agent (core)"]
     adapters["swink-agent-adapters"]
     auth["swink-agent-auth"]
-    artifacts["swink-agent-artifacts"]
-    macros["swink-agent-macros"]
     mcp["swink-agent-mcp"]
     memory["swink-agent-memory"]
     local_llm["swink-agent-local-llm"]
@@ -117,15 +115,12 @@ flowchart TB
     eval["swink-agent-eval"]
     eval_judges["swink-agent-eval-judges"]
     evolve["swink-agent-evolve"]
-    rpc["swink-agent-rpc<br/>(swink-agentd binary)"]
     tui["swink-agent-tui<br/>(binary)"]
     xtask["xtask<br/>(build tooling, no runtime deps)"]
 
     adapters --> core
     adapters -.->|"azure feature"| auth
     auth --> core
-    artifacts --> core
-    macros --> core
     mcp --> core
     memory --> core
     local_llm --> core
@@ -138,8 +133,6 @@ flowchart TB
     eval_judges -.->|"provider features"| adapters
     evolve --> core
     evolve --> eval
-    rpc --> core
-    rpc -.->|"cli feature"| adapters
     tui --> core
     tui --> memory
     tui -.->|"cli feature"| adapters
@@ -150,7 +143,7 @@ flowchart TB
 
 ## Design Decisions
 
-**Library, not a service.** The core harness is a crate, not a daemon — no HTTP ports, no config files, no CLI. Callers link it as a dependency and own the runtime. For out-of-process callers, the optional `swink-agent-rpc` crate layers a Unix-socket JSON-RPC 2.0 service (and the `swink-agentd` binary) on top without changing the core.
+**Library, not a service.** The core harness is a crate, not a daemon — no HTTP ports, no config files, no CLI. Callers link it as a dependency and own the runtime.
 
 **StreamFn is the only provider boundary.** All LLM communication flows through a single trait. Direct providers, proxies, mock implementations for testing, local on-device models, and future transports all satisfy the same interface. The harness never holds an API key or SDK client. Nine built-in remote implementations ship in the adapters crate: `AnthropicStreamFn`, `AzureStreamFn`, `BedrockStreamFn`, `GeminiStreamFn`, `MistralStreamFn`, `OllamaStreamFn`, `OpenAiStreamFn`, `ProxyStreamFn`, and `XAiStreamFn`. A tenth implementation, `LocalStreamFn`, ships in the local-llm crate for on-device inference.
 
@@ -162,7 +155,7 @@ flowchart TB
 
 **Policies control loop behavior.** Four configurable policy slots (`PreTurn`, `PreDispatch`, `PostTurn`, `PostLoop`) replace the previous scattered hooks (`LoopPolicy`, `BudgetGuard`, `PostTurnHook`, `ToolValidator`, `ToolCallTransformer`). Each slot accepts a `Vec` of policy implementations evaluated in order. Empty policy vecs mean anything goes — zero overhead when unused.
 
-**Policies are a separate crate.** Shared reusable policy implementations live in `swink-agent-policies`, keeping them optional and independently feature-gated. The crate depends only on `swink-agent` public API — no internal imports. Six core policies (`BudgetPolicy`, `CheckpointPolicy`, `ToolDenyListPolicy`, `LoopDetectionPolicy`, `MaxTurnsPolicy`, `SandboxPolicy`) handle loop governance; five application policies (`PromptInjectionGuard`, `PiiRedactor`, `ContentFilter`, `AuditLogger`, `MemoryNudgePolicy`) address content safety, audit, and save-worthy content detection — eleven policies total. Plugin crates can also define crate-local policies against the same trait surface. Each policy in `swink-agent-policies` is behind its own feature flag (`budget`, `max-turns`, `deny-list`, `sandbox`, `loop-detection`, `checkpoint`, `prompt-guard`, `pii`, `content-filter`, `audit`, `memory-nudge`), with `default = ["all"]`.
+**Policies are a separate crate.** Shared reusable policy implementations live in `swink-agent-policies`, keeping them optional and independently feature-gated. The crate depends only on `swink-agent` public API — no internal imports. Six core policies (`BudgetPolicy`, `RollingCheckpointPolicy`, `ToolDenyListPolicy`, `LoopDetectionPolicy`, `MaxTurnsPolicy`, `SandboxPolicy`) handle loop governance; four application policies (`PromptInjectionGuard`, `PiiRedactor`, `ContentFilter`, `AuditLogger`) address content safety and audit — ten policies total. Plugin crates can also define crate-local policies against the same trait surface. Each policy in `swink-agent-policies` is behind its own feature flag (`budget`, `max-turns`, `deny-list`, `sandbox`, `loop-detection`, `checkpoint`, `prompt-guard`, `pii`, `content-filter`, `audit`), with `default = ["all"]`.
 
 **Middleware wraps both tools and streams.** `ToolMiddleware` intercepts `execute()` on any `AgentTool`, and `StreamMiddleware` intercepts the output stream from any `StreamFn`. Both follow the decorator pattern — callers compose them without touching inner implementations. This enables cross-cutting concerns like logging, metrics, and access control.
 
@@ -179,8 +172,6 @@ flowchart TB
 **TUI is a separate crate.** The terminal interface is a library crate with an associated binary that depends on the core library and memory crate, with adapter and local-LLM support enabled through its own feature flags rather than the root crate. This keeps the core harness free of terminal dependencies and allows the TUI to evolve independently. The TUI consumes the same public API that any other application would use.
 
 **Self-improvement is a separate crate.** `swink-agent-evolve` runs a closed-loop optimization cycle over prompts and tool schemas — baseline evaluation → diagnosis → mutation → re-evaluation → acceptance gating → versioned persistence — building on `swink-agent-eval` without adding optimization machinery to the eval crate itself.
-
-**The daemon is optional.** `swink-agent-rpc` exposes an `Agent` over a Unix-domain socket via newline-delimited JSON-RPC 2.0. The protocol is bidirectional: the server streams `AgentEvent` notifications and sends `tool.approve` requests while the client drives turns via `prompt` requests. The `swink-agentd` binary ships behind the crate's `cli` feature.
 
 **xtask is a workspace member.** The `xtask` crate provides developer workflow commands (e.g., `cargo xtask verify-catalog`) without adding dev-only dependencies to the core crates.
 

@@ -353,11 +353,7 @@ async fn send_request(
         replay_thinking.then_some(model.provider.as_str()),
     );
 
-    #[allow(deprecated)]
-    let use_caching = matches!(
-        options.cache_strategy,
-        CacheStrategy::Auto | CacheStrategy::Anthropic
-    );
+    let use_caching = matches!(options.cache_strategy, CacheStrategy::Auto);
 
     let mut tools: Vec<AnthropicToolDef> = extract_tool_schemas(&context.tools)
         .into_iter()

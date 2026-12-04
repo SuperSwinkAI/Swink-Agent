@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "adapters", "artifacts", "auth", "eval", "eval-judges", "evolve", "local-llm", "macros", "mcp", "memory", "patterns", "plugins/web", "policies", "rpc", "tui", "tui-remote", "xtask"]
+members = [".", "adapters", "auth", "eval", "eval-judges", "evolve", "local-llm", "mcp", "memory", "patterns", "plugins/web", "policies", "tui", "xtask"]
 resolver = "2"
 
 [workspace.package]
@@ -45,7 +45,6 @@ schemars = "1.2.2"
 dotenvy = "0.15.7"
 criterion = { version = "0.8.2", features = ["html_reports"] }
 tempfile = "3.27.0"
-trybuild = "1.0.120"
 wiremock = "0.6.5"
 # serde_yaml is unmaintained (archived by its author); serde_yaml_ng is the
 # maintained fork with the same from_str/Value/Error API surface.
@@ -58,7 +57,7 @@ strsim = "0.11.1"
 # resolution, which this workspace never does — every schema we compile is
 # inline. External `$ref`s now fail at validator build instead of touching
 # the network or filesystem.
-jsonschema = { version = "0.63.2", default-features = false }
+jsonschema = { version = "0.64.0", default-features = false }
 opentelemetry = "0.33.0"
 opentelemetry_sdk = "0.33.0"
 opentelemetry-otlp = "0.33.0"
@@ -70,9 +69,6 @@ zeroize = "1.9.0"
 toml = "1.1.4"
 chrono = { version = "0.4.45", features = ["serde"] }
 proptest = { version = "1.11.0", default-features = false, features = ["std"] }
-syn = { version = "3.0.3", features = ["full", "extra-traits"] }
-quote = "1.0.47"
-proc-macro2 = "1.0.107"
 bytes = "1.12.1"
 base64 = "0.23.1"
 dirs = "7.0.0"

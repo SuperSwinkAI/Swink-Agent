@@ -891,44 +891,16 @@ fn cost_from_preset(preset: &CatalogPreset, usage: &Usage) -> Cost {
     }
 }
 
-/// Fill in an assistant message's [`Cost`] from catalog pricing when the
-/// adapter did not price the response itself.
+/// Fill in an assistant message's [`Cost`] when the adapter did not price the
+/// response itself, from an operator-declared [`CostCalculator`] or else the
+/// compiled model catalog.
 ///
-/// Most built-in remote adapters emit `Cost::default()` on every assistant
-/// message — they report token [`Usage`] but leave pricing to the caller. The
-/// agent loop calls this helper on each assistant message before accumulating
-/// cost, so that [`PolicyContext::accumulated_cost`](crate::PolicyContext) —
-/// and therefore any cost ceiling built on it — sees real money.
+/// Most built-in remote adapters report token [`Usage`] but leave pricing to
+/// the caller. The agent loop calls this on each assistant message before
+/// accumulating cost, so that
+/// [`PolicyContext::accumulated_cost`](crate::PolicyContext) sees real money.
 ///
-/// Adapters that *do* supply their own cost (the proxy adapter, which passes
-/// through provider-billed amounts) keep precedence: a non-zero [`Cost`] is
-/// left untouched.
-///
-/// Returns `true` if the message was repriced, `false` if it was left as-is
-/// (adapter already priced it, or the model has no catalog pricing).
-///
-/// # Example
-/// ```rust
-/// use swink_agent::{AssistantMessage, StopReason, Usage, price_assistant_message};
-///
-/// let mut message = AssistantMessage::new(vec![], "anthropic", "claude-sonnet-4-6")
-///     .with_usage(Usage::default().with_input(1_000_000))
-///     .with_stop_reason(StopReason::Stop)
-///     .with_timestamp(0);
-///
-/// assert!(price_assistant_message(&mut message));
-/// assert!((message.cost.total - 3.0).abs() < 1e-9);
-/// ```
-#[deprecated(since = "0.17.0", note = "use `price_assistant_message_with` instead")]
-pub fn price_assistant_message(message: &mut AssistantMessage) -> bool {
-    price_assistant_message_with(message, None)
-}
-
-/// Like [`price_assistant_message`], but consults an operator-declared
-/// [`CostCalculator`] before falling back to the compiled model catalog.
-///
-/// This is what the agent loop actually calls, threading through the calculator
-/// configured via
+/// The calculator is configured via
 /// [`AgentOptions::with_cost_calculator`](crate::AgentOptions::with_cost_calculator).
 /// It exists because the catalog only knows about models shipped with the
 /// crate — local endpoints, private deployments, and negotiated per-tier rates

@@ -14,9 +14,8 @@ name: Release
 # the publish job will push a pre-release version to crates.io.
 #
 # Publish order (path deps replaced with registry versions by cargo):
-#   swink-agent → swink-agent-macros → {memory, policies, artifacts,
-#   auth, eval, local-llm, mcp, patterns, plugin-web} → adapters →
-#   swink-agent-rpc → swink-agent-tui → swink-agent-tui-remote
+#   swink-agent → {memory, policies, auth, eval, local-llm, mcp, patterns,
+#   plugin-web} → adapters → swink-agent-tui
 #
 # After each publish the job polls crates.io until that version is actually
 # serveable, because `cargo publish` returns before the index can resolve it
@@ -86,9 +85,29 @@ jobs:
           fi
           echo "Found CHANGELOG entry for ${version}"
 
+  semver:
+    name: Semver checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rust-setup
+        with:
+          cache-key: semver
+      - uses: cargo-bins/cargo-binstall@4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0 # v1.28.0
+      - run: cargo binstall --no-confirm --force cargo-semver-checks
+      - name: cargo semver-checks against the previous release
+        run: |
+          set -euo pipefail
+          baseline=$(git tag --list 'v*' --sort=-v:refname | grep -v -e - | grep -vxF "$GITHUB_REF_NAME" | sed -n 1p)
+          cargo semver-checks --workspace --exclude swink-agent-local-llm --baseline-rev "$baseline"
+          cargo semver-checks -p swink-agent-local-llm --only-explicit-features --features gemma4 --baseline-rev "$baseline"
+
   publish-dry-run:
     name: cargo publish --dry-run
-    needs: [verify, changelog-gate]
+    needs: [verify, changelog-gate, semver]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -99,13 +118,11 @@ jobs:
           cache-key: release-publish
       # Topological order matches the publish job below.
       #
-      # tier 0: swink-agent, swink-agent-macros (no internal deps)
-      # tier 1: auth, memory, policies, artifacts, eval, local-llm, mcp,
+      # tier 0: swink-agent (no internal deps)
+      # tier 1: auth, memory, policies, eval, local-llm, mcp,
       #         patterns, plugin-web (depend only on swink-agent)
       # tier 2: adapters (depends on swink-agent + swink-agent-auth)
-      # tier 3: rpc (depends on swink-agent; cli feature pulls adapters),
-      #         tui (depends on swink-agent + adapters + memory + local-llm)
-      # tier 4: tui-remote (depends on swink-agent + tui + rpc)
+      # tier 3: tui (depends on swink-agent + adapters + memory + local-llm)
       #
       # `cargo publish --dry-run` is used for tier 0 (no internal deps to
       # resolve via registry). For tier 1+, we use `cargo package --list`
@@ -118,16 +135,12 @@ jobs:
       # on every regular [dependencies] entry (dev-deps must NOT have it).
       - name: Dry-run publish swink-agent
         run: cargo publish --dry-run -p swink-agent --allow-dirty
-      - name: Dry-run publish swink-agent-macros
-        run: cargo publish --dry-run -p swink-agent-macros --allow-dirty
       - name: Package swink-agent-auth
         run: cargo package --list --allow-dirty -p swink-agent-auth >/dev/null
       - name: Package swink-agent-memory
         run: cargo package --list --allow-dirty -p swink-agent-memory >/dev/null
       - name: Package swink-agent-policies
         run: cargo package --list --allow-dirty -p swink-agent-policies >/dev/null
-      - name: Package swink-agent-artifacts
-        run: cargo package --list --allow-dirty -p swink-agent-artifacts >/dev/null
       - name: Package swink-agent-eval
         run: cargo package --list --allow-dirty -p swink-agent-eval >/dev/null
       - name: Package swink-agent-local-llm
@@ -140,18 +153,14 @@ jobs:
         run: cargo package --list --allow-dirty -p swink-agent-plugin-web >/dev/null
       - name: Package swink-agent-adapters
         run: cargo package --list --allow-dirty -p swink-agent-adapters >/dev/null
-      - name: Package swink-agent-rpc
-        run: cargo package --list --allow-dirty -p swink-agent-rpc >/dev/null
       - name: Package swink-agent-tui
         run: cargo package --list --allow-dirty -p swink-agent-tui >/dev/null
-      - name: Package swink-agent-tui-remote
-        run: cargo package --list --allow-dirty -p swink-agent-tui-remote >/dev/null
 
   publish:
     name: Publish to crates.io
     needs: publish-dry-run
     runs-on: ubuntu-latest
-    # 15 crates, each built + verified by crates.io, then waited on until the
+    # 11 crates, each built + verified by crates.io, then waited on until the
     # index serves it — generous but bounded.
     timeout-minutes: 90
     environment: release
@@ -163,13 +172,11 @@ jobs:
           cache-key: release-publish
       # Topological publish order.
       #
-      # tier 0: swink-agent, swink-agent-macros (no internal deps)
-      # tier 1: auth → memory, policies, artifacts, eval, local-llm, mcp,
+      # tier 0: swink-agent (no internal deps)
+      # tier 1: auth → memory, policies, eval, local-llm, mcp,
       #         patterns, plugin-web (depend only on swink-agent)
       # tier 2: adapters (depends on swink-agent + swink-agent-auth)
-      # tier 3: rpc (depends on swink-agent; cli feature pulls adapters),
-      #         tui (depends on swink-agent + adapters + memory + local-llm)
-      # tier 4: tui-remote (depends on swink-agent + tui + rpc)
+      # tier 3: tui (depends on swink-agent + adapters + memory + local-llm)
       #
       # Skip-if-published makes the job idempotent: if a run fails midway
       # (crates.io rate limit, network, etc.), re-running the workflow
@@ -185,8 +192,6 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-
           # crates.io answers curl's default User-Agent with 403. Without an
           # explicit one every lookup reads as "not published", which turns
           # the skip below into an unconditional re-publish and makes a
@@ -217,23 +222,20 @@ jobs:
 
           publish_order=(
             swink-agent
-            swink-agent-macros
             swink-agent-auth
             swink-agent-memory
             swink-agent-policies
-            swink-agent-artifacts
             swink-agent-eval
             swink-agent-local-llm
             swink-agent-mcp
             swink-agent-patterns
             swink-agent-plugin-web
             swink-agent-adapters
-            swink-agent-rpc
             swink-agent-tui
-            swink-agent-tui-remote
           )
 
           for crate in "${publish_order[@]}"; do
+            version=$(cargo metadata --no-deps --format-version 1 | jq -r --arg name "$crate" '.packages[] | select(.name == $name) | .version')
             echo "::group::$crate v$version"
             if on_crates_io "$crate"; then
               echo "$crate v$version already on crates.io — skipping"

@@ -1,7 +1,5 @@
 //! Tests for `stream`.
 #![cfg(test)]
-#![allow(deprecated)]
-
 use super::*;
 
 // ── RateLimitSnapshot ────────────────────────────────────────────────
@@ -196,71 +194,6 @@ async fn stream_owned_forwards_all_events_with_static_lifetime() {
     .await;
     assert!(matches!(events[0], AssistantMessageEvent::Start));
     assert!(matches!(events[1], AssistantMessageEvent::Done { .. }));
-}
-
-#[tokio::test]
-async fn map_options_rewrites_the_delegated_options() {
-    use futures::StreamExt as _;
-    let inner = Arc::new(OptionsCapturingStreamFn {
-        seen_max_tokens: std::sync::Mutex::new(Vec::new()),
-    });
-    let seen = Arc::clone(&inner);
-    let wrapped = MapOptionsStreamFn::new(inner, |_model, _context, mut options| {
-        options.max_tokens = Some(64);
-        Ok(options)
-    });
-
-    let model = ModelSpec::new("mock", "m");
-    let context = empty_context();
-    let options = StreamOptions::default();
-    let events: Vec<_> = wrapped
-        .stream(&model, &context, &options, CancellationToken::new())
-        .collect()
-        .await;
-
-    assert_eq!(events.len(), 2);
-    assert_eq!(*seen.seen_max_tokens.lock().unwrap(), vec![Some(64)]);
-}
-
-#[tokio::test]
-async fn map_options_refusal_emits_the_given_events_without_delegating() {
-    use futures::StreamExt as _;
-    let inner = Arc::new(OptionsCapturingStreamFn {
-        seen_max_tokens: std::sync::Mutex::new(Vec::new()),
-    });
-    let seen = Arc::clone(&inner);
-    let wrapped = MapOptionsStreamFn::new(inner, |_model, _context, _options| {
-        Err(vec![
-            AssistantMessageEvent::Start,
-            AssistantMessageEvent::Error {
-                stop_reason: StopReason::Error,
-                error_message: "prompt exceeds reply budget".to_string(),
-                usage: None,
-                error_kind: Some(StreamErrorKind::ContextWindowExceeded),
-                retry_after: None,
-            },
-        ])
-    });
-
-    let model = ModelSpec::new("mock", "m");
-    let context = empty_context();
-    let options = StreamOptions::default();
-    let events: Vec<_> = wrapped
-        .stream(&model, &context, &options, CancellationToken::new())
-        .collect()
-        .await;
-
-    assert!(matches!(
-        events[1],
-        AssistantMessageEvent::Error {
-            error_kind: Some(StreamErrorKind::ContextWindowExceeded),
-            ..
-        }
-    ));
-    assert!(
-        seen.seen_max_tokens.lock().unwrap().is_empty(),
-        "a refused request must never reach the inner adapter"
-    );
 }
 
 #[test]

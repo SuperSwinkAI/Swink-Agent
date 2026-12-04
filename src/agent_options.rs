@@ -132,9 +132,8 @@ pub struct AgentOptions {
     /// agent's own `checkpoint()` / `load_and_restore_checkpoint` restore
     /// paths against the same directory.
     ///
-    /// `RollingCheckpointPolicy` overwrites one checkpoint per turn (crash
-    /// recovery loses at most one turn); `CheckpointPolicy` keeps one
-    /// checkpoint per turn (time-travel, at O(N²) disk cost for N turns).
+    /// `RollingCheckpointPolicy` overwrites one checkpoint per turn, so crash
+    /// recovery loses at most one turn.
     pub checkpoint_store: Option<CheckpointStoreArc>,
     /// Optional registry used to deserialize persisted [`CustomMessage`](crate::types::CustomMessage)
     /// values when restoring from a [`Checkpoint`](crate::checkpoint::Checkpoint) or
@@ -161,7 +160,7 @@ pub struct AgentOptions {
     pub fallback: Option<crate::fallback::ModelFallback>,
     /// Optional external message provider composed with the internal queues.
     ///
-    /// Set via [`with_message_channel`](Self::with_message_channel) or
+    /// Set via
     /// [`with_external_message_provider`](Self::with_external_message_provider).
     pub external_message_provider: Option<Arc<dyn MessageProvider>>,
     /// Controls how tool calls within a turn are dispatched.
@@ -371,14 +370,6 @@ impl AgentOptions {
         self
     }
 
-    /// Set the follow-up mode.
-    #[must_use]
-    #[deprecated(since = "0.17.0", note = "set the `follow_up_mode` field instead")]
-    pub const fn with_follow_up_mode(mut self, mode: crate::agent::FollowUpMode) -> Self {
-        self.follow_up_mode = mode;
-        self
-    }
-
     /// Set the max retries for structured output.
     #[must_use]
     pub const fn with_structured_output_max_retries(mut self, n: usize) -> Self {
@@ -521,21 +512,6 @@ impl AgentOptions {
         self
     }
 
-    /// Set the [`CustomMessageRegistry`] from a shared [`Arc`], for sharing a
-    /// single registry across multiple agents.
-    #[must_use]
-    #[deprecated(
-        since = "0.17.0",
-        note = "set the `custom_message_registry` field instead"
-    )]
-    pub fn with_custom_message_registry_arc(
-        mut self,
-        registry: Arc<CustomMessageRegistry>,
-    ) -> Self {
-        self.custom_message_registry = Some(registry);
-        self
-    }
-
     /// Set the metrics collector for per-turn observability.
     #[must_use]
     pub fn with_metrics_collector(
@@ -571,30 +547,6 @@ impl AgentOptions {
         self
     }
 
-    /// Attach a push-based message channel and return the sender handle.
-    ///
-    /// Creates a [`ChannelMessageProvider`](crate::ChannelMessageProvider) that
-    /// is composed with the agent's internal steering/follow-up queues. External
-    /// code can push messages via the returned [`MessageSender`](crate::MessageSender).
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// let mut opts = AgentOptions::new_simple("prompt", model, stream_fn);
-    /// let sender = opts.with_message_channel();
-    /// // later, from another task:
-    /// sender.send(user_msg("follow-up directive"));
-    /// ```
-    #[deprecated(
-        since = "0.17.0",
-        note = "use `with_external_message_provider` instead"
-    )]
-    pub fn with_message_channel(&mut self) -> crate::message_provider::MessageSender {
-        let (provider, sender) = crate::message_provider::message_channel();
-        self.external_message_provider = Some(Arc::new(provider));
-        sender
-    }
-
     /// Set an external [`MessageProvider`] to compose with the internal queues.
     ///
     /// For push-based messaging, pass the provider from [`message_channel`](crate::message_channel).
@@ -626,14 +578,6 @@ impl AgentOptions {
     #[must_use]
     pub fn with_plan_mode_addendum(mut self, addendum: impl Into<String>) -> Self {
         self.plan_mode_addendum = Some(addendum.into());
-        self
-    }
-
-    /// Pre-seed session state with initial key-value pairs.
-    #[must_use]
-    #[deprecated(since = "0.17.0", note = "set the `session_state` field instead")]
-    pub fn with_initial_state(mut self, state: crate::SessionState) -> Self {
-        self.session_state = Some(state);
         self
     }
 
@@ -690,19 +634,6 @@ impl AgentOptions {
     #[must_use]
     pub const fn with_cache_config(mut self, config: crate::context_cache::CacheConfig) -> Self {
         self.cache_config = Some(config);
-        self
-    }
-
-    /// Set a static system prompt (cacheable, immutable for the agent lifetime).
-    ///
-    /// When set, takes precedence over `system_prompt`.
-    #[must_use]
-    #[deprecated(
-        since = "0.17.0",
-        note = "set the `static_system_prompt` field instead"
-    )]
-    pub fn with_static_system_prompt(mut self, prompt: String) -> Self {
-        self.static_system_prompt = Some(prompt);
         self
     }
 

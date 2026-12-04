@@ -1,7 +1,5 @@
 //! Tests for `context`.
 #![cfg(test)]
-#![allow(deprecated)]
-
 use super::*;
 use crate::types::{
     AssistantMessage, ContentBlock, Cost, LlmMessage, StopReason, ToolResultMessage, Usage,
@@ -541,84 +539,6 @@ fn compaction_report_dropped_messages_empty_when_no_compaction() {
 
 // ── is_context_overflow tests ──────────────────────────────────────
 
-fn model_with_window(window: u64) -> crate::types::ModelSpec {
-    crate::types::ModelSpec {
-        provider: "test".into(),
-        model_id: "test-model".into(),
-        thinking_level: crate::types::ThinkingLevel::default(),
-        thinking_budgets: None,
-        provider_config: None,
-        capabilities: Some(crate::types::ModelCapabilities::none().with_max_context_window(window)),
-    }
-}
-
-fn model_no_window() -> crate::types::ModelSpec {
-    crate::types::ModelSpec {
-        provider: "test".into(),
-        model_id: "test-model".into(),
-        thinking_level: crate::types::ThinkingLevel::default(),
-        thinking_budgets: None,
-        provider_config: None,
-        capabilities: None,
-    }
-}
-
-#[test]
-fn overflow_within_budget_returns_false() {
-    let messages = vec![text_message(&"x".repeat(400))]; // 100 tokens
-    assert!(!is_context_overflow(
-        &messages,
-        &model_with_window(1000),
-        None
-    ));
-}
-
-#[test]
-fn overflow_exceeding_budget_returns_true() {
-    let messages = vec![
-        text_message(&"x".repeat(400)), // 100 tokens
-        text_message(&"x".repeat(400)), // 100 tokens
-    ];
-    assert!(is_context_overflow(
-        &messages,
-        &model_with_window(150),
-        None
-    ));
-}
-
-#[test]
-fn overflow_no_window_returns_false() {
-    let messages = vec![text_message(&"x".repeat(40_000))]; // 10_000 tokens
-    assert!(!is_context_overflow(&messages, &model_no_window(), None));
-}
-
-#[test]
-fn overflow_custom_counter() {
-    let messages = vec![text_message(&"x".repeat(400))]; // CharCounter: 400 tokens
-    // With CharCounter and window=300, overflow should be detected
-    assert!(is_context_overflow(
-        &messages,
-        &model_with_window(300),
-        Some(&CharCounter)
-    ));
-    // With default counter: 400/4 = 100 tokens < 300
-    assert!(!is_context_overflow(
-        &messages,
-        &model_with_window(300),
-        None
-    ));
-}
-
-#[test]
-fn overflow_empty_messages_returns_false() {
-    let messages: Vec<AgentMessage> = vec![];
-    assert!(!is_context_overflow(
-        &messages,
-        &model_with_window(100),
-        None
-    ));
-}
-
 #[test]
 fn tool_schema_tokens_price_name_description_and_schema() {
     let tool: std::sync::Arc<dyn crate::tool::AgentTool> =
@@ -628,19 +548,4 @@ fn tool_schema_tokens_price_name_description_and_schema() {
             / 4;
     assert_eq!(estimate_tool_schema_tokens(&[tool]), expected);
     assert_eq!(estimate_tool_schema_tokens(&[]), 0);
-}
-
-#[test]
-fn context_tokens_sum_system_tools_and_messages() {
-    let tool: std::sync::Arc<dyn crate::tool::AgentTool> =
-        std::sync::Arc::new(crate::NoopTool::new("legacy_tool"));
-    let system = "s".repeat(40); // 10 tokens
-    let message = text_message(&"x".repeat(400)); // 100 tokens
-    let message_tokens = estimate_tokens(&message);
-    let tool_tokens = estimate_tool_schema_tokens(std::slice::from_ref(&tool));
-    let context = crate::types::AgentContext::new(system, vec![message], vec![tool]);
-    assert_eq!(
-        estimate_context_tokens(&context),
-        10 + tool_tokens + message_tokens
-    );
 }

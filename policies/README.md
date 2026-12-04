@@ -14,7 +14,7 @@ Ready-made policy implementations for [`swink-agent`](https://crates.io/crates/s
 - **`deny-list`** — `ToolDenyListPolicy` rejects named tools before dispatch
 - **`sandbox`** — `SandboxPolicy` restricts filesystem tools to a root directory
 - **`loop-detection`** — `LoopDetectionPolicy` spots repeated tool-call patterns
-- **`checkpoint`** — `CheckpointPolicy` persists agent state after each turn; `RollingCheckpointPolicy` overwrites a single checkpoint for long-session crash-safety
+- **`checkpoint`** — `RollingCheckpointPolicy` saves agent state after each turn by overwriting a single checkpoint
 - **`recommended`** — `RecommendedPolicies` preset bundles the four production guardrails (budget, max-turns, sandbox, deny-list) in one call, plus contract-test helpers
 
 **Application policies:**
@@ -22,7 +22,6 @@ Ready-made policy implementations for [`swink-agent`](https://crates.io/crates/s
 - **`pii`** — `PiiRedactor` scrubs emails/phones/SSNs from assistant responses
 - **`content-filter`** — keyword/regex blocklist for assistant output
 - **`audit`** — `AuditLogger` records every turn to a pluggable sink (JSONL, Unix socket, HTTP, etc.)
-- **`memory-nudge`** — `MemoryNudgePolicy` flags save-worthy content (corrections, decisions, preferences, explicit save requests) as injected extension blocks
 
 All policies slot into the four core hook points (`pre_turn`, `pre_dispatch`, `post_turn`, `post_loop`) and are evaluated in insertion order.
 
@@ -102,10 +101,7 @@ let options = options
     .with_post_turn_policy(RollingCheckpointPolicy::new(store).with_session_id(&session_id));
 ```
 
-Pick the policy by what you need back after a crash:
-
-- **`RollingCheckpointPolicy`** — recommended for long sessions. Overwrites **one** checkpoint per turn via the store's atomic write path, so disk cost is O(context) regardless of session length; on a crash you lose at most one turn. No per-turn history.
-- **`CheckpointPolicy`** — one checkpoint **per turn** (time-travel restore), each containing the full history to date, so an N-turn session stores O(N²) bytes. Scope IDs with `.with_session_id(...)` — without it, IDs are `turn-{n}` and a second `prompt()` run reuses (and partially overwrites) the first run's IDs, which can make "restore the latest turn" resurrect stale history. Pair with `FileCheckpointStore::with_max_checkpoints(n)` to cap disk usage.
+`RollingCheckpointPolicy` overwrites **one** checkpoint per turn through the store's atomic write path, so disk cost is O(context) regardless of session length. A crash loses at most one turn. There is no per-turn history.
 
 To restore, set the same store on `AgentOptions::with_checkpoint_store` and use the agent's `load_and_restore_checkpoint` path.
 
