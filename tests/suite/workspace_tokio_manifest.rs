@@ -6,7 +6,6 @@ use toml::Value;
 const MANIFESTS: &[&str] = &[
     "Cargo.toml",
     "adapters/Cargo.toml",
-    "artifacts/Cargo.toml",
     "auth/Cargo.toml",
     "eval/Cargo.toml",
     "local-llm/Cargo.toml",

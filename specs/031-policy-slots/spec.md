@@ -1,5 +1,7 @@
 # Feature Specification: Configurable Policy Slots for the Agent Loop
 
+> **Partly removed (#1473).** `CheckpointPolicy` was removed in 0.17.0. Use `RollingCheckpointPolicy`. The public `run_policies` runners are internal.
+
 **Feature Branch**: `031-policy-slots`
 **Created**: 2026-03-24
 **Status**: Draft

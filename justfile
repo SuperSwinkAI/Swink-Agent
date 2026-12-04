@@ -82,6 +82,10 @@ validate:
     just no-default-sentinels
     just package-preflight
 
+# Check that a downstream repository compiles against this checkout
+check-consumer path *args:
+    scripts/check-consumer.sh {{path}} {{args}}
+
 # Build the entire workspace
 build:
     {{cargo}} build --workspace

@@ -460,7 +460,7 @@ impl Cost {
     ///
     /// Used to detect an adapter that did not price its own response, so the
     /// agent loop can fall back to catalog pricing via
-    /// [`price_assistant_message`](crate::price_assistant_message).
+    /// [`price_assistant_message_with`](crate::price_assistant_message_with).
     #[must_use]
     pub fn is_zero(&self) -> bool {
         self.input == 0.0

@@ -42,18 +42,14 @@ tracing-appender.workspace = true
 dotenvy.workspace = true
 thiserror.workspace = true
 tempfile.workspace = true
-serde_yaml_ng = { workspace = true, optional = true }
 
 [features]
 default = ["cli", "builtin-tools"]
 cli = ["dep:swink-agent-adapters", "dep:keyring"]
-# Forward root local-execution features. Remote-only consumers (e.g.
-# `swink-agent-tui-remote`) disable TUI defaults to keep them off.
+# Forward root local-execution features.
 builtin-tools = ["swink-agent/builtin-tools"]
 full = ["local", "cli", "builtin-tools"]
 local = ["dep:swink-agent-local-llm"]
-# Filesystem-backed skills discovery (`TuiExtensions::with_skill_dirs`).
-skills = ["dep:serde_yaml_ng"]
 
 [[example]]
 name = "custom_agent"

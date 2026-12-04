@@ -1,7 +1,5 @@
 //! Tests for `model_catalog`.
 #![cfg(test)]
-#![allow(deprecated)]
-
 use super::*;
 
 #[test]
@@ -244,7 +242,7 @@ fn price_assistant_message_fills_in_unpriced_message() {
         usage(1_000_000, 1_000_000, 0, 0),
         Cost::default(),
     );
-    assert!(price_assistant_message(&mut msg));
+    assert!(price_assistant_message_with(&mut msg, None));
     assert!((msg.cost.input - 3.0).abs() < 0.001);
     assert!((msg.cost.total - msg.cost.input - msg.cost.output).abs() < 0.001);
     assert!(msg.cost.total > 0.0);
@@ -262,7 +260,7 @@ fn price_assistant_message_preserves_adapter_supplied_cost() {
         usage(1_000_000, 1_000_000, 0, 0),
         adapter_cost,
     );
-    assert!(!price_assistant_message(&mut msg));
+    assert!(!price_assistant_message_with(&mut msg, None));
     assert!((msg.cost.total - 0.5).abs() < 0.001);
 }
 
@@ -273,14 +271,14 @@ fn price_assistant_message_leaves_unknown_model_at_zero() {
         usage(1_000_000, 1_000_000, 0, 0),
         Cost::default(),
     );
-    assert!(!price_assistant_message(&mut msg));
+    assert!(!price_assistant_message_with(&mut msg, None));
     assert!(msg.cost.is_zero());
 }
 
 #[test]
 fn price_assistant_message_leaves_zero_usage_at_zero() {
     let mut msg = message("claude-sonnet-4-6", usage(0, 0, 0, 0), Cost::default());
-    assert!(!price_assistant_message(&mut msg));
+    assert!(!price_assistant_message_with(&mut msg, None));
     assert!(msg.cost.is_zero());
 }
 
@@ -621,7 +619,7 @@ fn price_assistant_message_respects_the_message_provider() {
         .with_stop_reason(crate::types::StopReason::Stop)
         .with_timestamp(0);
     assert!(
-        !price_assistant_message(&mut codex),
+        !price_assistant_message_with(&mut codex, None),
         "a $0 turn is not repriced"
     );
     assert!(codex.cost.is_zero());
@@ -630,7 +628,7 @@ fn price_assistant_message_respects_the_message_provider() {
         .with_usage(usage)
         .with_stop_reason(crate::types::StopReason::Stop)
         .with_timestamp(0);
-    assert!(price_assistant_message(&mut openai));
+    assert!(price_assistant_message_with(&mut openai, None));
     assert!((openai.cost.total - 0.20).abs() < 1e-9, "{:?}", openai.cost);
 }
 

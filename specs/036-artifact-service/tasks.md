@@ -1,5 +1,7 @@
 # Tasks: Artifact Service
 
+> **Removed in 0.17.0 (#1473).** `swink-agent-artifacts` was deleted because nothing used it. This document is kept as history.
+
 **Input**: Design documents from `/specs/036-artifact-service/`
 **Prerequisites**: plan.md (required), spec.md (required), research.md, data-model.md, contracts/
 

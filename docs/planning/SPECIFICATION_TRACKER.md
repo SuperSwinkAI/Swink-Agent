@@ -390,7 +390,7 @@ library, adapters, and TUI.
 - [x] **11.3** JSON-RPC Agent Service — new `rpc/` crate + `swink-agentd` daemon
   - Spec: `specs/045-agent-rpc-service/spec.md`
   - Branch: `045-agent-rpc-service`
-  - Status: Complete (35/35 tasks; T035 manual quickstart validation performed 2026-07-06)
+  - Status: Complete, then removed in 0.17.0 (#1473)
   - Depends on: 1.2
 
 ---

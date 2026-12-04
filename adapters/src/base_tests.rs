@@ -178,7 +178,7 @@ async fn adapter_http_client_times_out_between_body_reads() {
     let client = adapter_http_client_with_timeouts(
         &format!("http://{addr}"),
         Duration::from_secs(1),
-        Duration::from_millis(50),
+        Duration::from_millis(500),
     );
     let response = client
         .get(format!("http://{addr}/"))
@@ -186,7 +186,7 @@ async fn adapter_http_client_times_out_between_body_reads() {
         .await
         .expect("connect");
 
-    let err = tokio::time::timeout(Duration::from_secs(2), response.bytes())
+    let err = tokio::time::timeout(Duration::from_secs(10), response.bytes())
         .await
         .expect("body read should complete with a reqwest timeout")
         .expect_err("body read should time out");

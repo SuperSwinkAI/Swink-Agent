@@ -13,36 +13,11 @@ which ones, why, and what happens if you call them anyway.
 | Local TUI (`swink-agent-tui`) | ✅ | ✅ | ✅ | External editor defaults to `notepad` on Windows |
 | Script tools (`ScriptTool`) | ✅ | ✅ | ✅ | `sh -c` on Unix, `cmd /C` on Windows |
 | Web browse plugin | ✅ | ✅ | ✅ | Node lookup uses `which` on Unix, `where` on Windows |
-| RPC server and client (`swink-agent-rpc`) | ✅ | ✅ | ❌ | Unix domain sockets only |
-| Remote TUI (`swink-agent-tui-remote`) | ✅ | ✅ | ❌ | Rides the RPC transport |
 | Sandboxed execution evaluator | ✅ | ✅ | ❌ | `/bin/sh` plus POSIX `setrlimit` |
 
 Everything marked ❌ still compiles on Windows. Only the entry points are
 unavailable, so a Windows build of the workspace is a normal, warning-free
 build.
-
-## RPC and remote TUI
-
-The RPC transport is a Unix domain socket. Two POSIX mechanisms carry the
-security model, and neither has a drop-in Windows equivalent:
-
-- The socket file is created with mode `0600`, so only the owning user can open
-  it.
-- Every accepted connection is checked against the peer's user id, read through
-  `SO_PEERCRED` on Linux and `getpeereid` on the BSDs and macOS. A connection
-  from any other user is closed before the handshake.
-
-On Windows, `AgentServer::serve` returns an `io::Error` with
-`ErrorKind::Unsupported`, and `AgentClient::connect` returns the matching
-`RpcError`. Both carry the message "Unix socket transport requires a Unix
-host". The integration tests in `rpc/tests` and `tui-remote/tests` are gated
-behind `#![cfg(unix)]`.
-
-Porting this would mean a named-pipe transport with a Windows security
-descriptor in place of the file mode, and a token-based caller check in place
-of the peer-credential read. That is a separate transport implementation, not a
-conditional branch, so it is deliberately out of scope. Run the agent locally on
-Windows, or host the RPC server on a Unix machine.
 
 ## Sandboxed execution evaluator
 

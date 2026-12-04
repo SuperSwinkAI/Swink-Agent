@@ -1,6 +1,5 @@
 //! Tests for `checkpoint`.
 #![cfg(test)]
-#![allow(deprecated)]
 
 use super::*;
 use std::collections::HashMap;
@@ -132,13 +131,13 @@ fn make_turn_ctx<'a>(
 }
 
 #[test]
-fn name_returns_checkpoint() {
+fn name_returns_rolling_checkpoint() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
 
     let store: Arc<dyn CheckpointStore> = Arc::new(MockCheckpointStore::new());
-    let policy = CheckpointPolicy::new(store);
-    assert_eq!(policy.name(), "checkpoint");
+    let policy = RollingCheckpointPolicy::new(store);
+    assert_eq!(policy.name(), "rolling-checkpoint");
 }
 
 #[test]
@@ -147,7 +146,7 @@ fn evaluate_returns_continue() {
     let _guard = rt.enter();
 
     let store: Arc<dyn CheckpointStore> = Arc::new(MockCheckpointStore::new());
-    let policy = CheckpointPolicy::new(store);
+    let policy = RollingCheckpointPolicy::new(store);
 
     let usage = Usage::default();
     let cost = Cost::default();
@@ -165,7 +164,7 @@ fn evaluate_returns_continue() {
 #[tokio::test]
 async fn checkpoint_contains_system_prompt() {
     let store = Arc::new(MockCheckpointStore::new());
-    let policy = CheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
+    let policy = RollingCheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
 
     let usage = Usage::default();
     let cost = Cost::default();
@@ -178,14 +177,14 @@ async fn checkpoint_contains_system_prompt() {
 
     policy.evaluate(&ctx, &turn);
 
-    let cp = store.wait_for_checkpoint("turn-0").await;
+    let cp = store.wait_for_checkpoint("rolling").await;
     assert_eq!(cp.system_prompt, "You are a helpful math tutor.");
 }
 
 #[tokio::test]
 async fn checkpoint_contains_model_identity() {
     let store = Arc::new(MockCheckpointStore::new());
-    let policy = CheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
+    let policy = RollingCheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
 
     let usage = Usage::default();
     let cost = Cost::default();
@@ -198,7 +197,7 @@ async fn checkpoint_contains_model_identity() {
 
     policy.evaluate(&ctx, &turn);
 
-    let cp = store.wait_for_checkpoint("turn-1").await;
+    let cp = store.wait_for_checkpoint("rolling").await;
     assert_eq!(cp.provider, "anthropic");
     assert_eq!(cp.model_id, "claude-sonnet-4-20250514");
 }
@@ -206,7 +205,7 @@ async fn checkpoint_contains_model_identity() {
 #[tokio::test]
 async fn checkpoint_contains_message_history() {
     let store = Arc::new(MockCheckpointStore::new());
-    let policy = CheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
+    let policy = RollingCheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
 
     let usage = Usage::default();
     let cost = Cost::default();
@@ -219,7 +218,7 @@ async fn checkpoint_contains_message_history() {
 
     policy.evaluate(&ctx, &turn);
 
-    let cp = store.wait_for_checkpoint("turn-0").await;
+    let cp = store.wait_for_checkpoint("rolling").await;
     assert_eq!(
         cp.messages.len(),
         2,
@@ -230,7 +229,7 @@ async fn checkpoint_contains_message_history() {
 #[tokio::test]
 async fn checkpoint_roundtrip_save_load() {
     let store = Arc::new(MockCheckpointStore::new());
-    let policy = CheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
+    let policy = RollingCheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
 
     let usage = Usage::default().with_input(100).with_output(50);
     let cost = Cost::default().with_input(0.01).with_output(0.005);
@@ -242,11 +241,11 @@ async fn checkpoint_roundtrip_save_load() {
     let turn = make_turn_ctx(&msg, "You are a math tutor.", &model, &messages);
 
     policy.evaluate(&ctx, &turn);
-    store.wait_for_checkpoint("turn-3").await;
+    store.wait_for_checkpoint("rolling").await;
 
     // Load via the CheckpointStore trait
     let loaded = store
-        .load_checkpoint("turn-3")
+        .load_checkpoint("rolling")
         .await
         .expect("load should succeed")
         .expect("checkpoint should exist");
@@ -264,36 +263,15 @@ async fn checkpoint_roundtrip_save_load() {
     assert_eq!(restored.len(), 2);
 }
 
-#[test]
-fn session_id_scopes_checkpoint_ids() {
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let _guard = rt.enter();
-
-    let store: Arc<dyn CheckpointStore> = Arc::new(MockCheckpointStore::new());
-    let policy = CheckpointPolicy::new(store).with_session_id("sess-a");
-    assert_eq!(policy.checkpoint_id(0), "sess-a-turn-0");
-    assert_eq!(policy.checkpoint_id(7), "sess-a-turn-7");
-}
-
-#[test]
-fn default_checkpoint_ids_keep_legacy_format() {
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let _guard = rt.enter();
-
-    let store: Arc<dyn CheckpointStore> = Arc::new(MockCheckpointStore::new());
-    let policy = CheckpointPolicy::new(store);
-    assert_eq!(policy.checkpoint_id(0), "turn-0");
-}
-
 #[tokio::test]
 async fn session_scoped_runs_do_not_collide() {
     // Two "runs" (turn_index restarts at 0 in each) against one store,
-    // each with its own session id: both turn-0 checkpoints survive.
+    // each with its own session id: both checkpoints survive.
     let store = Arc::new(MockCheckpointStore::new());
-    let run1 =
-        CheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>).with_session_id("run1");
-    let run2 =
-        CheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>).with_session_id("run2");
+    let run1 = RollingCheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>)
+        .with_session_id("run1");
+    let run2 = RollingCheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>)
+        .with_session_id("run2");
 
     let usage = Usage::default();
     let cost = Cost::default();
@@ -308,45 +286,10 @@ async fn session_scoped_runs_do_not_collide() {
     let turn2 = make_turn_ctx(&msg, "second run", &model, &messages);
     run2.evaluate(&ctx, &turn2);
 
-    let cp1 = store.wait_for_checkpoint("run1-turn-0").await;
-    let cp2 = store.wait_for_checkpoint("run2-turn-0").await;
+    let cp1 = store.wait_for_checkpoint("run1-rolling").await;
+    let cp2 = store.wait_for_checkpoint("run2-rolling").await;
     assert_eq!(cp1.system_prompt, "first run");
     assert_eq!(cp2.system_prompt, "second run");
-}
-
-#[tokio::test]
-async fn default_ids_collide_across_runs() {
-    // Documents the CURRENT DEFAULT behavior (kept for backward compat):
-    // without a session id, turn_index restarting at 0 in a second run
-    // reuses "turn-0" and silently overwrites the first run's checkpoint.
-    // This is the stale-restore hazard `with_session_id` exists to prevent.
-    let store = Arc::new(MockCheckpointStore::new());
-    let policy = CheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
-
-    let usage = Usage::default();
-    let cost = Cost::default();
-    let state = swink_agent::SessionState::new();
-    let ctx = make_policy_ctx(0, 2, &usage, &cost, &state);
-    let msg = sample_assistant_message();
-    let model = sample_model_spec();
-    let messages = sample_messages();
-    let turn1 = make_turn_ctx(&msg, "first run", &model, &messages);
-
-    policy.evaluate(&ctx, &turn1);
-    let cp = store.wait_for_checkpoint("turn-0").await;
-    assert_eq!(cp.system_prompt, "first run");
-
-    // "Second run": turn_index is 0 again.
-    let turn2 = make_turn_ctx(&msg, "second run", &model, &messages);
-    policy.evaluate(&ctx, &turn2);
-
-    loop {
-        let cp = store.get("turn-0").unwrap();
-        if cp.system_prompt == "second run" {
-            break; // run 1's checkpoint was silently overwritten
-        }
-        store.saved.notified().await;
-    }
 }
 
 #[tokio::test]
@@ -411,7 +354,7 @@ async fn rolling_policy_session_id_scopes_the_single_id() {
 #[tokio::test]
 async fn checkpoint_contains_restorable_session_state() {
     let store = Arc::new(MockCheckpointStore::new());
-    let policy = CheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
+    let policy = RollingCheckpointPolicy::new(store.clone() as Arc<dyn CheckpointStore>);
 
     let usage = Usage::default();
     let cost = Cost::default();
@@ -427,10 +370,10 @@ async fn checkpoint_contains_restorable_session_state() {
     let turn = make_turn_ctx(&msg, "Track session state.", &model, &messages);
 
     policy.evaluate(&ctx, &turn);
-    store.wait_for_checkpoint("turn-4").await;
+    store.wait_for_checkpoint("rolling").await;
 
     let loaded = store
-        .load_checkpoint("turn-4")
+        .load_checkpoint("rolling")
         .await
         .expect("load should succeed")
         .expect("checkpoint should exist");

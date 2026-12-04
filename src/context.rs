@@ -83,22 +83,6 @@ pub fn estimate_tool_schema_tokens(tools: &[std::sync::Arc<dyn crate::tool::Agen
         .sum()
 }
 
-/// Estimate the token cost of an entire request context.
-///
-/// Sums the system prompt, tool schemas, and message history with the same
-/// `chars / 4` heuristic the loop's built-in [`DefaultTokenCounter`] uses
-/// for messages.
-///
-/// Use this instead of re-deriving the arithmetic downstream: a host budget
-/// computed here stays in agreement with the loop's own estimates if the
-/// heuristic ever changes.
-#[deprecated(since = "0.17.0", note = "will be removed in a later release")]
-pub fn estimate_context_tokens(context: &crate::types::AgentContext) -> usize {
-    context.system_prompt.len() / 4
-        + estimate_tool_schema_tokens(&context.tools)
-        + context.messages.iter().map(estimate_tokens).sum::<usize>()
-}
-
 fn content_blocks(msg: &LlmMessage) -> &[ContentBlock] {
     match msg {
         LlmMessage::User(m) => &m.content,
@@ -301,33 +285,6 @@ pub fn compact_sliding_window_with(
         overflow: false,
         dropped_messages,
     })
-}
-
-/// Estimate whether the context exceeds the model's maximum context window.
-///
-/// Returns `true` if the estimated token count exceeds
-/// `model.capabilities.max_context_window`. Returns `false` if the model has
-/// no known context window limit.
-#[deprecated(since = "0.17.0", note = "will be removed in a later release")]
-pub fn is_context_overflow(
-    messages: &[AgentMessage],
-    model: &crate::types::ModelSpec,
-    counter: Option<&dyn TokenCounter>,
-) -> bool {
-    let max_window = model
-        .capabilities
-        .as_ref()
-        .and_then(|c| c.max_context_window);
-
-    let Some(max_window) = max_window else {
-        return false;
-    };
-
-    let default = DefaultTokenCounter;
-    let counter: &dyn TokenCounter = counter.unwrap_or(&default);
-
-    let total_tokens: usize = messages.iter().map(|m| counter.count_tokens(m)).sum();
-    total_tokens as u64 > max_window
 }
 
 #[cfg(test)]

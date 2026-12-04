@@ -11,9 +11,8 @@
 //! - **`deny-list`**: `ToolDenyListPolicy` — rejects tool calls by name
 //! - **`sandbox`**: `SandboxPolicy` — restricts file paths to an allowed root directory
 //! - **`loop-detection`**: `LoopDetectionPolicy` — detects repeated tool call patterns
-//! - **`checkpoint`**: `CheckpointPolicy` — persists agent state after each turn;
-//!   `RollingCheckpointPolicy` — overwrites one checkpoint per turn (crash-safety
-//!   for long sessions at O(context) disk cost instead of O(N²))
+//! - **`checkpoint`**: `RollingCheckpointPolicy` — saves agent state after each turn by
+//!   overwriting one checkpoint
 //! - **`recommended`**: `RecommendedPolicies` — one-call preset bundling the four
 //!   production guardrails (budget, max-turns, sandbox, deny-list), plus
 //!   `verify_production_guardrails` / `assert_production_guardrails` contract
@@ -25,7 +24,6 @@
 //! - **`pii`**: `PiiRedactor` — redacts personally identifiable information from assistant responses
 //! - **`content-filter`**: `ContentFilter` — keyword/regex blocklist for assistant output
 //! - **`audit`**: `AuditLogger` — records every turn to a pluggable sink
-//! - **`memory-nudge`**: `MemoryNudgePolicy` — heuristic detection of save-worthy content in agent turns
 #[cfg(feature = "pii")]
 mod patterns;
 
@@ -59,8 +57,7 @@ pub use loop_detection::{LoopDetectionAction, LoopDetectionPolicy};
 #[cfg(feature = "checkpoint")]
 mod checkpoint;
 #[cfg(feature = "checkpoint")]
-#[allow(deprecated)]
-pub use checkpoint::{CheckpointPolicy, RollingCheckpointPolicy};
+pub use checkpoint::RollingCheckpointPolicy;
 
 #[cfg(feature = "recommended")]
 mod recommended;
@@ -92,9 +89,3 @@ mod audit_logger;
 pub use audit_logger::{
     AuditCost, AuditLogger, AuditRecord, AuditSink, AuditUsage, JsonlAuditSink,
 };
-
-#[cfg(feature = "memory-nudge")]
-mod memory_nudge;
-#[cfg(feature = "memory-nudge")]
-#[allow(deprecated)]
-pub use memory_nudge::{MemoryNudge, MemoryNudgeCategory, MemoryNudgePolicy, NudgeSensitivity};
