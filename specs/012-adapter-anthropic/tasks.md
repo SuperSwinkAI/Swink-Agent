@@ -228,4 +228,4 @@
 
 - [x] T074 Write tests for replayed, stripped and redacted thinking blocks and for the `drop_block` request setting
 - [x] T075 Implement `AnthropicStreamFn::with_thinking_replay()`
-- [ ] T076 Run the live multi-turn tool-call test (`live_thinking_replay_across_a_tool_call`); needs `ANTHROPIC_API_KEY`
+- [x] T076 Run the live multi-turn tool-call test (`live_thinking_replay_across_a_tool_call`)

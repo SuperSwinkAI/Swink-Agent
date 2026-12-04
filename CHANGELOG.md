@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Opt-in thinking replay for Claude, and a frozen wire format for messages.
 
 ### Added
-- `adapters` (`anthropic`): `AnthropicStreamFn::with_thinking_replay()` sends Claude's earlier thinking blocks back in later turns, so it keeps its reasoning between turns and tool calls (#1463). Off by default, and not yet tested against the live API.
+- `adapters` (`anthropic`): `AnthropicStreamFn::with_thinking_replay()` sends Claude's earlier thinking blocks back in later turns, so it keeps its reasoning between turns and tool calls (#1463). Off by default.
 - `swink-agent`: the serde form of `LlmMessage`, `ContentBlock`, `StopReason` and `StreamErrorKind` is part of the semver contract, and golden tests cover it (#1469).
 
 ### Changed

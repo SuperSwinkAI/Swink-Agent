@@ -4,7 +4,7 @@
 //! Run with: `cargo test -p swink-agent-adapters --test anthropic_live -- --ignored`
 //! Requires `ANTHROPIC_API_KEY` in `.env` or environment.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -409,7 +409,12 @@ async fn live_thinking_replay_across_a_tool_call() {
         AnthropicStreamFn::new("https://api.anthropic.com", anthropic_key()).with_thinking_replay();
     let mut model = ModelSpec::new("anthropic", "claude-opus-5-5");
     model.thinking_level = ThinkingLevel::Medium;
-    let options = StreamOptions::default();
+    let payloads = Arc::new(Mutex::new(String::new()));
+    let sink = Arc::clone(&payloads);
+    let mut options = StreamOptions::default();
+    options.on_raw_payload = Some(Arc::new(move |data: &str| {
+        sink.lock().unwrap().push_str(data);
+    }));
     let mut context = AgentContext::new(
         "Think carefully, then use the get_weather tool to answer.",
         vec![AgentMessage::Llm(LlmMessage::User(UserMessage::new(vec![
@@ -465,10 +470,15 @@ async fn live_thinking_replay_across_a_tool_call() {
             .push(AgentMessage::Llm(LlmMessage::ToolResult(result)));
     }
 
+    payloads.lock().unwrap().clear();
     let second = turn(&context).await;
     assert_ne!(second.stop_reason, StopReason::Error, "{second:?}");
+    let raw = std::mem::take(&mut *payloads.lock().unwrap());
+    assert!(raw.contains(r#""input_transformations":[]"#), "{raw}");
 
     context.system_prompt = "Answer briefly.".into();
     let edited = turn(&context).await;
     assert_ne!(edited.stop_reason, StopReason::Error, "{edited:?}");
+    let raw = payloads.lock().unwrap().clone();
+    assert!(raw.contains("prefix_binding_mismatch"), "{raw}");
 }
