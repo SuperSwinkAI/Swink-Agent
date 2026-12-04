@@ -1,6 +1,7 @@
 //! `swink-agentd` — JSON-RPC agent daemon.
 //!
 //! Hosts a `swink-agent` Agent behind a Unix socket. Requires the `cli` feature.
+#![allow(deprecated)]
 
 #[cfg(unix)]
 mod unix_main {

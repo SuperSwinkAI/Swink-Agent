@@ -2,6 +2,10 @@
 //!
 //! This module defines every type that crosses a public boundary in the harness.
 //! All other modules depend on it; it depends on nothing else in the crate.
+//!
+//! The serde form of [`LlmMessage`], [`ContentBlock`], [`StopReason`] and
+//! [`StreamErrorKind`](crate::StreamErrorKind) is part of the semver contract:
+//! changing it is a breaking change.
 
 mod custom_message;
 pub mod message_codec;

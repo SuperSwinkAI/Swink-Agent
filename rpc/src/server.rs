@@ -10,6 +10,10 @@ use swink_agent::AgentOptions;
 /// Use [`AgentServer::bind`] to start listening.  The server accepts one
 /// connection at a time; a second concurrent connection is rejected with a
 /// `session in use` error.
+#[deprecated(
+    since = "0.17.0",
+    note = "this crate is unmaintained and will be removed in a later release"
+)]
 pub struct AgentServer {
     path: PathBuf,
     factory: Arc<dyn Fn() -> Result<AgentOptions, String> + Send + Sync>,

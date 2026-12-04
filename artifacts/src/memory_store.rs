@@ -14,6 +14,10 @@ type SessionMap = HashMap<String, HashMap<String, VersionList>>;
 /// In-memory artifact store for testing and lightweight use.
 ///
 /// All data lives in heap memory. Not persisted across process restarts.
+#[deprecated(
+    since = "0.17.0",
+    note = "this crate is unmaintained and will be removed in a later release"
+)]
 pub struct InMemoryArtifactStore {
     data: Arc<Mutex<SessionMap>>,
 }

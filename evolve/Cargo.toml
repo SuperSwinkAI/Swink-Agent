@@ -9,8 +9,8 @@ publish = false
 description = "Eval-driven self-improvement loop for swink-agent prompts and tool schemas"
 
 [dependencies]
-swink-agent      = { path = "..", version = "0.16.0", default-features = false }
-swink-agent-eval = { path = "../eval", version = "0.16.0", default-features = false, features = ["judge-core"] }
+swink-agent      = { path = "..", version = "0.17.0", default-features = false }
+swink-agent-eval = { path = "../eval", version = "0.17.0", default-features = false, features = ["judge-core"] }
 futures          = { workspace = true }
 serde            = { workspace = true }
 serde_json       = { workspace = true }
@@ -27,7 +27,6 @@ thiserror        = { workspace = true }
 swink-agent      = { path = "..", features = ["testkit"] }
 tokio            = { workspace = true, features = ["full"] }
 tempfile         = { workspace = true }
-pretty_assertions = { workspace = true }
 
 [features]
 default = []

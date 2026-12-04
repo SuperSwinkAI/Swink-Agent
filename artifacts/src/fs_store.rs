@@ -180,6 +180,10 @@ fn process_lock_id(root: &Path, session_id: &str, name: &str) -> u64 {
     hash
 }
 
+#[deprecated(
+    since = "0.17.0",
+    note = "this crate is unmaintained and will be removed in a later release"
+)]
 pub struct FileArtifactStore {
     root: PathBuf,
 }

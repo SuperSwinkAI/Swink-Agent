@@ -1300,3 +1300,56 @@ async fn anthropic_empty_extra_leaves_body_unchanged() {
         "default body must carry exactly the typed fields (keys sorted on parse)"
     );
 }
+
+async fn replay_request(
+    model_id: &str,
+    level: swink_agent::ThinkingLevel,
+    replay: bool,
+) -> (serde_json::Value, bool) {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(sse_response(&basic_text_sse()))
+        .mount(&server)
+        .await;
+    let mut stream_fn = AnthropicStreamFn::new(server.uri(), "test-key");
+    if replay {
+        stream_fn = stream_fn.with_thinking_replay();
+    }
+    let mut model = ModelSpec::new("anthropic", model_id);
+    model.thinking_level = level;
+    let context = test_context();
+    let options = StreamOptions::default();
+    stream_fn
+        .stream(&model, &context, &options, CancellationToken::new())
+        .collect::<Vec<_>>()
+        .await;
+    let request = server.received_requests().await.unwrap().remove(0);
+    (
+        request.body_json().unwrap(),
+        request.headers.contains_key("anthropic-beta"),
+    )
+}
+
+#[tokio::test]
+async fn replay_asks_conversation_bound_models_to_drop_stale_thinking() {
+    use swink_agent::ThinkingLevel::{Medium, Off};
+
+    for (model_id, level, replay, bound) in [
+        ("claude-opus-5-5", Medium, true, true),
+        ("claude-fable-5-1", Medium, true, true),
+        ("claude-opus-5-5", Medium, false, false),
+        ("claude-opus-5-5", Off, true, false),
+        ("claude-sonnet-5-5", Off, true, false),
+        ("claude-opus-5", Medium, true, false),
+        ("claude-haiku-4-5", Medium, true, false),
+    ] {
+        let (body, beta) = replay_request(model_id, level, replay).await;
+        assert_eq!(beta, bound, "{model_id}");
+        assert_eq!(
+            body["thinking"]["block_binding"]["prefix_mismatch_behavior"] == "drop_block",
+            bound,
+            "{model_id}"
+        );
+    }
+}

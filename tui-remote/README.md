@@ -1,5 +1,7 @@
 # swink-agent-tui-remote
 
+> **Deprecated since 0.17.0.** This crate will be removed in a later release.
+
 Remote transport for the [swink-agent](https://github.com/SuperSwinkAI/Swink-Agent) TUI:
 drive the stock terminal UI against an agent served by `swink-agentd` over JSON-RPC.
 

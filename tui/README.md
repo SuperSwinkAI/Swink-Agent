@@ -13,7 +13,7 @@ Interactive terminal UI for [`swink-agent`](https://crates.io/crates/swink-agent
 - **Streaming rendering** with markdown + syntect syntax highlighting in code blocks
 - **Tool panel** — live view of in-flight and completed tool calls with approval prompts
 - **Session persistence** — JSONL history via `swink-agent-memory`; resume any prior session from the picker
-- **Credential wizard** (`wizard` module) — interactive provider setup backed by `keyring`
+- **Credential wizard** (`wizard` module, `cli` feature) — interactive provider setup backed by `keyring`
 - **`local` feature** — bundles `swink-agent-local-llm` so the TUI can run offline on SmolLM3-3B
 - **Mouse support, copy via `arboard`, and configurable key bindings**
 
@@ -30,9 +30,9 @@ Or embed the TUI in your own crate:
 
 ```toml
 [dependencies]
-swink-agent = "0.16.0"
-swink-agent-adapters = { version = "0.16.0", features = ["anthropic", "openai"] }
-swink-agent-tui = "0.16.0"
+swink-agent = "0.17.0"
+swink-agent-adapters = { version = "0.17.0", features = ["anthropic", "openai"] }
+swink-agent-tui = "0.17.0"
 tokio = { version = "1", features = ["full"] }
 dotenvy = "0.15"
 ```

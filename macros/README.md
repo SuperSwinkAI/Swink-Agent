@@ -1,5 +1,7 @@
 # swink-agent-macros
 
+> **Deprecated since 0.17.0.** This crate will be removed in a later release. Use `swink_agent::FnTool` and `swink_agent::schema_for` instead.
+
 [![Crates.io](https://img.shields.io/crates/v/swink-agent-macros.svg)](https://crates.io/crates/swink-agent-macros)
 [![Docs.rs](https://docs.rs/swink-agent-macros/badge.svg)](https://docs.rs/swink-agent-macros)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/SuperSwinkAI/Swink-Agent/blob/main/LICENSE-MIT)

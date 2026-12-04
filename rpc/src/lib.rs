@@ -82,6 +82,7 @@
 //! socket transport requires a Unix host". See `docs/platform-support.md`.
 
 #![forbid(unsafe_code)]
+#![allow(deprecated)]
 
 pub mod dto;
 pub mod jsonrpc;

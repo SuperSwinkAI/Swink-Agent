@@ -55,7 +55,7 @@ cargo add swink-agent-eval
 
 # Judge-backed evaluators + CLI + HTML + LangSmith:
 cargo add swink-agent-eval --features "all-evaluators,html-report,langsmith,cli"
-cargo add swink-agent-eval-judges --features anthropic
+cargo add swink-agent-eval-judges --git https://github.com/SuperSwinkAI/Swink-Agent --features anthropic
 
 # Trace replay against OpenSearch / CloudWatch:
 cargo add swink-agent-eval --features "trace-ingest,trace-opensearch,trace-cloudwatch"
@@ -65,8 +65,8 @@ cargo add swink-agent-eval --features "trace-ingest,trace-opensearch,trace-cloud
 
 ```toml
 [dependencies]
-swink-agent = "0.9"
-swink-agent-eval = { version = "0.9", features = ["yaml"] }
+swink-agent = "0.17"
+swink-agent-eval = { version = "0.17", features = ["yaml"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -96,9 +96,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ```toml
 [dependencies]
-swink-agent = "0.9"
-swink-agent-eval = { version = "0.9", features = ["judge-core", "evaluator-quality"] }
-swink-agent-eval-judges = { version = "0.9", features = ["anthropic"] }
+swink-agent = { git = "https://github.com/SuperSwinkAI/Swink-Agent" }
+swink-agent-eval = { git = "https://github.com/SuperSwinkAI/Swink-Agent", features = ["judge-core", "evaluator-quality"] }
+swink-agent-eval-judges = { git = "https://github.com/SuperSwinkAI/Swink-Agent", features = ["anthropic"] }
 ```
 
 ```rust,ignore

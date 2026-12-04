@@ -357,6 +357,7 @@ async fn load_session_with_corrupted_saved_state_keeps_in_memory_state_and_repor
 /// It now resolves against the in-memory fake. Reaching the assertions at all
 /// is the substance of this test; see `credentials::tests` for the proof that
 /// the backend really is the fake.
+#[cfg(feature = "cli")]
 #[tokio::test]
 async fn hash_key_command_stores_through_the_fake_keychain() {
     let mut app = App::new(TuiConfig::default());
@@ -381,6 +382,7 @@ async fn hash_key_command_stores_through_the_fake_keychain() {
 
 /// Regression for #1111: `#keys` (list) reads every provider's credential.
 /// That was one live keychain read per provider before the backend seam.
+#[cfg(feature = "cli")]
 #[tokio::test]
 async fn hash_keys_command_reads_through_the_fake_keychain() {
     let mut app = App::new(TuiConfig::default());

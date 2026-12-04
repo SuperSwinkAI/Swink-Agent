@@ -12,6 +12,7 @@
 //!
 //! Run with: `cargo run -p swink-agent-macros --example derived_tool`
 
+#![allow(deprecated)]
 // `#[tool]` emits `pub struct EchoTool;`. In this example binary it is not
 // exported API, so the semver `#[non_exhaustive]` guard does not apply.
 #![allow(clippy::exhaustive_structs)]

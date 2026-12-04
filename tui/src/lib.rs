@@ -32,9 +32,6 @@ pub mod transport;
 
 #[cfg(feature = "cli")]
 pub mod credentials;
-#[cfg(not(feature = "cli"))]
-#[allow(dead_code)]
-mod credentials;
 
 #[cfg(feature = "cli")]
 pub mod wizard;

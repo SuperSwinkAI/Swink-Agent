@@ -1,5 +1,7 @@
 # swink-agent-rpc
 
+> **Deprecated since 0.17.0.** This crate will be removed in a later release.
+
 JSON-RPC 2.0 service crate for exposing a `swink_agent::Agent` over an
 NDJSON transport.
 
