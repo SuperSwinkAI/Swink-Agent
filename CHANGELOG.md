@@ -25,6 +25,7 @@ Opt-in thinking replay for Claude, and a frozen wire format for messages.
 - `swink-agent-macros`, `swink-agent-rpc`, `swink-agent-tui-remote` and `swink-agent-artifacts`. They still work and will be removed in a later release (#1473). Replace the macros with `FnTool` and `schema_for`.
 
 ### Fixed
+- `adapters` (`gemini`): a thinking signature from another provider is no longer sent to Gemini.
 - `swink-agent` (`hot-reload`): `ToolWatcher` handles every tool file that changed, not only the first one, and no longer misses some deletions.
 - `eval`, `eval-judges`: the READMEs install `swink-agent-eval-judges` from Git, because it is not on crates.io (#1471).
 

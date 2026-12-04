@@ -54,7 +54,7 @@ Evaluation framework for [`swink-agent`](https://crates.io/crates/swink-agent): 
 cargo add swink-agent-eval
 
 # Judge-backed evaluators + CLI + HTML + LangSmith:
-cargo add swink-agent-eval --features "all-evaluators,html-report,langsmith,cli"
+cargo add swink-agent-eval --git https://github.com/SuperSwinkAI/Swink-Agent --features "all-evaluators,html-report,langsmith,cli"
 cargo add swink-agent-eval-judges --git https://github.com/SuperSwinkAI/Swink-Agent --features anthropic
 
 # Trace replay against OpenSearch / CloudWatch:

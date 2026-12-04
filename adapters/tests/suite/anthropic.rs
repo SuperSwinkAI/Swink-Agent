@@ -7,7 +7,8 @@ use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use swink_agent::{
-    AssistantMessageEvent, ModelSpec, StopReason, StreamErrorKind, StreamFn, StreamOptions,
+    AgentMessage, AssistantMessage, AssistantMessageEvent, ContentBlock, LlmMessage, ModelSpec,
+    StopReason, StreamErrorKind, StreamFn, StreamOptions,
 };
 use swink_agent_adapters::AnthropicStreamFn;
 
@@ -1318,7 +1319,22 @@ async fn replay_request(
     }
     let mut model = ModelSpec::new("anthropic", model_id);
     model.thinking_level = level;
-    let context = test_context();
+    let mut context = test_context();
+    context
+        .messages
+        .push(AgentMessage::Llm(LlmMessage::Assistant(
+            AssistantMessage::new(
+                vec![
+                    ContentBlock::Thinking {
+                        thinking: String::new(),
+                        signature: Some("sig".into()),
+                    },
+                    ContentBlock::Text { text: "hi".into() },
+                ],
+                "anthropic",
+                model_id,
+            ),
+        )));
     let options = StreamOptions::default();
     stream_fn
         .stream(&model, &context, &options, CancellationToken::new())
@@ -1345,6 +1361,11 @@ async fn replay_asks_conversation_bound_models_to_drop_stale_thinking() {
         ("claude-haiku-4-5", Medium, true, false),
     ] {
         let (body, beta) = replay_request(model_id, level, replay).await;
+        assert_eq!(
+            body["messages"][0]["content"][0]["signature"] == "sig",
+            replay && level != Off,
+            "{model_id}"
+        );
         assert_eq!(beta, bound, "{model_id}");
         assert_eq!(
             body["thinking"]["block_binding"]["prefix_mismatch_behavior"] == "drop_block",
