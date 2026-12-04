@@ -23,7 +23,7 @@ Opt-in thinking replay for Claude, a frozen wire format for messages, and the re
 - Dependencies: `notify` 9, `jsonschema` 0.64.
 
 ### Removed
-- The `swink-agent-macros`, `swink-agent-rpc`, `swink-agent-tui-remote` and `swink-agent-artifacts` crates (#1473). Replace the macros with `FnTool` and `schema_for`. The versions on crates.io stay.
+- The `swink-agent-macros`, `swink-agent-rpc`, `swink-agent-tui-remote` and `swink-agent-artifacts` crates (#1473). Replace the macros with `FnTool` and `schema_for`. The versions on crates.io stay. The `ArtifactStore` trait stays; implement it yourself.
 - `swink-agent`: `CacheStrategy::Anthropic` and `CacheStrategy::Google` (use `Auto`); `MapOptionsStreamFn`, `MappedOptions`, `estimate_context_tokens`, `is_context_overflow`, `price_assistant_message` (use `price_assistant_message_with`), `run_policies`, `run_post_turn_policies` and `run_post_loop_policies`; and the `AgentOptions` builders `with_follow_up_mode`, `with_custom_message_registry_arc`, `with_initial_state`, `with_static_system_prompt` (set the fields instead) and `with_message_channel` (use `with_external_message_provider`) (#1473).
 - `policies`: `MemoryNudgePolicy` and its `memory-nudge` feature, and `CheckpointPolicy` (use `RollingCheckpointPolicy`) (#1473).
 - `memory`: `TantivyIndex` and the `search` feature. `SessionStore::search` scans the session files (#1473).

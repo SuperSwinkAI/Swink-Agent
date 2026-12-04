@@ -123,7 +123,7 @@ Nested modules (`anthropic`, `openai`, `google`, `azure`, `xai`, `mistral`, `bed
 
 **Derives**: `Debug, Clone, Default` (default = `None`)
 
-**Flow**: `AgentOptions` → `StreamOptions.cache_strategy` → inline `cache_control` injection in the adapter's request builder (e.g. `adapters/src/anthropic.rs`'s `send_request`, which injects `cache_control` on the system block and last tool def when `CacheStrategy::Auto | CacheStrategy::Anthropic`)
+**Flow**: `AgentOptions` → `StreamOptions.cache_strategy` → inline `cache_control` injection in the adapter's request builder (e.g. `adapters/src/anthropic.rs`'s `send_request`, which injects `cache_control` on the system block and last tool def when `CacheStrategy::Auto`)
 
 ---
 

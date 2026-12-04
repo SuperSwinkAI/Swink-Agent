@@ -85,7 +85,7 @@ cargo eval-advanced-no-default-features              # eval advanced-feature no-
 cargo publish --workspace --dry-run --locked --allow-dirty  # packaging / publish-surface preflight
 ```
 
-`just validate` runs the canonical gate. Before a release, also run `just check-consumer <path>` for each downstream repository, to find breaking changes before they are published.
+`just validate` runs the canonical gate. Before a release, also run `just check-consumer <path>` for each downstream repository, to find breaking changes before they are published. `eval`, `eval-judges` and `evolve` have their own version: bump it by hand whenever they change, and whenever the other crates get a new minor version.
 
 All commands must pass. Do not edit `CHANGELOG.md` — entries are added by maintainers.
 

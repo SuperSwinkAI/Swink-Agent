@@ -88,7 +88,7 @@ jobs:
   semver:
     name: Semver checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,6 +101,7 @@ jobs:
       - name: cargo semver-checks against the previous release
         run: |
           set -euo pipefail
+          git fetch --tags origin
           baseline=$(git tag --list 'v*' --sort=-v:refname | grep -v -e - | grep -vxF "$GITHUB_REF_NAME" | sed -n 1p)
           cargo semver-checks --workspace --exclude swink-agent-local-llm --baseline-rev "$baseline"
           cargo semver-checks -p swink-agent-local-llm --only-explicit-features --features gemma4 --baseline-rev "$baseline"
@@ -233,6 +234,12 @@ jobs:
             swink-agent-adapters
             swink-agent-tui
           )
+
+          core_version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "swink-agent") | .version')
+          if [ "$core_version" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "tag $GITHUB_REF_NAME does not match swink-agent $core_version" >&2
+            exit 1
+          fi
 
           for crate in "${publish_order[@]}"; do
             version=$(cargo metadata --no-deps --format-version 1 | jq -r --arg name "$crate" '.packages[] | select(.name == $name) | .version')
