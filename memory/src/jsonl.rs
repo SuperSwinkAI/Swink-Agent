@@ -5,7 +5,6 @@
 //!
 //! Concurrent writes to the same session may corrupt the file.
 //! Callers are expected to enforce single-writer access.
-
 use std::io::{self, BufRead, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -16,7 +15,6 @@ use crate::entry::SessionEntry;
 use crate::interrupt::InterruptState;
 use crate::load_options::LoadOptions;
 use crate::meta::SessionMeta;
-#[cfg(not(feature = "search"))]
 use crate::search;
 use crate::search::{SessionHit, SessionSearchOptions};
 use crate::store::SessionStore;
@@ -747,24 +745,9 @@ fn validate_session_id(id: &str) -> io::Result<()> {
 /// Concurrent writes to the same session may corrupt the file.
 /// Callers are expected to enforce single-writer access.
 ///
-/// With the `search` feature enabled, a tantivy index is maintained in
-/// `<sessions_dir>/.search_index/` and used by
-/// [`SessionStore::search()`].  Without the feature, search falls back to a
-/// linear scan of all JSONL files.
+/// [`SessionStore::search()`] scans all JSONL files.
 pub struct JsonlSessionStore {
     sessions_dir: PathBuf,
-    /// Lazily-opened tantivy index.  Populated on first `search()` call (or
-    /// via `open_search_index()`).  Only present when the `search` feature is
-    /// enabled.
-    ///
-    /// Uses `Mutex<Option<...>>` rather than `OnceLock` because we need
-    /// fallible initialization (`OnceLock::get_or_try_init` is not stable).
-    #[cfg(feature = "search")]
-    tantivy_index: std::sync::Mutex<Option<crate::search::index::TantivyIndex>>,
-    /// Tracks whether the index has been initially populated from all JSONL
-    /// files on first search.
-    #[cfg(feature = "search")]
-    index_built: std::sync::Mutex<bool>,
 }
 
 impl JsonlSessionStore {
@@ -773,135 +756,7 @@ impl JsonlSessionStore {
     /// Creates the directory (and parents) if it does not exist.
     pub fn new(sessions_dir: PathBuf) -> io::Result<Self> {
         std::fs::create_dir_all(&sessions_dir)?;
-        Ok(Self {
-            sessions_dir,
-            #[cfg(feature = "search")]
-            tantivy_index: std::sync::Mutex::new(None),
-            #[cfg(feature = "search")]
-            index_built: std::sync::Mutex::new(false),
-        })
-    }
-
-    /// Open (or create) the tantivy search index eagerly.
-    ///
-    /// Normally the index is opened lazily on the first `search()` call.
-    /// Call this method if you want to detect index-creation errors at startup
-    /// rather than at search time.
-    ///
-    /// Only available with the `search` feature.
-    #[cfg(feature = "search")]
-    pub fn open_search_index(&self) -> io::Result<()> {
-        self.with_tantivy_index(|_| Ok(()))
-    }
-
-    /// Build (or rebuild) the tantivy index from all current JSONL files.
-    ///
-    /// Existing index data is replaced.  Use this after bulk-importing sessions
-    /// outside of the store API.
-    ///
-    /// Only available with the `search` feature.
-    #[cfg(feature = "search")]
-    pub fn rebuild_search_index(&self) -> io::Result<()> {
-        self.with_tantivy_index(|index| {
-            // Wipe all existing docs so sessions removed outside the store API
-            // don't produce ghost hits after the rebuild.
-            index.clear_all()?;
-            for meta in self.list()? {
-                let (_, entries) = self.load_entries(&meta.id)?;
-                index.index_session(&meta, &entries)?;
-            }
-            Ok(())
-        })
-    }
-
-    /// Obtain a snapshot clone of the tantivy index (creating it if needed),
-    /// then call `f` with it.
-    ///
-    /// Using a clone of `TantivyIndex` is safe because it is `Arc`-based
-    /// internally.
-    #[cfg(feature = "search")]
-    fn with_tantivy_index<T>(
-        &self,
-        f: impl FnOnce(&crate::search::index::TantivyIndex) -> io::Result<T>,
-    ) -> io::Result<T> {
-        let index_clone = {
-            let mut guard = self.tantivy_index.lock().unwrap_or_else(|e| e.into_inner());
-            if guard.is_none() {
-                *guard = Some(crate::search::index::TantivyIndex::open_or_create(
-                    &self.sessions_dir,
-                )?);
-            }
-            guard.as_ref().expect("just set").clone()
-        };
-        f(&index_clone)
-    }
-
-    #[cfg(feature = "search")]
-    fn active_tantivy_index(&self) -> Option<crate::search::index::TantivyIndex> {
-        self.tantivy_index
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-
-    /// Best-effort full re-index of one session in an already-open index.
-    ///
-    /// Reloads the session from disk and replaces every document for it, so
-    /// this is O(session).  It is the right tool for rewrite paths (`save`,
-    /// `save_full`) where existing content may have changed wholesale;
-    /// append paths must use [`Self::append_to_active_search_index`] instead.
-    #[cfg(feature = "search")]
-    fn refresh_active_search_index(&self, id: &str, operation: &str) {
-        let Some(index) = self.active_tantivy_index() else {
-            return;
-        };
-
-        match self.load_entries(id) {
-            Ok((meta, entries)) => {
-                if let Err(err) = index.index_session(&meta, &entries) {
-                    tracing::warn!(
-                        session_id = %id,
-                        error = %err,
-                        operation,
-                        "failed to update search index after session mutation"
-                    );
-                }
-            }
-            Err(err) => {
-                tracing::warn!(
-                    session_id = %id,
-                    error = %err,
-                    operation,
-                    "failed to load session for search index refresh"
-                );
-            }
-        }
-    }
-
-    /// Best-effort incremental index update for append paths.
-    ///
-    /// Adds documents for only the newly appended `entries` instead of
-    /// reloading and re-indexing the whole session, making the index cost of
-    /// an append O(new entries) rather than O(session).  Rewrite paths must
-    /// keep using [`Self::refresh_active_search_index`] for its replacement
-    /// semantics.
-    #[cfg(feature = "search")]
-    fn append_to_active_search_index(
-        &self,
-        id: &str,
-        meta: &SessionMeta,
-        entries: &[SessionEntry],
-    ) {
-        let Some(index) = self.active_tantivy_index() else {
-            return;
-        };
-        if let Err(err) = index.append_session_entries(meta, entries) {
-            tracing::warn!(
-                session_id = %id,
-                error = %err,
-                "failed to append entries to search index after session append"
-            );
-        }
+        Ok(Self { sessions_dir })
     }
 
     /// Default sessions directory: `<config_dir>/swink-agent/sessions`.
@@ -922,8 +777,6 @@ impl SessionStore for JsonlSessionStore {
         validate_session_id(id)?;
         let path = session_path(&self.sessions_dir, id);
         save_messages_with_hooks(&path, id, meta, messages, || Ok(()), write_messages_locked)?;
-        #[cfg(feature = "search")]
-        self.refresh_active_search_index(id, "save");
         Ok(())
     }
 
@@ -959,9 +812,6 @@ impl SessionStore for JsonlSessionStore {
             Ok(write_meta)
         })?;
 
-        #[cfg(feature = "search")]
-        self.refresh_active_search_index(id, "save_full");
-
         Ok(persisted_meta)
     }
 
@@ -977,31 +827,6 @@ impl SessionStore for JsonlSessionStore {
                 .filter_map(|msg| SessionRecord::from_message(msg, id)),
         )?;
 
-        // Index only the newly appended messages (best-effort). Custom
-        // messages are not `SessionEntry`s and were never indexed by the
-        // previous full-refresh either, so only LLM messages are converted.
-        #[cfg(feature = "search")]
-        if self.active_tantivy_index().is_some() {
-            let entries: Vec<SessionEntry> = messages
-                .iter()
-                .filter_map(|msg| match msg {
-                    AgentMessage::Llm(llm) => Some(SessionEntry::Message(llm.clone())),
-                    // Custom (and any future) variants are not `SessionEntry`s
-                    // and were never indexed by the previous full refresh.
-                    _ => None,
-                })
-                .collect();
-            if !entries.is_empty() {
-                match read_meta_with_line_len(&path, id) {
-                    Ok((meta, _)) => self.append_to_active_search_index(id, &meta, &entries),
-                    Err(err) => tracing::warn!(
-                        session_id = %id,
-                        error = %err,
-                        "failed to read session meta for search index append"
-                    ),
-                }
-            }
-        }
         Ok(())
     }
 
@@ -1086,22 +911,6 @@ impl SessionStore for JsonlSessionStore {
             }
             Ok(())
         })?;
-
-        // Remove from tantivy index (best-effort).
-        #[cfg(feature = "search")]
-        {
-            let id_owned = id.to_string();
-            let _ = self.with_tantivy_index(|index| {
-                if let Err(err) = index.delete_session(&id_owned) {
-                    tracing::warn!(
-                        session_id = %id_owned,
-                        error = %err,
-                        "failed to remove session from search index after delete"
-                    );
-                }
-                Ok(())
-            });
-        }
 
         Ok(())
     }
@@ -1205,24 +1014,10 @@ impl SessionStore for JsonlSessionStore {
     }
 
     fn search(&self, query: &str, options: &SessionSearchOptions) -> io::Result<Vec<SessionHit>> {
-        // When the `search` feature is enabled, delegate to the tantivy index.
-        // The index is built lazily on the first call and kept warm for
-        // subsequent calls.
-        #[cfg(feature = "search")]
-        return self.with_tantivy_index(|index| {
-            self.build_index_if_empty(index)?;
-            index.search(query, options)
-        });
-
-        // Fallback linear scan (no `search` feature).
-        #[cfg(not(feature = "search"))]
         linear_search(self, query, options)
     }
 }
 
-/// Linear (no-index) search implementation used when the `search` feature is
-/// not enabled.
-#[cfg(not(feature = "search"))]
 fn linear_search(
     store: &JsonlSessionStore,
     query: &str,
@@ -1282,39 +1077,10 @@ fn linear_search(
     Ok(hits)
 }
 
-#[cfg(feature = "search")]
-impl JsonlSessionStore {
-    /// Index all sessions if the initial build has not yet been done.
-    ///
-    /// This provides lazy-build-on-first-search semantics: the first `search()`
-    /// call populates the index from all existing JSONL files; subsequent calls
-    /// find the index already populated.
-    fn build_index_if_empty(&self, index: &crate::search::index::TantivyIndex) -> io::Result<()> {
-        let already_built = {
-            let guard = self.index_built.lock().unwrap_or_else(|e| e.into_inner());
-            *guard
-        };
-        if already_built {
-            return Ok(());
-        }
-        // Populate from all current sessions.
-        for meta in self.list()? {
-            let (_, entries) = self.load_entries(&meta.id)?;
-            index.index_session(&meta, &entries)?;
-        }
-        *self.index_built.lock().unwrap_or_else(|e| e.into_inner()) = true;
-        Ok(())
-    }
-}
-
 impl JsonlSessionStore {
     /// Save a session with rich entry types.
     ///
     /// Lines 2+ are [`SessionEntry`] values serialized with an `entry_type` tag.
-    ///
-    /// When the `search` feature is enabled, the tantivy index is updated
-    /// after the file is written (best-effort — index errors are logged but
-    /// do not fail the save).
     pub fn save_entries(
         &self,
         id: &str,
@@ -1323,8 +1089,7 @@ impl JsonlSessionStore {
     ) -> io::Result<()> {
         validate_session_id(id)?;
         let path = session_path(&self.sessions_dir, id);
-        #[allow(unused_variables)]
-        let write_meta = with_target_lock(&path, || {
+        with_target_lock(&path, || {
             check_sequence_path(&path, id, meta.sequence)?;
 
             // Increment sequence for the write
@@ -1354,23 +1119,6 @@ impl JsonlSessionStore {
             Ok(write_meta)
         })?;
 
-        // Update tantivy index (best-effort).
-        #[cfg(feature = "search")]
-        {
-            let entries_for_index: Vec<_> = entries.to_vec();
-            let meta_for_index = write_meta;
-            let _ = self.with_tantivy_index(|index| {
-                if let Err(err) = index.index_session(&meta_for_index, &entries_for_index) {
-                    tracing::warn!(
-                        session_id = %id,
-                        error = %err,
-                        "failed to update search index after save_entries"
-                    );
-                }
-                Ok(())
-            });
-        }
-
         Ok(())
     }
 
@@ -1394,11 +1142,6 @@ impl JsonlSessionStore {
     ///
     /// Errors if the session file does not exist; use [`Self::save_entries`] to
     /// create a new session.
-    ///
-    /// When the `search` feature is enabled, only the newly appended
-    /// `entries` are added to the tantivy index afterwards — the session's
-    /// existing documents are untouched (best-effort — index errors are
-    /// logged but do not fail the append).
     pub fn append_entries(
         &self,
         id: &str,
@@ -1432,9 +1175,6 @@ impl JsonlSessionStore {
 
             Ok(write_meta)
         })?;
-
-        #[cfg(feature = "search")]
-        self.append_to_active_search_index(id, &write_meta, entries);
 
         Ok(write_meta)
     }

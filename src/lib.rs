@@ -84,8 +84,7 @@ pub use checkpoint::{Checkpoint, CheckpointFuture, CheckpointStore, LoopCheckpoi
 pub use config::{AgentConfig, CacheConfigData, RetryConfig, StreamOptionsConfig};
 pub use context::CompactionReport;
 pub use context::{
-    DefaultTokenCounter, TokenCounter, estimate_context_tokens, estimate_tokens,
-    estimate_tool_schema_tokens, is_context_overflow,
+    DefaultTokenCounter, TokenCounter, estimate_tokens, estimate_tool_schema_tokens,
 };
 pub use context_cache::{CacheConfig, CacheHint, CacheState};
 pub use context_transformer::{ContextTransformer, SlidingWindowTransformer};
@@ -116,7 +115,7 @@ pub use model_catalog::{
     ApiVersion, AuthMode, CatalogPreset, DEFAULT_PRICING_STALENESS_DAYS, ModelCatalog,
     PRICING_STALENESS_ENV_VAR, PresetCapability, PresetCatalog, PresetStatus, PricingStaleness,
     ProviderCatalog, ProviderKind, calculate_cost, calculate_cost_for_provider, model_catalog,
-    price_assistant_message, price_assistant_message_with, pricing_staleness,
+    price_assistant_message_with, pricing_staleness,
 };
 pub use model_presets::{ModelConnection, ModelConnections, ModelConnectionsBuilder};
 pub use noop_tool::NoopTool;
@@ -130,11 +129,10 @@ pub use schemars::JsonSchema;
 pub use secret::SecretString;
 pub use state::{SessionState, StateDelta};
 pub use stream::{
-    AssistantMessageDelta, AssistantMessageEvent, CacheStrategy, MapOptionsStreamFn, MappedOptions,
-    OnRateLimit, OnRawPayload, RateLimitSnapshot, ReasoningEffort, ResponseFormat,
-    ServingOptionSupport, ServingOptions, StreamErrorKind, StreamFn, StreamOptions,
-    StreamTransport, accumulate_message, race_pre_stream_cancellation,
-    sanitize_incomplete_tool_calls, stream_owned,
+    AssistantMessageDelta, AssistantMessageEvent, CacheStrategy, OnRateLimit, OnRawPayload,
+    RateLimitSnapshot, ReasoningEffort, ResponseFormat, ServingOptionSupport, ServingOptions,
+    StreamErrorKind, StreamFn, StreamOptions, StreamTransport, accumulate_message,
+    race_pre_stream_cancellation, sanitize_incomplete_tool_calls, stream_owned,
 };
 pub use stream_middleware::StreamMiddleware;
 pub use sub_agent::SubAgent;
@@ -176,7 +174,7 @@ pub use display::{CoreDisplayMessage, DisplayRole, IntoDisplayMessages};
 pub use plugin::{NamespacedTool, Plugin, PluginRegistry};
 pub use policy::{
     PolicyContext, PolicySlot, PolicyVerdict, PostLoopPolicy, PostTurnPolicy, PreDispatchPolicy,
-    PreDispatchVerdict, PreTurnPolicy, ToolDispatchContext, TurnPolicyContext, run_policies,
-    run_post_loop_policies, run_post_turn_policies, run_pre_dispatch_policies,
+    PreDispatchVerdict, PreTurnPolicy, ToolDispatchContext, TurnPolicyContext,
+    run_pre_dispatch_policies,
 };
 pub use transfer::{TransferChain, TransferError, TransferSignal, TransferToAgentTool};

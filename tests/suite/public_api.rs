@@ -4,7 +4,6 @@ use swink_agent::{
 };
 #[cfg(feature = "builtin-tools")]
 use swink_agent::{BashTool, ReadFileTool, WriteFileTool};
-use swink_agent_adapters::ProxyStreamFn;
 
 #[test]
 fn top_level_reexports_remain_consumable() {
@@ -14,7 +13,6 @@ fn top_level_reexports_remain_consumable() {
     let _tool_type = std::any::type_name::<dyn AgentTool>();
     let _retry_type = std::any::type_name::<DefaultRetryStrategy>();
     let _retry_trait = std::any::type_name::<dyn RetryStrategy>();
-    let _proxy = ProxyStreamFn::new("https://example.com", "token");
     let _tool_approval_type = std::any::type_name::<ToolApproval>();
     let _tool_request_type = std::any::type_name::<ToolApprovalRequest>();
     let _agent_error_type = std::any::type_name::<AgentError>();

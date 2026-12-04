@@ -371,7 +371,7 @@ async fn send_request(
         "sending Google Gemini request"
     );
 
-    let body = convert_request(context, options);
+    let body = convert_request(&model.provider, context, options);
     let api_key = options.api_key.as_deref().unwrap_or(&gemini.api_key);
 
     let request = gemini
@@ -410,7 +410,11 @@ async fn send_request(
     })
 }
 
-fn convert_request(context: &AgentContext, options: &StreamOptions) -> GeminiRequest {
+fn convert_request(
+    provider: &str,
+    context: &AgentContext,
+    options: &StreamOptions,
+) -> GeminiRequest {
     let system_instruction = (!context.system_prompt.is_empty()).then(|| GeminiContent {
         role: "user".to_string(),
         parts: vec![GeminiPart {
@@ -419,7 +423,7 @@ fn convert_request(context: &AgentContext, options: &StreamOptions) -> GeminiReq
         }],
     });
 
-    let contents = convert_messages(&context.messages);
+    let contents = convert_messages(&context.messages, provider);
     let tools = build_tools(&context.tools);
     let tool_config = (!tools.is_empty()).then(|| GeminiToolConfig {
         function_calling_config: GeminiFunctionCallingConfig {
@@ -489,7 +493,7 @@ fn contains_tool_call(message: &AgentMessage) -> bool {
         .any(|block| matches!(block, ContentBlock::ToolCall { .. }))
 }
 
-fn convert_messages(messages: &[AgentMessage]) -> Vec<GeminiContent> {
+fn convert_messages(messages: &[AgentMessage], provider: &str) -> Vec<GeminiContent> {
     let mut result = Vec::new();
     let mut tool_names_by_id = HashMap::new();
 
@@ -508,7 +512,7 @@ fn convert_messages(messages: &[AgentMessage]) -> Vec<GeminiContent> {
                 }
             }
             LlmMessage::Assistant(assistant) => {
-                let parts = assistant_parts(assistant, &mut tool_names_by_id);
+                let parts = assistant_parts(assistant, provider, &mut tool_names_by_id);
                 if !parts.is_empty() {
                     result.push(GeminiContent {
                         role: "model".to_string(),
@@ -568,6 +572,7 @@ fn user_parts(blocks: &[ContentBlock]) -> Vec<GeminiPart> {
 
 fn assistant_parts(
     assistant: &HarnessAssistantMessage,
+    provider: &str,
     tool_names_by_id: &mut HashMap<String, String>,
 ) -> Vec<GeminiPart> {
     let mut parts = Vec::new();
@@ -581,12 +586,17 @@ fn assistant_parts(
             ContentBlock::Thinking {
                 thinking,
                 signature,
-            } if !thinking.is_empty() || signature.is_some() => parts.push(GeminiPart {
-                text: (!thinking.is_empty()).then(|| thinking.clone()),
-                thought: Some(true),
-                thought_signature: signature.clone(),
-                ..GeminiPart::default()
-            }),
+            } => {
+                let signature = signature.clone().filter(|_| assistant.provider == provider);
+                if !thinking.is_empty() || signature.is_some() {
+                    parts.push(GeminiPart {
+                        text: (!thinking.is_empty()).then(|| thinking.clone()),
+                        thought: Some(true),
+                        thought_signature: signature,
+                        ..GeminiPart::default()
+                    });
+                }
+            }
             ContentBlock::ToolCall {
                 id,
                 name,

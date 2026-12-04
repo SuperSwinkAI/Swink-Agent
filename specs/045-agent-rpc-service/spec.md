@@ -1,5 +1,7 @@
 # Feature Specification: JSON-RPC Agent Service
 
+> **Removed in 0.17.0 (#1473).** `swink-agent-rpc` and `swink-agent-tui-remote` were deleted because nothing used them. This document is kept as history.
+
 **Feature Branch**: `045-agent-rpc-service`
 **Created**: 2026-04-27
 **Status**: Draft

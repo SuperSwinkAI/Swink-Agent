@@ -32,6 +32,10 @@ use swink_agent::stream_assembly::BlockAccumulator;
 enum AnthropicContentBlock {
     #[serde(rename = "text")]
     Text { text: String },
+    #[serde(rename = "thinking")]
+    Thinking { thinking: String, signature: String },
+    #[serde(rename = "redacted_thinking")]
+    RedactedThinking { data: String },
     #[serde(rename = "tool_use")]
     ToolUse {
         id: String,
@@ -43,6 +47,12 @@ enum AnthropicContentBlock {
         tool_use_id: String,
         content: String,
     },
+}
+
+impl AnthropicContentBlock {
+    const fn is_thinking(&self) -> bool {
+        matches!(self, Self::Thinking { .. } | Self::RedactedThinking { .. })
+    }
 }
 
 /// Message in Anthropic's format.
@@ -81,11 +91,26 @@ struct CacheControl {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum AnthropicThinking {
-    Enabled { budget_tokens: u64 },
-    Adaptive,
+    Enabled {
+        budget_tokens: u64,
+    },
+    Adaptive {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        block_binding: Option<BlockBinding>,
+    },
     Disabled,
     BetweenTools,
 }
+
+/// What the API does with a replayed thinking block whose conversation changed.
+#[derive(Debug, Serialize)]
+struct BlockBinding {
+    prefix_mismatch_behavior: &'static str,
+}
+
+/// Marks the signature of a [`ContentBlock::Thinking`] that holds the data of a
+/// `redacted_thinking` block.
+const REDACTED_THINKING_PREFIX: &str = "redacted_thinking:";
 
 /// `output_config` of a `/v1/messages` request.
 #[derive(Debug, Serialize)]
@@ -99,6 +124,7 @@ struct RequestControls {
     thinking: Option<AnthropicThinking>,
     output_config: Option<OutputConfig>,
     temperature: Option<f64>,
+    thinking_beta: Option<&'static str>,
 }
 
 /// Full request body for Anthropic `/v1/messages`.
@@ -159,6 +185,7 @@ struct SseStreamState {
 /// and tool-use content blocks.
 pub struct AnthropicStreamFn {
     base: AdapterBase,
+    replay_thinking: bool,
 }
 
 impl AnthropicStreamFn {
@@ -172,7 +199,16 @@ impl AnthropicStreamFn {
     pub fn new(base_url: impl Into<String>, api_key: impl Into<String>) -> Self {
         Self {
             base: AdapterBase::new(base_url, api_key),
+            replay_thinking: false,
         }
+    }
+
+    /// Send Claude's earlier thinking blocks back in later turns, so it keeps
+    /// its reasoning between turns and tool calls. Off by default.
+    #[must_use]
+    pub const fn with_thinking_replay(mut self) -> Self {
+        self.replay_thinking = true;
+        self
     }
 }
 
@@ -288,6 +324,7 @@ fn classify_anthropic_error_body(body: &str) -> Option<AssistantMessageEvent> {
 }
 
 /// Send the HTTP POST request to the Anthropic Messages API.
+#[allow(clippy::too_many_lines)]
 async fn send_request(
     anthropic: &AnthropicStreamFn,
     model: &ModelSpec,
@@ -302,12 +339,21 @@ async fn send_request(
         "sending Anthropic request"
     );
 
-    let (system_text, messages) = convert_messages(&context.messages, &context.system_prompt);
+    let max_tokens = options
+        .max_tokens
+        .unwrap_or_else(|| default_max_tokens(&model.model_id));
+    let mut controls = request_controls(model, max_tokens, options.temperature);
 
-    let use_caching = matches!(
-        options.cache_strategy,
-        CacheStrategy::Auto | CacheStrategy::Anthropic
+    let replay_thinking =
+        anthropic.replay_thinking && prepare_thinking_replay(&model.model_id, &mut controls);
+
+    let (system_text, messages) = convert_messages(
+        &context.messages,
+        &context.system_prompt,
+        replay_thinking.then_some(model.provider.as_str()),
     );
+
+    let use_caching = matches!(options.cache_strategy, CacheStrategy::Auto);
 
     let mut tools: Vec<AnthropicToolDef> = extract_tool_schemas(&context.tools)
         .into_iter()
@@ -340,12 +386,6 @@ async fn send_request(
         system_text.map(Value::String)
     };
 
-    let max_tokens = options
-        .max_tokens
-        .unwrap_or_else(|| default_max_tokens(&model.model_id));
-
-    let controls = request_controls(model, max_tokens, options.temperature);
-
     let body = AnthropicChatRequest {
         model: model.model_id.clone(),
         max_tokens,
@@ -370,6 +410,10 @@ async fn send_request(
         .header("x-api-key", crate::base::AuthHeader(api_key))
         .header("anthropic-version", "2023-06-01")
         .header("content-type", "application/json");
+    let request = match controls.thinking_beta {
+        Some(beta) => request.header("anthropic-beta", beta),
+        None => request,
+    };
 
     // `ServingOptions::extra` merges into the top level of the `/v1/messages`
     // body — that is where Anthropic's provider-native knobs live (`top_k`,
@@ -466,6 +510,13 @@ impl ClaudeModel {
         matches!(self.family, ClaudeFamily::Fable | ClaudeFamily::Mythos) || self.at_least(4, 6)
     }
 
+    fn binds_thinking(self) -> bool {
+        match self.family {
+            ClaudeFamily::Fable | ClaudeFamily::Mythos => self.at_least(5, 1),
+            _ => self.at_least(5, 5),
+        }
+    }
+
     fn accepts_sampling(self) -> bool {
         !self.thinks_adaptively() || self.version == (4, 6)
     }
@@ -525,6 +576,7 @@ fn request_controls(
             },
             thinking,
             output_config: None,
+            thinking_beta: None,
         };
     }
 
@@ -538,6 +590,7 @@ fn request_controls(
             },
             thinking,
             output_config,
+            thinking_beta: None,
         };
     }
 
@@ -548,9 +601,35 @@ fn request_controls(
         _ => "medium",
     };
     RequestControls {
-        thinking: Some(AnthropicThinking::Adaptive),
+        thinking: Some(AnthropicThinking::Adaptive {
+            block_binding: None,
+        }),
         output_config: Some(OutputConfig { effort }),
         temperature: None,
+        thinking_beta: None,
+    }
+}
+
+/// Whether a request with these controls can carry earlier thinking blocks.
+/// Where the model ties blocks to their conversation, also asks the API to drop
+/// stale ones instead of rejecting the request.
+fn prepare_thinking_replay(model_id: &str, controls: &mut RequestControls) -> bool {
+    let claude = ClaudeModel::parse(model_id);
+    if claude.family == ClaudeFamily::Other {
+        return false;
+    }
+    match &mut controls.thinking {
+        Some(AnthropicThinking::Adaptive { block_binding }) => {
+            if claude.binds_thinking() {
+                *block_binding = Some(BlockBinding {
+                    prefix_mismatch_behavior: "drop_block",
+                });
+                controls.thinking_beta = Some("thinking-binding-controls-2026-08-01");
+            }
+            true
+        }
+        Some(AnthropicThinking::Enabled { .. }) => true,
+        _ => false,
     }
 }
 
@@ -578,19 +657,32 @@ fn budget_thinking(model: &ModelSpec, max_tokens: u64) -> Option<AnthropicThinki
     })
 }
 
+fn replayed_thinking(thinking: &str, signature: &str) -> AnthropicContentBlock {
+    match signature.strip_prefix(REDACTED_THINKING_PREFIX) {
+        Some(data) => AnthropicContentBlock::RedactedThinking {
+            data: data.to_string(),
+        },
+        None => AnthropicContentBlock::Thinking {
+            thinking: thinking.to_string(),
+            signature: signature.to_string(),
+        },
+    }
+}
+
 /// Convert harness messages to Anthropic message format.
 ///
 /// This function uses a bespoke conversion instead of the shared
 /// [`MessageConverter`](super::convert::MessageConverter) trait because
 /// the Anthropic API requires the system prompt as a separate top-level
-/// field rather than as a message, and thinking blocks must be filtered
-/// from outgoing requests.
+/// field rather than as a message, and thinking blocks are sent back only
+/// for messages of the provider named by `replay_thinking_from`.
 ///
 /// Returns `(system, messages)` — the system prompt is a top-level field in
 /// Anthropic's API, not a message.
 fn convert_messages(
     messages: &[AgentMessage],
     system_prompt: &str,
+    replay_thinking_from: Option<&str>,
 ) -> (Option<String>, Vec<AnthropicMessage>) {
     let system = if system_prompt.is_empty() {
         None
@@ -613,9 +705,17 @@ fn convert_messages(
                 });
             }
             LlmMessage::Assistant(assistant) => {
+                let replay = replay_thinking_from == Some(assistant.provider.as_str())
+                    && ClaudeModel::parse(&assistant.model_id).family != ClaudeFamily::Other;
                 let mut content = Vec::new();
                 for block in &assistant.content {
                     match block {
+                        ContentBlock::Thinking {
+                            thinking,
+                            signature: Some(signature),
+                        } if replay => {
+                            content.push(replayed_thinking(thinking, signature));
+                        }
                         ContentBlock::Text { text } if !text.is_empty() => {
                             content.push(AnthropicContentBlock::Text { text: text.clone() });
                         }
@@ -638,9 +738,14 @@ fn convert_messages(
                                 input: arguments.clone(),
                             });
                         }
-                        // Skip thinking and other blocks — Anthropic doesn't accept them back.
                         _ => {}
                     }
+                }
+                while content
+                    .last()
+                    .is_some_and(AnthropicContentBlock::is_thinking)
+                {
+                    content.pop();
                 }
                 if !content.is_empty() {
                     result.push(AnthropicMessage {
@@ -870,6 +975,22 @@ fn process_sse_event(
                 }
                 "thinking" => {
                     events.extend(state.blocks.ensure_thinking_open());
+                    if let Some(content_index) = state.blocks.thinking_index() {
+                        state
+                            .provider_blocks
+                            .insert(index, (BlockType::Thinking, content_index));
+                    }
+                }
+                "redacted_thinking" => {
+                    events.extend(state.blocks.ensure_thinking_open());
+                    if let Some(data) = parsed
+                        .pointer("/content_block/data")
+                        .and_then(Value::as_str)
+                    {
+                        state
+                            .blocks
+                            .set_thinking_signature(format!("{REDACTED_THINKING_PREFIX}{data}"));
+                    }
                     if let Some(content_index) = state.blocks.thinking_index() {
                         state
                             .provider_blocks

@@ -4,7 +4,7 @@
 //! Run with: `cargo test -p swink-agent-adapters --test anthropic_live -- --ignored`
 //! Requires `ANTHROPIC_API_KEY` in `.env` or environment.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 use swink_agent::{
     AgentContext, AgentMessage, AgentTool, AgentToolResult, AssistantMessage,
     AssistantMessageEvent, ContentBlock, LlmMessage, ModelSpec, StopReason, StreamFn,
-    StreamOptions, ThinkingLevel, UserMessage,
+    StreamOptions, ThinkingLevel, ToolResultMessage, UserMessage, accumulate_message,
 };
 use swink_agent_adapters::AnthropicStreamFn;
 
@@ -400,4 +400,85 @@ async fn live_invalid_key_returns_auth_error() {
         err.to_lowercase().contains("auth"),
         "expected auth-related error, got: {err}"
     );
+}
+
+#[tokio::test]
+#[ignore = "hits live API"]
+async fn live_thinking_replay_across_a_tool_call() {
+    let sf =
+        AnthropicStreamFn::new("https://api.anthropic.com", anthropic_key()).with_thinking_replay();
+    let mut model = ModelSpec::new("anthropic", "claude-opus-5-5");
+    model.thinking_level = ThinkingLevel::Medium;
+    let payloads = Arc::new(Mutex::new(String::new()));
+    let sink = Arc::clone(&payloads);
+    let mut options = StreamOptions::default();
+    options.on_raw_payload = Some(Arc::new(move |data: &str| {
+        sink.lock().unwrap().push_str(data);
+    }));
+    let mut context = AgentContext::new(
+        "Think carefully, then use the get_weather tool to answer.",
+        vec![AgentMessage::Llm(LlmMessage::User(UserMessage::new(vec![
+            ContentBlock::Text {
+                text: "Is it warmer in Paris than 17 * 23 / 20 degrees Celsius?".into(),
+            },
+        ])))],
+        vec![Arc::new(DummyTool)],
+    );
+
+    let turn = async |context: &AgentContext| {
+        let events = timeout(
+            Duration::from_secs(120),
+            sf.stream(&model, context, &options, CancellationToken::new())
+                .collect::<Vec<_>>(),
+        )
+        .await
+        .expect("timed out");
+        accumulate_message(events, &model.provider, &model.model_id).expect("complete message")
+    };
+
+    let first = turn(&context).await;
+    assert_eq!(first.stop_reason, StopReason::ToolUse, "{first:?}");
+    assert!(
+        first.content.iter().any(|block| matches!(
+            block,
+            ContentBlock::Thinking {
+                signature: Some(_),
+                ..
+            }
+        )),
+        "no signed thinking to replay: {first:?}"
+    );
+    let results: Vec<_> = first
+        .content
+        .iter()
+        .filter_map(|block| match block {
+            ContentBlock::ToolCall { id, .. } => Some(ToolResultMessage::new(
+                id,
+                vec![ContentBlock::Text {
+                    text: "21 degrees Celsius".into(),
+                }],
+            )),
+            _ => None,
+        })
+        .collect();
+    context
+        .messages
+        .push(AgentMessage::Llm(LlmMessage::Assistant(first)));
+    for result in results {
+        context
+            .messages
+            .push(AgentMessage::Llm(LlmMessage::ToolResult(result)));
+    }
+
+    payloads.lock().unwrap().clear();
+    let second = turn(&context).await;
+    assert_ne!(second.stop_reason, StopReason::Error, "{second:?}");
+    let raw = std::mem::take(&mut *payloads.lock().unwrap());
+    assert!(raw.contains(r#""input_transformations":[]"#), "{raw}");
+
+    context.system_prompt = "Answer briefly.".into();
+    let edited = turn(&context).await;
+    assert_ne!(edited.stop_reason, StopReason::Error, "{edited:?}");
+    let raw = payloads.lock().unwrap().clone();
+    assert!(raw.contains("prefix_binding_mismatch"), "{raw}");
 }

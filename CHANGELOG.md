@@ -7,12 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.16.0] - 2026-12-03
+## [0.17.0] - 2026-12-04
 
-Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2, and an event for policy stops. Minor bump because `AgentEvent` gains a variant and it is not `#[non_exhaustive]`.
+Opt-in thinking replay for Claude, a frozen wire format for messages, and the removal of code with no known users. Minor bump because crates, public API and Cargo features are removed.
 
 ### Added
-- `swink-agent`: `AgentEvent::PolicyStopped { slot, policy, reason }`, emitted before `AgentEnd` when a `PreTurn`, `PostTurn` or `PostLoop` policy stops the loop, and `PolicySlot`. A host no longer has to wrap a policy to learn that it stopped the loop. **Breaking:** an exhaustive `match` on `AgentEvent` needs an arm.
+- `adapters` (`anthropic`): `AnthropicStreamFn::with_thinking_replay()` sends Claude's earlier thinking blocks back in later turns, so it keeps its reasoning between turns and tool calls (#1463). Off by default.
+- `swink-agent`: the serde form of `LlmMessage`, `ContentBlock`, `StopReason` and `StreamErrorKind` is part of the semver contract, and golden tests cover it (#1469).
+
+### Changed
+- `tui`: the keychain store is compiled only with the `cli` feature, which is on by default. Without it, `#key` and `#keys` report that the build does not store API keys (#1474).
+- `adapters` (`anthropic`): a `redacted_thinking` block arrives as an empty thinking block whose signature holds its data, instead of being dropped.
+- `eval`: `trace-otlp` no longer pulls in `opentelemetry-otlp` (#1472).
+- `eval`, `eval-judges`, `evolve`: versioned separately from the other crates, so a patch release no longer republishes `swink-agent-eval` (#1471).
+- Dependencies: `notify` 9, `jsonschema` 0.64.
+
+### Removed
+- The `swink-agent-macros`, `swink-agent-rpc`, `swink-agent-tui-remote` and `swink-agent-artifacts` crates (#1473). Replace the macros with `FnTool` and `schema_for`. The versions on crates.io stay. The `ArtifactStore` trait stays; implement it yourself.
+- `swink-agent`: `CacheStrategy::Anthropic` and `CacheStrategy::Google` (use `Auto`); `MapOptionsStreamFn`, `MappedOptions`, `estimate_context_tokens`, `is_context_overflow`, `price_assistant_message` (use `price_assistant_message_with`), `run_policies`, `run_post_turn_policies` and `run_post_loop_policies`; and the `AgentOptions` builders `with_follow_up_mode`, `with_custom_message_registry_arc`, `with_initial_state`, `with_static_system_prompt` (set the fields instead) and `with_message_channel` (use `with_external_message_provider`) (#1473).
+- `policies`: `MemoryNudgePolicy` and its `memory-nudge` feature, and `CheckpointPolicy` (use `RollingCheckpointPolicy`) (#1473).
+- `memory`: `TantivyIndex` and the `search` feature. `SessionStore::search` scans the session files (#1473).
+- `tui`: the `skills` feature and `TuiExtensions::with_skill_dirs`. Use `with_skill_completions`, `with_skill_details` and `with_skill_resolver` (#1474).
+
+### Fixed
+- `adapters` (`gemini`): a thinking signature from another provider is no longer sent to Gemini.
+- `swink-agent` (`hot-reload`): `ToolWatcher` handles every tool file that changed, not only the first one, and no longer misses some deletions.
+- `eval`, `eval-judges`: the READMEs install `swink-agent-eval-judges` from Git, because it is not on crates.io (#1471).
+
+## [0.16.0] - 2026-12-03
+
+Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2, and an event for policy stops. Minor bump because `StreamOptions.api_key`, `AzureAuth::ApiKey` and `AzureAuth::EntraId.client_secret` change type.
+
+### Added
+- `swink-agent`: `AgentEvent::PolicyStopped { slot, policy, reason }`, emitted before `AgentEnd` when a `PreTurn`, `PostTurn` or `PostLoop` policy stops the loop, and `PolicySlot`. A host no longer has to wrap a policy to learn that it stopped the loop.
 - Catalog: `claude-opus-5-5` (`opus_55`), `claude-sonnet-5-5` (`sonnet_55`), `claude-haiku-5-5` (`haiku_55`) and `claude-fable-5-2` (`fable_52`): 1M context, 128K output. Haiku 5.5 carries its base price tier (prompts up to 100K tokens). Bedrock presets are unchanged.
 - `swink-agent`: `SecretString`, a string whose memory is zeroed on drop and whose `Debug` output is redacted.
 - `swink-agent`: `AssistantMessageEvent::ModelServed` and `AssistantMessage.served_model_id`, the model the provider says it served. The Anthropic, OpenAI (and compatible), Azure, Mistral, xAI and Gemini adapters report it. `model_id` stays the requested model, which pricing uses.

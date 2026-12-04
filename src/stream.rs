@@ -47,14 +47,6 @@ pub enum CacheStrategy {
     /// Adapter determines optimal cache points (e.g., system prompt + tool
     /// definitions for Anthropic, long context for Google).
     Auto,
-    /// Anthropic-specific: inject `cache_control: { type: "ephemeral" }`
-    /// blocks on system prompt and tool definitions.
-    Anthropic,
-    /// Google-specific: reference a `CachedContent` resource with the given TTL.
-    Google {
-        /// Time-to-live for the cached content.
-        ttl: Duration,
-    },
 }
 
 // ─── OnRawPayload ───────────────────────────────────────────────────────────
@@ -1029,101 +1021,6 @@ where
             Err(AssistantMessageEvent::error_aborted(cancelled_message))
         }
         result = operation => result,
-    }
-}
-
-/// Outcome of a [`MapOptionsStreamFn`] rewrite callback.
-///
-/// `Ok` carries the options to delegate with; `Err` refuses the request and
-/// the carried events are emitted as the response stream (typically
-/// [`AssistantMessageEvent::Start`] followed by an
-/// [`AssistantMessageEvent::Error`]).
-pub type MappedOptions = Result<StreamOptions, Vec<AssistantMessageEvent>>;
-
-/// A [`StreamFn`] decorator that rewrites per-request [`StreamOptions`]
-/// before delegating to an inner stream function.
-///
-/// This is the supported shape for per-request policy around a provider
-/// adapter — reply-budget clamping, request refusal, option injection —
-/// without each host reimplementing the owned-input plumbing (see
-/// [`stream_owned`]). The callback sees the model, the context, and the
-/// caller's options, and either returns the options to delegate with or
-/// refuses the request with a ready-made event sequence:
-///
-/// ```
-/// # use std::{pin::Pin, sync::Arc};
-/// # use futures::Stream;
-/// # use tokio_util::sync::CancellationToken;
-/// # use swink_agent::{
-/// #     AgentContext, AssistantMessageEvent, MapOptionsStreamFn, ModelSpec, StreamFn,
-/// #     StreamOptions,
-/// # };
-/// # struct Silent;
-/// # impl StreamFn for Silent {
-/// #     fn stream<'a>(
-/// #         &'a self,
-/// #         _model: &'a ModelSpec,
-/// #         _context: &'a AgentContext,
-/// #         _options: &'a StreamOptions,
-/// #         _cancellation_token: CancellationToken,
-/// #     ) -> Pin<Box<dyn Stream<Item = AssistantMessageEvent> + Send + 'a>> {
-/// #         Box::pin(futures::stream::empty())
-/// #     }
-/// # }
-/// let inner: Arc<dyn StreamFn> = Arc::new(Silent);
-/// let clamped = MapOptionsStreamFn::new(inner, |_model, _context, mut options| {
-///     options.max_tokens = Some(options.max_tokens.unwrap_or(4096).min(1024));
-///     Ok(options)
-/// });
-/// # let _: Arc<dyn StreamFn> = Arc::new(clamped);
-/// ```
-///
-/// The rewritten options are owned locals, so delegation goes through
-/// [`stream_owned`]; the context crosses via
-/// [`AgentContext::clone_for_send`], whose best-effort snapshot semantics
-/// are safe here because provider adapters never consume custom messages.
-pub struct MapOptionsStreamFn<F> {
-    inner: Arc<dyn StreamFn>,
-    map: F,
-}
-
-impl<F> MapOptionsStreamFn<F>
-where
-    F: Fn(&ModelSpec, &AgentContext, StreamOptions) -> MappedOptions + Send + Sync,
-{
-    /// Wrap `inner`, rewriting each request's options through `map`.
-    pub fn new(inner: Arc<dyn StreamFn>, map: F) -> Self {
-        Self { inner, map }
-    }
-}
-
-impl<F> StreamFn for MapOptionsStreamFn<F>
-where
-    F: Fn(&ModelSpec, &AgentContext, StreamOptions) -> MappedOptions + Send + Sync,
-{
-    fn stream<'a>(
-        &'a self,
-        model: &'a ModelSpec,
-        context: &'a AgentContext,
-        options: &'a StreamOptions,
-        cancellation_token: CancellationToken,
-    ) -> Pin<Box<dyn Stream<Item = AssistantMessageEvent> + Send + 'a>> {
-        match (self.map)(model, context, options.clone()) {
-            Ok(mapped) => stream_owned(
-                Arc::clone(&self.inner),
-                model.clone(),
-                context.clone_for_send(),
-                mapped,
-                cancellation_token,
-            ),
-            Err(events) => Box::pin(futures::stream::iter(events)),
-        }
-    }
-
-    // The decorator rewrites options but delegates the request shape, so it
-    // honors exactly what the inner adapter honors.
-    fn supported_serving_options(&self) -> ServingOptionSupport {
-        self.inner.supported_serving_options()
     }
 }
 

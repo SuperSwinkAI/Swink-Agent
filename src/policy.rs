@@ -271,33 +271,7 @@ pub trait PostLoopPolicy: Send + Sync {
 
 // ─── Slot Runners ───────────────────────────────────────────────────────────
 
-/// Evaluate `PreTurn` policies in order.
-///
-/// - **Stop** short-circuits: first Stop wins, remaining policies don't run.
-/// - **Inject** accumulates: all non-short-circuited policies contribute messages.
-/// - **Panics** are caught via `catch_unwind` and treated as Continue.
-pub fn run_policies(policies: &[Arc<dyn PreTurnPolicy>], ctx: &PolicyContext<'_>) -> PolicyVerdict {
-    run_pre_turn_policies_named(policies, ctx).0
-}
-
-/// Evaluate `PostTurn` policies in order.
-pub fn run_post_turn_policies(
-    policies: &[Arc<dyn PostTurnPolicy>],
-    ctx: &PolicyContext<'_>,
-    turn: &TurnPolicyContext<'_>,
-) -> PolicyVerdict {
-    run_post_turn_policies_named(policies, ctx, turn).0
-}
-
-/// Evaluate `PostLoop` policies in order.
-pub fn run_post_loop_policies(
-    policies: &[Arc<dyn PostLoopPolicy>],
-    ctx: &PolicyContext<'_>,
-) -> PolicyVerdict {
-    run_post_loop_policies_named(policies, ctx).0
-}
-
-/// [`run_policies`], plus the name of the policy that stopped the loop.
+/// Evaluate `PreTurn` policies in order. Also returns the name of the policy that stopped the loop.
 pub(crate) fn run_pre_turn_policies_named(
     policies: &[Arc<dyn PreTurnPolicy>],
     ctx: &PolicyContext<'_>,
@@ -305,7 +279,7 @@ pub(crate) fn run_pre_turn_policies_named(
     run_in_order(policies, |p| p.name(), |p| p.evaluate(ctx))
 }
 
-/// [`run_post_turn_policies`], plus the name of the policy that stopped the loop.
+/// Evaluate `PostTurn` policies in order. Also returns the name of the policy that stopped the loop.
 pub(crate) fn run_post_turn_policies_named(
     policies: &[Arc<dyn PostTurnPolicy>],
     ctx: &PolicyContext<'_>,
@@ -314,7 +288,7 @@ pub(crate) fn run_post_turn_policies_named(
     run_in_order(policies, |p| p.name(), |p| p.evaluate(ctx, turn))
 }
 
-/// [`run_post_loop_policies`], plus the name of the policy that stopped the loop.
+/// Evaluate `PostLoop` policies in order. Also returns the name of the policy that stopped the loop.
 pub(crate) fn run_post_loop_policies_named(
     policies: &[Arc<dyn PostLoopPolicy>],
     ctx: &PolicyContext<'_>,

@@ -2,7 +2,7 @@
 //!
 //! The agent loop prices every assistant message that its adapter left
 //! unpriced, using the compiled model catalog (see
-//! [`price_assistant_message`](crate::price_assistant_message)). The catalog
+//! [`price_assistant_message_with`](crate::price_assistant_message_with)). The catalog
 //! only knows about models shipped with the crate, so local endpoints, private
 //! deployments, and negotiated per-tier rates all price at zero.
 //!

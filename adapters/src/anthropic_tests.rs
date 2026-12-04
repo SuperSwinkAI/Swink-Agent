@@ -733,7 +733,7 @@ fn convert_messages_sanitized_tool_use_becomes_empty_object_input() {
     swink_agent::sanitize_incomplete_tool_calls(&mut assistant);
 
     let messages = vec![AgentMessage::Llm(LlmMessage::Assistant(assistant))];
-    let (_system, converted) = convert_messages(&messages, "");
+    let (_system, converted) = convert_messages(&messages, "", None);
 
     assert_eq!(converted.len(), 1);
     assert_eq!(converted[0].role, "assistant");
@@ -927,4 +927,115 @@ fn a_stream_auth_error_leaves_out_the_provider_message() {
         }
         other => panic!("expected Error, got {other:?}"),
     }
+}
+
+fn signed(thinking: &str, signature: &str) -> ContentBlock {
+    ContentBlock::Thinking {
+        thinking: thinking.into(),
+        signature: Some(signature.into()),
+    }
+}
+
+fn converted_turn(
+    provider: &str,
+    model_id: &str,
+    content: Vec<ContentBlock>,
+    replay_from: Option<&str>,
+) -> Value {
+    let message = swink_agent::AssistantMessage::new(content, provider, model_id);
+    let (_, converted) = convert_messages(
+        &[AgentMessage::Llm(LlmMessage::Assistant(message))],
+        "",
+        replay_from,
+    );
+    serde_json::to_value(converted).unwrap()
+}
+
+fn tool_turn() -> Vec<ContentBlock> {
+    vec![
+        signed("", "sig"),
+        signed("", "redacted_thinking:blob"),
+        ContentBlock::Thinking {
+            thinking: "unsigned".into(),
+            signature: None,
+        },
+        ContentBlock::ToolCall {
+            id: "tc_1".into(),
+            name: "t".into(),
+            arguments: serde_json::json!({}),
+            partial_json: None,
+        },
+    ]
+}
+
+#[test]
+fn replay_sends_signed_thinking_back_unchanged() {
+    let turn = converted_turn(
+        "anthropic",
+        "claude-opus-5-5",
+        tool_turn(),
+        Some("anthropic"),
+    );
+    assert_eq!(
+        turn[0]["content"],
+        serde_json::json!([
+            {"type": "thinking", "thinking": "", "signature": "sig"},
+            {"type": "redacted_thinking", "data": "blob"},
+            {"type": "tool_use", "id": "tc_1", "name": "t", "input": {}}
+        ])
+    );
+}
+
+#[test]
+fn thinking_is_stripped_without_replay_or_from_a_foreign_message() {
+    for (provider, model_id, replay_from) in [
+        ("anthropic", "claude-opus-5-5", None),
+        ("google", "gemini-3-pro", Some("anthropic")),
+        ("anthropic", "glm-5", Some("anthropic")),
+    ] {
+        let turn = converted_turn(provider, model_id, tool_turn(), replay_from);
+        assert_eq!(turn[0]["content"].as_array().unwrap().len(), 1);
+        assert_eq!(turn[0]["content"][0]["type"], "tool_use");
+    }
+}
+
+#[test]
+fn a_replayed_message_never_ends_in_thinking() {
+    let text = ContentBlock::Text { text: "hi".into() };
+    let turn = converted_turn(
+        "anthropic",
+        "claude-opus-5-5",
+        vec![signed("a", "1"), text, signed("b", "2")],
+        Some("anthropic"),
+    );
+    assert_eq!(turn[0]["content"].as_array().unwrap().len(), 2);
+    let only_thinking = converted_turn(
+        "anthropic",
+        "claude-opus-5-5",
+        vec![signed("a", "1")],
+        Some("anthropic"),
+    );
+    assert_eq!(only_thinking, serde_json::json!([]));
+}
+
+#[test]
+fn a_redacted_thinking_block_keeps_its_data() {
+    let mut state = new_state();
+    let mut done = false;
+    process_sse_event(
+        "content_block_start",
+        r#"{"index":0,"content_block":{"type":"redacted_thinking","data":"blob"}}"#,
+        &mut state,
+        &mut done,
+    );
+    let events = process_sse_event(
+        "content_block_stop",
+        r#"{"index":0}"#,
+        &mut state,
+        &mut done,
+    );
+    assert!(matches!(
+        &events[0],
+        AssistantMessageEvent::ThinkingEnd { signature: Some(s), .. } if s == "redacted_thinking:blob"
+    ));
 }

@@ -1,5 +1,7 @@
 # Feature Specification: Tool System Extensions
 
+> **Partly removed (#1473).** `swink-agent-macros` was removed in 0.17.0. Use `FnTool` and `schema_for`.
+
 **Feature Branch**: `007-tool-system-extensions`
 **Created**: 2026-03-20
 **Status**: Draft

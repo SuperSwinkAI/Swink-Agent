@@ -1,9 +1,9 @@
 [workspace]
-members = [".", "adapters", "artifacts", "auth", "eval", "eval-judges", "evolve", "local-llm", "macros", "mcp", "memory", "patterns", "plugins/web", "policies", "rpc", "tui", "tui-remote", "xtask"]
+members = [".", "adapters", "auth", "eval", "eval-judges", "evolve", "local-llm", "mcp", "memory", "patterns", "plugins/web", "policies", "tui", "xtask"]
 resolver = "2"
 
 [workspace.package]
-version = "0.16.0"
+version = "0.17.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -14,7 +14,6 @@ serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = "1.0.151"
 tokio = "1.53.1"
 tokio-util = "0.7.19"
-tokio-stream = "0.1.19"
 futures = "0.3.33"
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
@@ -44,10 +43,8 @@ thiserror = "2.0.20"
 rand = "0.10.2"
 schemars = "1.2.2"
 dotenvy = "0.15.7"
-pretty_assertions = "1.4.1"
 criterion = { version = "0.8.2", features = ["html_reports"] }
 tempfile = "3.27.0"
-trybuild = "1.0.120"
 wiremock = "0.6.5"
 # serde_yaml is unmaintained (archived by its author); serde_yaml_ng is the
 # maintained fork with the same from_str/Value/Error API surface.
@@ -60,7 +57,7 @@ strsim = "0.11.1"
 # resolution, which this workspace never does — every schema we compile is
 # inline. External `$ref`s now fail at validator build instead of touching
 # the network or filesystem.
-jsonschema = { version = "0.63.2", default-features = false }
+jsonschema = { version = "0.64.0", default-features = false }
 opentelemetry = "0.33.0"
 opentelemetry_sdk = "0.33.0"
 opentelemetry-otlp = "0.33.0"
@@ -69,15 +66,9 @@ clap = { version = "4.6.6", features = ["derive"] }
 libc = "0.2.189"
 sha2 = "0.11.0"
 zeroize = "1.9.0"
-hmac = "0.13.0"
 toml = "1.1.4"
 chrono = { version = "0.4.45", features = ["serde"] }
 proptest = { version = "1.11.0", default-features = false, features = ["std"] }
-rstest = "0.29.0"
-insta = { version = "1.48.0", features = ["json"] }
-syn = { version = "3.0.3", features = ["full", "extra-traits"] }
-quote = "1.0.47"
-proc-macro2 = "1.0.107"
 bytes = "1.12.1"
 base64 = "0.23.1"
 dirs = "7.0.0"
@@ -190,7 +181,7 @@ toml.workspace = true
 chrono.workspace = true
 zeroize.workspace = true
 tiktoken-rs = { version = "0.12.0", optional = true }
-notify = { version = "8.2.0", optional = true }
+notify = { version = "9.0.0", optional = true }
 tracing-opentelemetry = { version = "0.34.0", optional = true }
 opentelemetry = { workspace = true, optional = true }
 opentelemetry_sdk = { workspace = true, features = ["rt-tokio"], optional = true }
@@ -202,14 +193,9 @@ name = "context"
 harness = false
 
 [dev-dependencies]
-swink-agent-adapters = { path = "adapters", features = ["proxy"] }
-dotenvy.workspace = true
-pretty_assertions.workspace = true
 criterion.workspace = true
 tokio = { workspace = true, features = ["full", "test-util"] }
-wiremock.workspace = true
 proptest.workspace = true
-insta.workspace = true
 opentelemetry.workspace = true
 opentelemetry_sdk = { workspace = true, features = ["testing", "rt-tokio"] }
 tracing-opentelemetry = "0.34.0"

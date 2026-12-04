@@ -1,7 +1,7 @@
 [package]
 autotests = false
 name = "swink-agent-eval-judges"
-version.workspace = true
+version = "0.17.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "Judge client implementations for swink-agent-eval"
@@ -43,8 +43,8 @@ proxy = ["dep:swink-agent-adapters", "swink-agent-eval/judge-core", "dep:reqwest
 live-judges = []
 
 [dependencies]
-swink-agent-eval = { path = "../eval", version = "0.16.0", default-features = false }
-swink-agent-adapters = { path = "../adapters", version = "0.16.0", default-features = false, optional = true }
+swink-agent-eval = { path = "../eval", version = "0.17.0", default-features = false }
+swink-agent-adapters = { path = "../adapters", version = "0.17.0", default-features = false, optional = true }
 backon = { workspace = true, features = ["tokio-sleep"] }
 futures.workspace = true
 reqwest = { workspace = true, optional = true }
