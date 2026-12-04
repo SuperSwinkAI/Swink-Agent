@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 #![cfg(all(
     feature = "audit",
     feature = "content-filter",

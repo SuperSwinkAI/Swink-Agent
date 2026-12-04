@@ -59,6 +59,7 @@ pub use loop_detection::{LoopDetectionAction, LoopDetectionPolicy};
 #[cfg(feature = "checkpoint")]
 mod checkpoint;
 #[cfg(feature = "checkpoint")]
+#[allow(deprecated)]
 pub use checkpoint::{CheckpointPolicy, RollingCheckpointPolicy};
 
 #[cfg(feature = "recommended")]
@@ -95,4 +96,5 @@ pub use audit_logger::{
 #[cfg(feature = "memory-nudge")]
 mod memory_nudge;
 #[cfg(feature = "memory-nudge")]
+#[allow(deprecated)]
 pub use memory_nudge::{MemoryNudge, MemoryNudgeCategory, MemoryNudgePolicy, NudgeSensitivity};

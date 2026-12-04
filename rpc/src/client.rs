@@ -18,6 +18,10 @@ use crate::jsonrpc::{IncomingMessage, JsonRpcPeer, PeerSender, RpcError};
 ///
 /// Connect with [`AgentClient::connect`], then use [`prompt_text`](Self::prompt_text)
 /// to interact with the remote agent.
+#[deprecated(
+    since = "0.17.0",
+    note = "this crate is unmaintained and will be removed in a later release"
+)]
 pub struct AgentClient {
     peer: JsonRpcPeer,
     approval_handler: Option<Box<dyn Fn(ToolApprovalRequest) -> ToolApproval + Send + Sync>>,

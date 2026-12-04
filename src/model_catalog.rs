@@ -919,6 +919,7 @@ fn cost_from_preset(preset: &CatalogPreset, usage: &Usage) -> Cost {
 /// assert!(price_assistant_message(&mut message));
 /// assert!((message.cost.total - 3.0).abs() < 1e-9);
 /// ```
+#[deprecated(since = "0.17.0", note = "use `price_assistant_message_with` instead")]
 pub fn price_assistant_message(message: &mut AssistantMessage) -> bool {
     price_assistant_message_with(message, None)
 }

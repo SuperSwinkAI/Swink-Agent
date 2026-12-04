@@ -83,6 +83,7 @@ pub use async_context_transformer::{AsyncContextTransformer, AsyncTransformFutur
 pub use checkpoint::{Checkpoint, CheckpointFuture, CheckpointStore, LoopCheckpoint};
 pub use config::{AgentConfig, CacheConfigData, RetryConfig, StreamOptionsConfig};
 pub use context::CompactionReport;
+#[allow(deprecated)]
 pub use context::{
     DefaultTokenCounter, TokenCounter, estimate_context_tokens, estimate_tokens,
     estimate_tool_schema_tokens, is_context_overflow,
@@ -112,6 +113,7 @@ pub use message_provider::{
     message_channel,
 };
 pub use metrics::{MetricsCollector, MetricsFuture, ToolExecMetrics, TurnMetrics};
+#[allow(deprecated)]
 pub use model_catalog::{
     ApiVersion, AuthMode, CatalogPreset, DEFAULT_PRICING_STALENESS_DAYS, ModelCatalog,
     PRICING_STALENESS_ENV_VAR, PresetCapability, PresetCatalog, PresetStatus, PricingStaleness,
@@ -129,6 +131,7 @@ pub use schema::schema_for;
 pub use schemars::JsonSchema;
 pub use secret::SecretString;
 pub use state::{SessionState, StateDelta};
+#[allow(deprecated)]
 pub use stream::{
     AssistantMessageDelta, AssistantMessageEvent, CacheStrategy, MapOptionsStreamFn, MappedOptions,
     OnRateLimit, OnRawPayload, RateLimitSnapshot, ReasoningEffort, ResponseFormat,
@@ -174,6 +177,7 @@ pub use artifact::{
 pub use display::{CoreDisplayMessage, DisplayRole, IntoDisplayMessages};
 #[cfg(feature = "plugins")]
 pub use plugin::{NamespacedTool, Plugin, PluginRegistry};
+#[allow(deprecated)]
 pub use policy::{
     PolicyContext, PolicySlot, PolicyVerdict, PostLoopPolicy, PostTurnPolicy, PreDispatchPolicy,
     PreDispatchVerdict, PreTurnPolicy, ToolDispatchContext, TurnPolicyContext, run_policies,

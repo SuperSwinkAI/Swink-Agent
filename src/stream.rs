@@ -49,8 +49,13 @@ pub enum CacheStrategy {
     Auto,
     /// Anthropic-specific: inject `cache_control: { type: "ephemeral" }`
     /// blocks on system prompt and tool definitions.
+    #[deprecated(since = "0.17.0", note = "use `CacheStrategy::Auto` instead")]
     Anthropic,
     /// Google-specific: reference a `CachedContent` resource with the given TTL.
+    #[deprecated(
+        since = "0.17.0",
+        note = "no adapter supports it; use `CacheStrategy::Auto` instead"
+    )]
     Google {
         /// Time-to-live for the cached content.
         ttl: Duration,
@@ -1082,11 +1087,13 @@ pub type MappedOptions = Result<StreamOptions, Vec<AssistantMessageEvent>>;
 /// [`stream_owned`]; the context crosses via
 /// [`AgentContext::clone_for_send`], whose best-effort snapshot semantics
 /// are safe here because provider adapters never consume custom messages.
+#[deprecated(since = "0.17.0", note = "implement `StreamFn` instead")]
 pub struct MapOptionsStreamFn<F> {
     inner: Arc<dyn StreamFn>,
     map: F,
 }
 
+#[allow(deprecated)]
 impl<F> MapOptionsStreamFn<F>
 where
     F: Fn(&ModelSpec, &AgentContext, StreamOptions) -> MappedOptions + Send + Sync,
@@ -1097,6 +1104,7 @@ where
     }
 }
 
+#[allow(deprecated)]
 impl<F> StreamFn for MapOptionsStreamFn<F>
 where
     F: Fn(&ModelSpec, &AgentContext, StreamOptions) -> MappedOptions + Send + Sync,

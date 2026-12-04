@@ -92,6 +92,7 @@ pub fn estimate_tool_schema_tokens(tools: &[std::sync::Arc<dyn crate::tool::Agen
 /// Use this instead of re-deriving the arithmetic downstream: a host budget
 /// computed here stays in agreement with the loop's own estimates if the
 /// heuristic ever changes.
+#[deprecated(since = "0.17.0", note = "will be removed in a later release")]
 pub fn estimate_context_tokens(context: &crate::types::AgentContext) -> usize {
     context.system_prompt.len() / 4
         + estimate_tool_schema_tokens(&context.tools)
@@ -307,6 +308,7 @@ pub fn compact_sliding_window_with(
 /// Returns `true` if the estimated token count exceeds
 /// `model.capabilities.max_context_window`. Returns `false` if the model has
 /// no known context window limit.
+#[deprecated(since = "0.17.0", note = "will be removed in a later release")]
 pub fn is_context_overflow(
     messages: &[AgentMessage],
     model: &crate::types::ModelSpec,

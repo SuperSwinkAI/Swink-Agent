@@ -17,7 +17,7 @@ tavily = []
 all = ["duckduckgo", "brave", "tavily"]
 
 [dependencies]
-swink-agent = { path = "../..", version = "0.16.0", default-features = false, features = ["plugins"] }
+swink-agent = { path = "../..", version = "0.17.0", default-features = false, features = ["plugins"] }
 reqwest.workspace = true
 # Supplies the `ring` crypto provider, installed as the process default
 # before any reqwest client is built (workspace reqwest is
@@ -36,7 +36,6 @@ scraper = "0.29.0"
 [dev-dependencies]
 wiremock.workspace = true
 tokio = { workspace = true, features = ["full", "test-util"] }
-pretty_assertions.workspace = true
 tempfile.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt"] }
 

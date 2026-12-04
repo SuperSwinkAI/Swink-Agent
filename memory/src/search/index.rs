@@ -27,6 +27,7 @@
 //! | `timestamp`    | u64  | INDEXED, STORED| Timestamp range filter                    |
 //! | `body`         | text | TEXT (en_stem) | Tokenised full-text content               |
 //! | `entry_json`   | text | STORED         | Raw JSON for roundtrip to `SessionEntry`  |
+#![allow(deprecated)]
 
 use std::io;
 use std::path::Path;
@@ -94,6 +95,7 @@ impl Fields {
 /// [`IndexWriter`], so a `TantivyIndex` that has mutated holds the index
 /// directory's write lock until dropped (see the module docs).
 #[derive(Clone)]
+#[deprecated(since = "0.17.0", note = "will be removed in a later release")]
 pub struct TantivyIndex {
     inner: Arc<Mutex<Inner>>,
 }

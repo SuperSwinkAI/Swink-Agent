@@ -25,7 +25,7 @@ fn convert_messages_sanitized_tool_use_becomes_empty_object_args() {
     swink_agent::sanitize_incomplete_tool_calls(&mut assistant);
 
     let messages = vec![AgentMessage::Llm(LlmMessage::Assistant(assistant))];
-    let converted = convert_messages(&messages);
+    let converted = convert_messages(&messages, "google");
 
     assert_eq!(converted.len(), 1);
     assert_eq!(converted[0].role, "model");
@@ -138,4 +138,24 @@ fn the_served_model_is_reported_once() {
         events.as_slice(),
         [AssistantMessageEvent::ModelServed { model_id }] if model_id == "gemini-served"
     ));
+}
+
+#[test]
+fn a_thinking_signature_goes_back_only_to_its_own_provider() {
+    for (provider, signature) in [("google", Some("sig")), ("anthropic", None)] {
+        let message = HarnessAssistantMessage::new(
+            vec![ContentBlock::Thinking {
+                thinking: "hmm".into(),
+                signature: Some("sig".into()),
+            }],
+            provider,
+            "model",
+        );
+        let messages = [AgentMessage::Llm(LlmMessage::Assistant(message))];
+        let converted = convert_messages(&messages, "google");
+        assert_eq!(
+            converted[0].parts[0].thought_signature.as_deref(),
+            signature
+        );
+    }
 }

@@ -221,3 +221,11 @@
 - [x] T073 Run `cargo test --workspace` — verify no regressions across the workspace
 
 **Checkpoint**: Feature complete — `AnthropicStreamFn` is production-ready, all tests pass, zero warnings
+
+---
+
+## Phase 11: Thinking Replay (FR-008, #1463)
+
+- [x] T074 Write tests for replayed, stripped and redacted thinking blocks and for the `drop_block` request setting
+- [x] T075 Implement `AnthropicStreamFn::with_thinking_replay()`
+- [x] T076 Run the live multi-turn tool-call test (`live_thinking_replay_across_a_tool_call`)

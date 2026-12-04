@@ -3,6 +3,7 @@
 //! Tests gated on the `search` feature exercise the tantivy-backed index.
 //! Tests without the gate exercise the baseline behaviour (empty default impl
 //! on the trait, or the linear scan in `JsonlSessionStore`).
+#![allow(deprecated)]
 
 use crate::common;
 

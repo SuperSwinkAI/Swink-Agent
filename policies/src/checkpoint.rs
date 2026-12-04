@@ -1,5 +1,6 @@
 //! Checkpoint policy — persists agent state after each turn.
 #![forbid(unsafe_code)]
+#![allow(deprecated)]
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -35,6 +36,7 @@ use swink_agent::{
 /// let opts = AgentOptions::new(...)
 ///     .with_post_turn_policy(CheckpointPolicy::new(store).with_session_id("session-42"));
 /// ```
+#[deprecated(since = "0.17.0", note = "use `RollingCheckpointPolicy` instead")]
 pub struct CheckpointPolicy {
     store: Arc<dyn CheckpointStore>,
     handle: tokio::runtime::Handle,

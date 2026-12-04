@@ -1053,17 +1053,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "console"
-version = "0.16.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4fe5f465a4f6fee88fad41b85d990f84c835335e85b5d9e6e63e0d06d28cba7c"
-dependencies = [
- "encode_unicode",
- "libc",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "const-oid"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1443,12 +1432,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "diff"
-version = "0.1.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56254986775e3233ffa9c4d7d3faaf6d36a2c09d30b20687e9f88bc8bafc16c8"
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1575,12 +1558,6 @@ checksum = "e079f19b08ca6239f47f8ba8509c11cf3ea30095831f7fed61441475edd8c449"
 dependencies = [
  "serde",
 ]
-
-[[package]]
-name = "encode_unicode"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34aa73646ffb006b8f5147f3dc182bd4bcb190227ce861fc4a4844bf8e3cb2c0"
 
 [[package]]
 name = "encoding_rs"
@@ -1939,12 +1916,6 @@ name = "futures-task"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd"
-
-[[package]]
-name = "futures-timer"
-version = "3.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af43fadb8a98512d547e37b4e92e0ced13e205c061b87b4623eff01d918d6968"
 
 [[package]]
 name = "futures-util"
@@ -2486,19 +2457,6 @@ checksum = "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
 dependencies = [
  "block-padding",
  "generic-array",
-]
-
-[[package]]
-name = "insta"
-version = "1.49.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b67d3d2e287e4b86c10b3f3b641033d1f89b74bdb39d05f34952e2b9a6fe21cd"
-dependencies = [
- "console",
- "once_cell",
- "serde",
- "similar",
- "tempfile",
 ]
 
 [[package]]
@@ -3817,16 +3775,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 
 [[package]]
-name = "pretty_assertions"
-version = "1.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ae130e2f271fbc2ac3a40fb1d07180839cdbbe443c7a27e1e3c13c5cac0116d"
-dependencies = [
- "diff",
- "yansi",
-]
-
-[[package]]
 name = "prettyplease"
 version = "0.2.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4227,12 +4175,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
-name = "relative-path"
-version = "1.9.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba39f3699c378cd8970968dcbff9c43159ea4cfbd88d43c00b22f2ef10a435d2"
-
-[[package]]
 name = "reqwest"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4337,35 +4279,6 @@ dependencies = [
  "quote",
  "serde_json",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "rstest"
-version = "0.29.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddccc32d6bd1be19116efd2c550447d9bfc8f1751afa298ca10b97cf843dbcc7"
-dependencies = [
- "futures-timer",
- "futures-util",
- "rstest_macros",
-]
-
-[[package]]
-name = "rstest_macros"
-version = "0.29.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "25018259fbc1cbcb0d01b5b3bc2296c1bbe2e20d0e72efe81dde11e860b7e3b4"
-dependencies = [
- "cfg-if",
- "glob",
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "regex",
- "relative-path",
- "rustc_version",
- "syn 3.0.10",
- "unicode-ident",
 ]
 
 [[package]]
@@ -4842,12 +4755,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
-name = "similar"
-version = "2.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
-
-[[package]]
 name = "siphasher"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4968,27 +4875,23 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "swink-agent"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "bytes",
  "chrono",
  "criterion",
- "dotenvy",
  "futures",
- "insta",
  "jsonschema",
  "notify",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
- "pretty_assertions",
  "proptest",
  "regex",
  "schemars",
  "serde",
  "serde_json",
  "sha2 0.11.1",
- "swink-agent-adapters",
  "tempfile",
  "thiserror 2.0.21",
  "tiktoken-rs",
@@ -4998,13 +4901,12 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
- "wiremock",
  "zeroize",
 ]
 
 [[package]]
 name = "swink-agent-adapters"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "aws-credential-types",
  "aws-sigv4",
@@ -5016,10 +4918,7 @@ dependencies = [
  "chrono",
  "dotenvy",
  "futures",
- "insta",
- "pretty_assertions",
  "reqwest",
- "rstest",
  "rustls",
  "serde",
  "serde_json",
@@ -5035,7 +4934,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-artifacts"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "bytes",
  "chrono",
@@ -5050,14 +4949,13 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-auth"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
  "futures",
  "keyring",
  "keyring-core",
- "pretty_assertions",
  "rand 0.10.4",
  "reqwest",
  "rustls",
@@ -5076,7 +4974,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-eval"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "askama",
  "backon",
@@ -5087,9 +4985,7 @@ dependencies = [
  "libc",
  "minijinja",
  "opentelemetry",
- "opentelemetry-otlp",
  "opentelemetry_sdk",
- "pretty_assertions",
  "regex",
  "reqwest",
  "rustls",
@@ -5112,7 +5008,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-eval-judges"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "backon",
  "futures",
@@ -5129,11 +5025,10 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-evolve"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "chrono",
  "futures",
- "pretty_assertions",
  "rand 0.10.4",
  "regex",
  "serde",
@@ -5150,11 +5045,10 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-local-llm"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "futures",
  "llama-cpp-2",
- "pretty_assertions",
  "reqwest",
  "rustls",
  "serde_json",
@@ -5170,7 +5064,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-macros"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5186,7 +5080,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-mcp"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "axum",
  "futures",
@@ -5206,11 +5100,10 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-memory"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "chrono",
  "dirs",
- "pretty_assertions",
  "serde",
  "serde_json",
  "swink-agent",
@@ -5224,7 +5117,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-patterns"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "futures",
  "regex",
@@ -5241,9 +5134,8 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-plugin-web"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
- "pretty_assertions",
  "regex",
  "reqwest",
  "rustls",
@@ -5263,7 +5155,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-policies"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "chrono",
  "futures",
@@ -5281,13 +5173,12 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-rpc"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "clap",
  "dotenvy",
  "futures",
  "nix 0.31.3",
- "pretty_assertions",
  "serde",
  "serde_json",
  "swink-agent",
@@ -5302,7 +5193,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-tui"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "arboard",
  "crossterm",
@@ -5331,7 +5222,7 @@ dependencies = [
 
 [[package]]
 name = "swink-agent-tui-remote"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "clap",
  "serde_json",
@@ -6900,7 +6791,7 @@ checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
 name = "xtask"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "clap",
  "futures",
@@ -6916,12 +6807,6 @@ name = "xxhash-rust"
 version = "0.8.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
-
-[[package]]
-name = "yansi"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cfe53a6657fd280eaa890a3bc59152892ffa3e30101319d168b781ed6529b049"
 
 [[package]]
 name = "yoke"

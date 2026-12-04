@@ -96,10 +96,26 @@ For any non-2xx HTTP response, the adapter reads the `Retry-After` header (befor
 ## Message Conversion Contract
 
 - System prompt is sent as the top-level `system` field, not as a message.
-- Thinking blocks in assistant messages are stripped (Anthropic rejects them in outgoing requests).
+- Thinking blocks in assistant messages are stripped, unless thinking replay is on (see below).
 - Empty text blocks in assistant messages are stripped.
 - Consecutive tool results are merged into a single `user` message with multiple `tool_result` content blocks.
 - `CustomMessage` variants in the agent message log are skipped.
+
+---
+
+## Thinking Replay Contract (FR-008)
+
+`AnthropicStreamFn::with_thinking_replay()` turns replay on. It is off by default.
+
+| Situation | What is sent |
+|-----------|--------------|
+| Signed block from a Claude message with the request's `provider` | Sent back unchanged, with its signature, in its original position. Empty text is kept. |
+| `redacted_thinking` block | Sent back as `redacted_thinking` with its original `data`. |
+| Block without a signature, or from another provider or a non-Claude model | Stripped |
+| Thinking blocks at the end of an assistant message | Stripped; a message holding nothing else is skipped |
+| Thinking off for the request, or a non-Claude model requested | Every thinking block is stripped |
+| Switch between Claude models | Blocks are sent; the API drops those the new model cannot read |
+| Compacted or edited history, changed system prompt or tools | Blocks are sent. Models that tie blocks to their conversation (Fable and Mythos from 5.1, the others from 5.5) also get `thinking.block_binding.prefix_mismatch_behavior: "drop_block"` with the `thinking-binding-controls-2026-08-01` beta, so the API drops stale blocks instead of rejecting the request |
 
 ---
 

@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![allow(deprecated)]
 
 //! Versioned artifact storage for swink-agent sessions.
 //!

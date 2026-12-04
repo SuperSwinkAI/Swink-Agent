@@ -373,6 +373,7 @@ impl AgentOptions {
 
     /// Set the follow-up mode.
     #[must_use]
+    #[deprecated(since = "0.17.0", note = "set the `follow_up_mode` field instead")]
     pub const fn with_follow_up_mode(mut self, mode: crate::agent::FollowUpMode) -> Self {
         self.follow_up_mode = mode;
         self
@@ -523,6 +524,10 @@ impl AgentOptions {
     /// Set the [`CustomMessageRegistry`] from a shared [`Arc`], for sharing a
     /// single registry across multiple agents.
     #[must_use]
+    #[deprecated(
+        since = "0.17.0",
+        note = "set the `custom_message_registry` field instead"
+    )]
     pub fn with_custom_message_registry_arc(
         mut self,
         registry: Arc<CustomMessageRegistry>,
@@ -580,6 +585,10 @@ impl AgentOptions {
     /// // later, from another task:
     /// sender.send(user_msg("follow-up directive"));
     /// ```
+    #[deprecated(
+        since = "0.17.0",
+        note = "use `with_external_message_provider` instead"
+    )]
     pub fn with_message_channel(&mut self) -> crate::message_provider::MessageSender {
         let (provider, sender) = crate::message_provider::message_channel();
         self.external_message_provider = Some(Arc::new(provider));
@@ -588,7 +597,7 @@ impl AgentOptions {
 
     /// Set an external [`MessageProvider`] to compose with the internal queues.
     ///
-    /// For push-based messaging, prefer [`with_message_channel`](Self::with_message_channel).
+    /// For push-based messaging, pass the provider from [`message_channel`](crate::message_channel).
     #[must_use]
     pub fn with_external_message_provider(
         mut self,
@@ -622,6 +631,7 @@ impl AgentOptions {
 
     /// Pre-seed session state with initial key-value pairs.
     #[must_use]
+    #[deprecated(since = "0.17.0", note = "set the `session_state` field instead")]
     pub fn with_initial_state(mut self, state: crate::SessionState) -> Self {
         self.session_state = Some(state);
         self
@@ -687,6 +697,10 @@ impl AgentOptions {
     ///
     /// When set, takes precedence over `system_prompt`.
     #[must_use]
+    #[deprecated(
+        since = "0.17.0",
+        note = "set the `static_system_prompt` field instead"
+    )]
     pub fn with_static_system_prompt(mut self, prompt: String) -> Self {
         self.static_system_prompt = Some(prompt);
         self

@@ -50,6 +50,7 @@
 //! [`RemoteTransport::from_client`].
 
 #![forbid(unsafe_code)]
+#![allow(deprecated)]
 
 use std::path::Path;
 use std::pin::Pin;
@@ -83,6 +84,10 @@ enum BridgeMsg {
 /// The bridge task exits when the transport is dropped (the input channel
 /// closes) or when the connection to the server is lost, after which
 /// [`recv`](TuiTransport::recv) yields `None`.
+#[deprecated(
+    since = "0.17.0",
+    note = "this crate is unmaintained and will be removed in a later release"
+)]
 pub struct RemoteTransport {
     /// Send side: the TUI event loop pushes prompts and control ops here.
     input_tx: mpsc::Sender<BridgeMsg>,

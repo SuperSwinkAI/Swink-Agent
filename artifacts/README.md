@@ -1,5 +1,7 @@
 # swink-agent-artifacts
 
+> **Deprecated since 0.17.0.** This crate will be removed in a later release.
+
 [![Crates.io](https://img.shields.io/crates/v/swink-agent-artifacts.svg)](https://crates.io/crates/swink-agent-artifacts)
 [![Docs.rs](https://docs.rs/swink-agent-artifacts/badge.svg)](https://docs.rs/swink-agent-artifacts)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/SuperSwinkAI/Swink-Agent/blob/main/LICENSE-MIT)

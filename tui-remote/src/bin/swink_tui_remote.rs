@@ -4,6 +4,7 @@
 //! Connects to a `swink-agentd` Unix socket and drives the stock terminal UI
 //! through [`RemoteTransport`]. The agent (model, tools, approval policy)
 //! is configured entirely on the server side.
+#![allow(deprecated)]
 
 use std::path::PathBuf;
 

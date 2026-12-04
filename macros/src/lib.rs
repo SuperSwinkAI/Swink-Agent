@@ -71,6 +71,7 @@ use proc_macro::TokenStream;
 // attribute, so registering it made `#[tool(description = "...")]` on a field
 // a silent no-op. Without the registration, misuse is a compile error and the
 // user is pointed at `#[schemars(description = "...")]`, which works.
+#[deprecated(since = "0.17.0", note = "use `swink_agent::schema_for` instead")]
 #[proc_macro_derive(ToolSchema)]
 pub fn derive_tool_schema(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as syn::DeriveInput);
@@ -93,6 +94,7 @@ pub fn derive_tool_schema(input: TokenStream) -> TokenStream {
 ///     AgentToolResult::text(format!("Hello, {name}!"))
 /// }
 /// ```
+#[deprecated(since = "0.17.0", note = "use `swink_agent::FnTool` instead")]
 #[proc_macro_attribute]
 pub fn tool(attr: TokenStream, item: TokenStream) -> TokenStream {
     tool_attr::tool_attr_impl(attr.into(), item.into()).into()

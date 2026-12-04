@@ -31,6 +31,8 @@
 //! ```
 
 #![forbid(unsafe_code)]
+#![allow(deprecated)]
+
 use swink_agent::{
     AgentMessage, ContentBlock, LlmMessage, PolicyContext, PolicyVerdict, PostTurnPolicy,
     TurnPolicyContext, UserMessage,
@@ -186,6 +188,7 @@ impl NudgeSensitivity {
 /// let policy = MemoryNudgePolicy::new().with_sensitivity(NudgeSensitivity::High);
 /// ```
 #[derive(Debug, Clone)]
+#[deprecated(since = "0.17.0", note = "will be removed in a later release")]
 pub struct MemoryNudgePolicy {
     sensitivity: NudgeSensitivity,
 }

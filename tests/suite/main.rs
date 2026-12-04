@@ -114,4 +114,5 @@ mod tools;
 #[cfg(feature = "testkit")]
 mod transfer;
 mod types;
+mod wire_format;
 mod workspace_tokio_manifest;

@@ -3,6 +3,7 @@
 //! checkpoint IDs, store retention, and `RollingCheckpointPolicy` — driven
 //! through real `Agent::prompt_text` runs against a real
 //! [`FileCheckpointStore`].
+#![allow(deprecated)]
 
 use crate::common;
 
