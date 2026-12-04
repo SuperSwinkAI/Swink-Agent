@@ -23,6 +23,9 @@ Opt-in thinking replay for Claude, and a frozen wire format for messages.
 
 ### Deprecated
 - `swink-agent-macros`, `swink-agent-rpc`, `swink-agent-tui-remote` and `swink-agent-artifacts`. They still work and will be removed in a later release (#1473). Replace the macros with `FnTool` and `schema_for`.
+- `swink-agent`: `CacheStrategy::Anthropic` and `CacheStrategy::Google` (use `Auto`); `MapOptionsStreamFn`, `estimate_context_tokens`, `is_context_overflow`, `price_assistant_message` (use `price_assistant_message_with`), `run_policies`, `run_post_turn_policies` and `run_post_loop_policies`; and the `AgentOptions` builders `with_follow_up_mode`, `with_custom_message_registry_arc`, `with_message_channel`, `with_initial_state` and `with_static_system_prompt` (#1473).
+- `policies`: `MemoryNudgePolicy` and `CheckpointPolicy` (use `RollingCheckpointPolicy`) (#1473).
+- `memory`: `TantivyIndex` and the `search` feature. `SessionStore::search` stays (#1473).
 
 ### Fixed
 - `adapters` (`gemini`): a thinking signature from another provider is no longer sent to Gemini.

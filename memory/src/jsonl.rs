@@ -5,6 +5,7 @@
 //!
 //! Concurrent writes to the same session may corrupt the file.
 //! Callers are expected to enforce single-writer access.
+#![allow(deprecated)]
 
 use std::io::{self, BufRead, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};

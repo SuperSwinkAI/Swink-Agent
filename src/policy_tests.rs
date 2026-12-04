@@ -1,5 +1,6 @@
 //! Tests for `policy`.
 #![cfg(test)]
+#![allow(deprecated)]
 
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -1,5 +1,6 @@
 //! Tests for `memory_nudge`.
 #![cfg(test)]
+#![allow(deprecated)]
 
 use super::*;
 

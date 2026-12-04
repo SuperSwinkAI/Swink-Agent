@@ -276,11 +276,13 @@ pub trait PostLoopPolicy: Send + Sync {
 /// - **Stop** short-circuits: first Stop wins, remaining policies don't run.
 /// - **Inject** accumulates: all non-short-circuited policies contribute messages.
 /// - **Panics** are caught via `catch_unwind` and treated as Continue.
+#[deprecated(since = "0.17.0", note = "will be removed in a later release")]
 pub fn run_policies(policies: &[Arc<dyn PreTurnPolicy>], ctx: &PolicyContext<'_>) -> PolicyVerdict {
     run_pre_turn_policies_named(policies, ctx).0
 }
 
 /// Evaluate `PostTurn` policies in order.
+#[deprecated(since = "0.17.0", note = "will be removed in a later release")]
 pub fn run_post_turn_policies(
     policies: &[Arc<dyn PostTurnPolicy>],
     ctx: &PolicyContext<'_>,
@@ -290,6 +292,7 @@ pub fn run_post_turn_policies(
 }
 
 /// Evaluate `PostLoop` policies in order.
+#[deprecated(since = "0.17.0", note = "will be removed in a later release")]
 pub fn run_post_loop_policies(
     policies: &[Arc<dyn PostLoopPolicy>],
     ctx: &PolicyContext<'_>,

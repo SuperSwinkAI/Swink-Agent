@@ -1,5 +1,6 @@
 //! Tests for `checkpoint`.
 #![cfg(test)]
+#![allow(deprecated)]
 
 use super::*;
 use std::collections::HashMap;

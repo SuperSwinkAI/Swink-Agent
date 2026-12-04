@@ -1,5 +1,6 @@
 //! Tests for `context`.
 #![cfg(test)]
+#![allow(deprecated)]
 
 use super::*;
 use crate::types::{

@@ -1,5 +1,6 @@
 //! Tests for `model_catalog`.
 #![cfg(test)]
+#![allow(deprecated)]
 
 use super::*;
 

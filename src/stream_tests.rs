@@ -1,5 +1,6 @@
 //! Tests for `stream`.
 #![cfg(test)]
+#![allow(deprecated)]
 
 use super::*;
 
