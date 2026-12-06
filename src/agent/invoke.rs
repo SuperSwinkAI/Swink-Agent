@@ -377,6 +377,7 @@ impl Agent {
             approve_tool,
             approval_mode,
             reasoning_only_nudge,
+            live_stream_deltas,
             pre_turn_policies,
             pre_dispatch_policies,
             post_turn_policies,
@@ -454,6 +455,7 @@ impl Agent {
         });
         config.approval_mode = *approval_mode;
         config.reasoning_only_nudge = *reasoning_only_nudge;
+        config.live_stream_deltas = *live_stream_deltas;
         config.pre_turn_policies.clone_from(pre_turn_policies);
         config
             .pre_dispatch_policies

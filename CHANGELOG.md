@@ -14,6 +14,8 @@ Opt-in thinking replay for Claude, a frozen wire format for messages, and the re
 ### Added
 - `adapters` (`anthropic`): `AnthropicStreamFn::with_thinking_replay()` sends Claude's earlier thinking blocks back in later turns, so it keeps its reasoning between turns and tool calls (#1463). Off by default.
 - `swink-agent`: the serde form of `LlmMessage`, `ContentBlock`, `StopReason` and `StreamErrorKind` is part of the semver contract, and golden tests cover it (#1469).
+- `swink-agent`: `AgentOptions::with_live_stream_deltas(true)` (and `AgentLoopConfig::live_stream_deltas`) emits `MessageUpdate` deltas while a provider attempt is still streaming. Off by default; with it on, a failed attempt's partial deltas can reach subscribers before the retry's.
+- `auth`: `oauth2::authorization_url` and `oauth2::exchange_code_with_pkce` are public, so callers can run their own PKCE authorization-code flow with `PkceVerifier`.
 
 ### Changed
 - `tui`: the keychain store is compiled only with the `cli` feature, which is on by default. Without it, `#key` and `#keys` report that the build does not store API keys (#1474).
