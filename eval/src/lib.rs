@@ -37,6 +37,7 @@
     feature = "langsmith",
 ))]
 pub(crate) fn ensure_default_crypto_provider() {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 

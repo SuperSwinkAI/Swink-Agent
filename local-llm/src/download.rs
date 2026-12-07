@@ -102,6 +102,7 @@ impl HubClient {
     ) -> Self {
         // Workspace reqwest is `rustls-no-provider`; the process default must
         // be installed before any client is built. Idempotent.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = |policy: redirect::Policy| {
             reqwest::Client::builder()

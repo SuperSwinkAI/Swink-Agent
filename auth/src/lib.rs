@@ -27,6 +27,7 @@ mod in_memory;
 /// [`rustls::crypto::CryptoProvider`] exists. Installs ring; idempotent —
 /// an already-installed provider (e.g. a host's aws-lc-rs for FIPS) wins.
 pub(crate) fn ensure_default_crypto_provider() {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 #[cfg(feature = "keychain")]
