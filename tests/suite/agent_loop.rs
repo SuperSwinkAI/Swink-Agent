@@ -2972,3 +2972,60 @@ async fn post_turn_stop_skips_follow_up_polling_after_tool_calls() {
         "follow-up should NOT be polled after a post-turn Stop"
     );
 }
+
+struct GatedTextStreamFn {
+    gate: Arc<Notify>,
+}
+
+impl StreamFn for GatedTextStreamFn {
+    fn stream<'a>(
+        &'a self,
+        _model: &'a ModelSpec,
+        _context: &'a AgentContext,
+        _options: &'a StreamOptions,
+        _cancellation_token: CancellationToken,
+    ) -> Pin<Box<dyn Stream<Item = AssistantMessageEvent> + Send + 'a>> {
+        let mut events = text_only_events("live");
+        let tail = events.split_off(3);
+        let gate = Arc::clone(&self.gate);
+        Box::pin(
+            futures::stream::iter(events).chain(
+                futures::stream::once(async move { gate.notified().await })
+                    .flat_map(move |()| futures::stream::iter(tail.clone())),
+            ),
+        )
+    }
+}
+
+async fn first_update_before_attempt_ends(live: bool) -> bool {
+    let gate = Arc::new(Notify::new());
+    let mut config = default_config(Arc::new(GatedTextStreamFn {
+        gate: Arc::clone(&gate),
+    }));
+    config.live_stream_deltas = live;
+    let mut stream = agent_loop(
+        vec![],
+        "system".to_string(),
+        config,
+        CancellationToken::new(),
+    );
+    let saw_update = tokio::time::timeout(Duration::from_millis(500), async {
+        while let Some(event) = stream.next().await {
+            if matches!(event, AgentEvent::MessageUpdate { .. }) {
+                return;
+            }
+        }
+    })
+    .await
+    .is_ok();
+    gate.notify_one();
+    let rest = collect_events(stream).await;
+    assert!(has_event(&rest, "AgentEnd"));
+    saw_update
+}
+
+#[tokio::test]
+async fn live_stream_deltas_emit_before_attempt_ends() {
+    assert!(first_update_before_attempt_ends(true).await);
+    assert!(!first_update_before_attempt_ends(false).await);
+}
