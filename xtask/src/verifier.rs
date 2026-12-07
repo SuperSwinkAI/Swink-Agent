@@ -193,6 +193,7 @@ fn extract_array_ids(json: &Value, array_key: &str, id_key: &str) -> HashSet<Str
 /// `reqwest::Client` cannot be constructed until a process default
 /// rustls `CryptoProvider` exists. Installs ring; idempotent.
 fn ensure_default_crypto_provider() {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
