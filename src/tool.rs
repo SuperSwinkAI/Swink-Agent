@@ -555,8 +555,7 @@ fn is_sensitive_string(s: &str) -> bool {
 
 /// Trait for types that can produce a JSON Schema describing their fields.
 ///
-/// Implemented automatically by `#[derive(ToolSchema)]` from the
-/// `swink-agent-macros` crate.
+/// For types that implement `JsonSchema`, use [`schema_for`](crate::schema_for).
 pub trait ToolParameters {
     /// Generate a JSON Schema for this type's fields.
     fn json_schema() -> Value;

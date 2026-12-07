@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use swink_agent::{Agent, AgentOptions, Checkpoint, CheckpointStore, StreamFn};
 use swink_agent_memory::FileCheckpointStore;
-use swink_agent_policies::{CheckpointPolicy, RollingCheckpointPolicy};
+use swink_agent_policies::RollingCheckpointPolicy;
 
 use common::{MockStreamFn, MockTool, default_model, text_only_events, tool_call_events};
 
@@ -34,7 +34,7 @@ fn read_checkpoint(path: &Path) -> Option<Checkpoint> {
 }
 
 /// Run a single-turn prompt with the given post-turn checkpoint policy.
-async fn run_one_turn(system_prompt: &str, policy: CheckpointPolicy) {
+async fn run_one_turn(system_prompt: &str, policy: RollingCheckpointPolicy) {
     let stream_fn: Arc<dyn StreamFn> = Arc::new(MockStreamFn::new(vec![text_only_events("done")]));
     let options = AgentOptions::new_simple(system_prompt, default_model(), stream_fn)
         .with_post_turn_policy(policy);
@@ -54,68 +54,21 @@ async fn prompt_runs_with_session_ids_do_not_collide() {
             Arc::new(FileCheckpointStore::new(dir.path().to_path_buf()).unwrap());
         run_one_turn(
             prompt,
-            CheckpointPolicy::new(store).with_session_id(session),
+            RollingCheckpointPolicy::new(store).with_session_id(session),
         )
         .await;
     }
 
-    let run1 = dir.path().join("run1-turn-0.json");
-    let run2 = dir.path().join("run2-turn-0.json");
+    let run1 = dir.path().join("run1-rolling.json");
+    let run2 = dir.path().join("run2-rolling.json");
     wait_for("both session-scoped checkpoints", || {
         run1.exists() && run2.exists()
     })
     .await;
 
-    // Each run's turn-0 checkpoint survives with its own content.
+    // Each run's checkpoint survives with its own content.
     assert_eq!(read_checkpoint(&run1).unwrap().system_prompt, "first run");
     assert_eq!(read_checkpoint(&run2).unwrap().system_prompt, "second run");
-}
-
-#[tokio::test]
-async fn prompt_runs_without_session_ids_collide() {
-    // Documents the CURRENT DEFAULT behavior (kept for backward compat):
-    // without session ids, checkpoint IDs are "turn-{n}" and the turn index
-    // resets per prompt() run, so a second run overwrites the first run's
-    // IDs. If the second run is shorter, the store ends up with a mix of
-    // fresh and stale checkpoints — "restore the highest turn" would restore
-    // STALE history. This is the hazard `with_session_id` exists to prevent.
-    let dir = tempfile::tempdir().unwrap();
-    let turn0 = dir.path().join("turn-0.json");
-    let turn1 = dir.path().join("turn-1.json");
-
-    // Run 1: two turns (tool call, then final text) -> turn-0, turn-1.
-    {
-        let store: Arc<dyn CheckpointStore> =
-            Arc::new(FileCheckpointStore::new(dir.path().to_path_buf()).unwrap());
-        let stream_fn: Arc<dyn StreamFn> = Arc::new(MockStreamFn::new(vec![
-            tool_call_events("call-1", "mock_tool", "{}"),
-            text_only_events("done"),
-        ]));
-        let options = AgentOptions::new_simple("first run", default_model(), stream_fn)
-            .with_tools(vec![Arc::new(MockTool::new("mock_tool"))])
-            .with_post_turn_policy(CheckpointPolicy::new(store));
-        let mut agent = Agent::new(options);
-        agent.prompt_text("go").await.expect("run 1 should succeed");
-    }
-    wait_for("run 1 checkpoints", || {
-        read_checkpoint(&turn0).is_some_and(|cp| cp.system_prompt == "first run") && turn1.exists()
-    })
-    .await;
-
-    // Run 2: one turn, fresh agent, same store -> overwrites turn-0 only.
-    {
-        let store: Arc<dyn CheckpointStore> =
-            Arc::new(FileCheckpointStore::new(dir.path().to_path_buf()).unwrap());
-        run_one_turn("second run", CheckpointPolicy::new(store)).await;
-    }
-    wait_for("run 2 overwrote turn-0", || {
-        read_checkpoint(&turn0).is_some_and(|cp| cp.system_prompt == "second run")
-    })
-    .await;
-
-    // The collision, pinned: turn-0 is fresh (run 2), but the "highest turn"
-    // checkpoint is stale leftover history from run 1.
-    assert_eq!(read_checkpoint(&turn1).unwrap().system_prompt, "first run");
 }
 
 #[tokio::test]

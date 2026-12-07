@@ -221,7 +221,7 @@ impl MessageProvider for ComposedMessageProvider {
 ///
 /// The returned `ChannelMessageProvider` implements [`MessageProvider`] and can
 /// be passed to [`AgentLoopConfig`](crate::loop_::AgentLoopConfig) or used with
-/// [`AgentOptions::with_message_channel`](crate::AgentOptions::with_message_channel).
+/// [`AgentOptions::with_external_message_provider`](crate::AgentOptions::with_external_message_provider).
 /// The `MessageSender` is a clonable handle that external code uses to push
 /// messages into the agent.
 ///

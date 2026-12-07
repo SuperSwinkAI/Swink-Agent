@@ -103,19 +103,6 @@ let options = StreamOptions {
     cache_strategy: CacheStrategy::Auto,
     ..Default::default()
 };
-
-// Provider-specific: Anthropic cache_control blocks
-let options = StreamOptions {
-    cache_strategy: CacheStrategy::Anthropic,
-    ..Default::default()
-};
-
-// Provider-specific: Google with TTL
-use std::time::Duration;
-let options = StreamOptions {
-    cache_strategy: CacheStrategy::Google { ttl: Duration::from_secs(3600) },
-    ..Default::default()
-};
 ```
 
 ### Observe Raw Provider Payloads

@@ -1,5 +1,7 @@
 # Feature Specification: Adapter Shared Infrastructure
 
+> **Partly removed (#1473).** `CacheStrategy::Anthropic` and `CacheStrategy::Google` were removed in 0.17.0. Use `Auto`.
+
 **Feature Branch**: `011-adapter-shared-infra`
 **Created**: 2026-03-20
 **Status**: Draft

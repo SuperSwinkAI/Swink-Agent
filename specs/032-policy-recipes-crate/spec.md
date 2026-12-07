@@ -1,5 +1,7 @@
 # Feature Specification: Policy Recipes Crate
 
+> **Partly removed (#1473).** `MemoryNudgePolicy` and `CheckpointPolicy` were removed in 0.17.0. Use `RollingCheckpointPolicy` for checkpoints.
+
 **Feature Branch**: `032-policy-recipes-crate`
 **Created**: 2026-03-24
 **Status**: Draft

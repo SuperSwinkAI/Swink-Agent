@@ -1,6 +1,5 @@
 //! Tests for `policy`.
 #![cfg(test)]
-
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -189,7 +188,7 @@ fn policy_context_construction() {
     assert!(!ctx.overflow_signal);
 }
 
-// ── T007: run_policies tests ──
+// ── T007: pre-turn runner tests ──
 
 #[test]
 fn empty_vec_returns_continue() {
@@ -197,7 +196,7 @@ fn empty_vec_returns_continue() {
     let (usage, cost) = test_context();
     let state = crate::SessionState::new();
     let ctx = make_ctx(&usage, &cost, &state);
-    let result = run_policies(&policies, &ctx);
+    let result = run_pre_turn_policies_named(&policies, &ctx).0;
     assert!(matches!(result, PolicyVerdict::Continue));
 }
 
@@ -208,7 +207,7 @@ fn single_continue() {
     let (usage, cost) = test_context();
     let state = crate::SessionState::new();
     let ctx = make_ctx(&usage, &cost, &state);
-    let result = run_policies(&policies, &ctx);
+    let result = run_pre_turn_policies_named(&policies, &ctx).0;
     assert!(matches!(result, PolicyVerdict::Continue));
     assert_eq!(p.calls(), 1);
 }
@@ -223,7 +222,7 @@ fn single_stop_short_circuits() {
     let (usage, cost) = test_context();
     let state = crate::SessionState::new();
     let ctx = make_ctx(&usage, &cost, &state);
-    let result = run_policies(&policies, &ctx);
+    let result = run_pre_turn_policies_named(&policies, &ctx).0;
     assert!(matches!(result, PolicyVerdict::Stop(ref r) if r == "done"));
     assert_eq!(p1.calls(), 1);
     assert_eq!(p2.calls(), 0);
@@ -241,7 +240,7 @@ fn inject_accumulates_across_policies() {
     let (usage, cost) = test_context();
     let state = crate::SessionState::new();
     let ctx = make_ctx(&usage, &cost, &state);
-    let result = run_policies(&policies, &ctx);
+    let result = run_pre_turn_policies_named(&policies, &ctx).0;
     match result {
         PolicyVerdict::Inject(msgs) => assert_eq!(msgs.len(), 2),
         _ => panic!("expected Inject"),
@@ -260,7 +259,7 @@ fn stop_after_inject_returns_stop() {
     let (usage, cost) = test_context();
     let state = crate::SessionState::new();
     let ctx = make_ctx(&usage, &cost, &state);
-    let result = run_policies(&policies, &ctx);
+    let result = run_pre_turn_policies_named(&policies, &ctx).0;
     assert!(matches!(result, PolicyVerdict::Stop(ref r) if r == "halt"));
 }
 
@@ -272,7 +271,7 @@ fn panic_caught_returns_continue() {
     let (usage, cost) = test_context();
     let state = crate::SessionState::new();
     let ctx = make_ctx(&usage, &cost, &state);
-    let result = run_policies(&policies, &ctx);
+    let result = run_pre_turn_policies_named(&policies, &ctx).0;
     assert!(matches!(result, PolicyVerdict::Continue));
     assert_eq!(p2.calls(), 1); // panicking policy skipped, next one runs
 }

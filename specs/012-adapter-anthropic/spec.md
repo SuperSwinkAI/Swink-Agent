@@ -91,6 +91,7 @@ A developer encounters various error conditions when communicating with the Anth
 - **FR-005**: The adapter MUST classify HTTP errors using the shared error classifier (429 → rate limit, 401/403 → auth, 5xx → network, timeout → network).
 - **FR-006**: The adapter MUST propagate retry-after timing from rate-limit responses when available.
 - **FR-007**: The adapter MUST emit thinking blocks as distinct events, separate from text content blocks.
+- **FR-008**: The adapter MUST be able to send earlier signed thinking blocks back unchanged, when the caller opts in, without failing after compaction, an edit or a model switch.
 
 ### Key Entities
 

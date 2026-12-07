@@ -32,9 +32,6 @@ pub mod transport;
 
 #[cfg(feature = "cli")]
 pub mod credentials;
-#[cfg(not(feature = "cli"))]
-#[allow(dead_code)]
-mod credentials;
 
 #[cfg(feature = "cli")]
 pub mod wizard;
@@ -89,8 +86,7 @@ type ApprovalCallbackFn = Box<
 >;
 
 // Default system prompt used when no explicit prompt, env var, or config is
-// provided. Shared with `swink-agentd` via the core crate so the binaries
-// cannot drift.
+// provided.
 use swink_agent::DEFAULT_SYSTEM_PROMPT;
 
 /// Initialize the terminal for TUI rendering.

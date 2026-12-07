@@ -8,6 +8,7 @@ use swink_agent::{
 use swink_agent_memory::now_utc;
 use tracing::{info, warn};
 
+#[cfg(feature = "cli")]
 use crate::credentials;
 use crate::session::{SessionMeta, SessionStore};
 use crate::transport::ControlRequest;
@@ -315,6 +316,17 @@ impl App {
         }
     }
 
+    #[cfg(not(feature = "cli"))]
+    pub(super) fn store_key(&mut self, _provider: &str, _key: &str) {
+        self.push_system_message("This build does not store API keys.".to_string());
+    }
+
+    #[cfg(not(feature = "cli"))]
+    pub(super) fn list_keys(&mut self) {
+        self.push_system_message("This build does not store API keys.".to_string());
+    }
+
+    #[cfg(feature = "cli")]
     pub(super) fn store_key(&mut self, provider: &str, key: &str) {
         match credentials::store_credential(provider, key) {
             Ok(()) => {
@@ -328,6 +340,7 @@ impl App {
         }
     }
 
+    #[cfg(feature = "cli")]
     pub(super) fn list_keys(&mut self) {
         use std::fmt::Write;
 

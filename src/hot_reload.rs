@@ -384,49 +384,52 @@ impl ToolWatcher {
                     event = self.event_rx.recv() => {
                         let Some(Ok(event)) = event else { break };
 
-                        // Debounce: sleep briefly, drain queued events
                         tokio::time::sleep(debounce).await;
-                        while self.event_rx.try_recv().is_ok() {}
+                        let mut paths = Vec::new();
+                        let queued = std::iter::from_fn(|| self.event_rx.try_recv().ok()).flatten();
+                        for event in std::iter::once(event).chain(queued) {
+                            if matches!(
+                                event.kind,
+                                EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
+                            ) {
+                                for path in event.paths.into_iter().filter(|p| is_tool_file(p)) {
+                                    paths.retain(|p| *p != path);
+                                    paths.push(path);
+                                }
+                            }
+                        }
 
                         let mut changed = false;
-                        for path in &event.paths {
-                            if !is_tool_file(path) {
+                        for path in paths {
+                            if !path.exists() {
+                                if let Some(removed) = tools.remove(&path) {
+                                    info!(tool = %removed.def.name, "removed tool definition");
+                                    changed = true;
+                                }
                                 continue;
                             }
-                            match &event.kind {
-                                EventKind::Create(_) | EventKind::Modify(_) => {
-                                    match ScriptTool::from_file(path) {
-                                        Ok(tool) => {
-                                            // Check for duplicate names from other files
-                                            let name = tool.def.name.clone();
-                                            if tools.iter().any(|(p, t)| p != path && t.def.name == name) {
-                                                warn!(
-                                                    name = %name,
-                                                    path = %path.display(),
-                                                    "duplicate tool name — last write wins"
-                                                );
-                                                tools.retain(|p2, t| p2 == path || t.def.name != name);
-                                            }
-                                            info!(tool = %tool.def.name, "loaded tool definition");
-                                            tools.insert(path.clone(), tool);
-                                            changed = true;
-                                        }
-                                        Err(e) => {
-                                            warn!(
-                                                path = %path.display(),
-                                                error = %e,
-                                                "invalid tool definition — skipping"
-                                            );
-                                        }
+                            match ScriptTool::from_file(&path) {
+                                Ok(tool) => {
+                                    let name = tool.def.name.clone();
+                                    if tools.iter().any(|(p, t)| *p != path && t.def.name == name) {
+                                        warn!(
+                                            name = %name,
+                                            path = %path.display(),
+                                            "duplicate tool name — last write wins"
+                                        );
+                                        tools.retain(|p, t| *p == path || t.def.name != name);
                                     }
+                                    info!(tool = %tool.def.name, "loaded tool definition");
+                                    tools.insert(path, tool);
+                                    changed = true;
                                 }
-                                EventKind::Remove(_) => {
-                                    if let Some(removed) = tools.remove(path) {
-                                        info!(tool = %removed.def.name, "removed tool definition");
-                                        changed = true;
-                                    }
+                                Err(e) => {
+                                    warn!(
+                                        path = %path.display(),
+                                        error = %e,
+                                        "invalid tool definition — skipping"
+                                    );
                                 }
-                                _ => {}
                             }
                         }
 

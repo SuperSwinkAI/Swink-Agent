@@ -1,5 +1,7 @@
 # Feature Specification: Artifact Service
 
+> **Removed in 0.17.0 (#1473).** `swink-agent-artifacts` was deleted because nothing used it. This document is kept as history.
+
 **Feature Branch**: `036-artifact-service`  
 **Created**: 2026-04-01  
 **Status**: Draft  

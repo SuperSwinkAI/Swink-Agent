@@ -206,7 +206,7 @@
 - [x] T075 [US8] Implement `ToolWatcher` struct in `src/hot_reload.rs`: use `notify` to watch directory, debounce changes, load/reload/remove `ScriptTool` instances.
 - [x] T076 [US8] Implement `ToolWatcher::start()` — spawns async task, watches for file events, calls `Agent::set_tools()` on changes. Apply optional `ToolFilter`.
 - [x] T077 [US8] Add unit tests: `script_tool_from_toml` (parse TOML definition), `script_tool_executes_command` (run command with interpolated args), `script_tool_invalid_definition` (reject malformed files), `script_tool_escapes_parameters` (verify parameter values are shell-escaped before interpolation — e.g., `"; rm -rf /"` in a parameter does not execute as a command).
-- [x] T078 [US8] Add integration test: start watcher on tempdir, add/modify/delete TOML files, verify tool list updates. Include `duplicate_tool_names_last_write_wins` — add two files defining the same tool name, verify the most recently modified one takes precedence with a warning logged.
+- [x] T078 [US8] Add integration test: start watcher on tempdir, add/modify/delete TOML files, verify tool list updates. Include `duplicate_tool_names_last_write_wins` — add two files defining the same tool name, verify the most recently modified one takes precedence with a warning logged. Evidence (2026-12-03): `watcher_follows_files_added_and_deleted_together` in `src/hot_reload_tests.rs` covers several files added and deleted together.
 - [x] T079 [US8] Re-export `ToolWatcher` and `ScriptTool` from `src/lib.rs` behind `#[cfg(feature = "hot-reload")]`.
 
 **Checkpoint**: Hot-reloading functional — tools can be added/modified/removed via definition files at runtime

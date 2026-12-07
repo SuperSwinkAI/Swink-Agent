@@ -455,12 +455,6 @@ mention-scanned — a SKILL.md containing `@/etc/passwd` cannot induce a host
 file read. `skill_body_is_read_at_submit_and_never_while_typing` and
 `a_skill_body_is_never_mention_scanned` pin this.
 
-For hosts without their own index, the off-by-default `skills` cargo feature
-adds `TuiExtensions::with_skill_dirs`, which eagerly indexes
-`<dir>/<name>/SKILL.md` (YAML frontmatter: `name`, `description`) under
-*explicitly passed* directories only — there are no implicit default paths —
-and wires all three seams over that index.
-
 ---
 
 ## Terminal Setup / Teardown
