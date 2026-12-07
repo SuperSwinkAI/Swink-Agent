@@ -18,6 +18,7 @@ Opt-in thinking replay for Claude, a frozen wire format for messages, and the re
 - `auth`: `oauth2::authorization_url` and `oauth2::exchange_code_with_pkce` are public, so callers can run their own PKCE authorization-code flow with `PkceVerifier`.
 
 ### Changed
+- Workspace: `serde_json` requires 1.0.157 or later, which fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
 - `tui`: the keychain store is compiled only with the `cli` feature, which is on by default. Without it, `#key` and `#keys` report that the build does not store API keys (#1474).
 - `adapters` (`anthropic`): a `redacted_thinking` block arrives as an empty thinking block whose signature holds its data, instead of being dropped.
 - `eval`: `trace-otlp` no longer pulls in `opentelemetry-otlp` (#1472).
