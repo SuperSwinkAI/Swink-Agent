@@ -195,27 +195,28 @@ async fn stream_with_retry_single(
         let mut stream_options = config.stream_options.clone();
         stream_options.api_key = api_key.clone();
 
-        // Emit MessageStart once for the logical turn. Attempt-local deltas are
-        // buffered until the terminal attempt so retries do not leak stale
-        // partials or duplicate lifecycle starts.
+        // Emit MessageStart once for the logical turn. Unless live deltas are
+        // enabled, attempt-local deltas are buffered until the terminal attempt
+        // so retries do not leak stale partials.
         if emit_message_start && attempt == 1 && !emit(tx, AgentEvent::MessageStart).await {
             return StreamResult::ChannelClosed;
         }
 
-        // Stream from the provider and collect attempt-local events. Deltas are
-        // only replayed once a terminal attempt is known.
         let attempt_result = stream_single_attempt(
             model,
             stream_fn,
             &call_context,
             &stream_options,
             cancellation_token,
+            config.live_stream_deltas.then_some(tx),
         )
         .await;
 
         let (events, had_error) = match attempt_result {
             StreamAttemptResult::EarlyExit { result, events } => {
-                if let Some(exit) = emit_attempt_deltas(&events, tx).await {
+                if let Some(exit) =
+                    emit_attempt_deltas(&events, tx, config.live_stream_deltas).await
+                {
                     return exit;
                 }
 
@@ -270,7 +271,9 @@ async fn stream_with_retry_single(
                     if !defer_fallback_eligible_fatal_errors
                         || !is_fallback_eligible_error(&message)
                     {
-                        if let Some(exit) = emit_attempt_deltas(&events, tx).await {
+                        if let Some(exit) =
+                            emit_attempt_deltas(&events, tx, config.live_stream_deltas).await
+                        {
                             return exit;
                         }
                         if !emit(tx, AgentEvent::MessageEnd { message }).await {
@@ -284,7 +287,7 @@ async fn stream_with_retry_single(
         }
 
         // Success: accumulate and emit
-        if let Some(exit) = emit_attempt_deltas(&events, tx).await {
+        if let Some(exit) = emit_attempt_deltas(&events, tx, config.live_stream_deltas).await {
             return exit;
         }
         let result =
@@ -339,13 +342,15 @@ enum StreamAttemptResult {
 }
 
 /// Stream a single attempt from the provider.
-/// Collects all events and captures any error info for the caller.
+/// Collects all events and captures any error info for the caller. When
+/// `live_tx` is set, deltas are also emitted as they arrive.
 async fn stream_single_attempt(
     model: &ModelSpec,
     stream_fn: &Arc<dyn StreamFn>,
     call_context: &AgentContext,
     stream_options: &StreamOptions,
     cancellation_token: &CancellationToken,
+    live_tx: Option<&mpsc::Sender<AgentEvent>>,
 ) -> StreamAttemptResult {
     // Apply capability overrides (e.g. disable thinking for models that
     // don't support it) before handing the spec to the provider.
@@ -401,6 +406,12 @@ async fn stream_single_attempt(
             ));
         }
 
+        if let Some(tx) = live_tx
+            && let Some(result) = emit_delta_event(&event, tx).await
+        {
+            return StreamAttemptResult::EarlyExit { result, events };
+        }
+
         events.push(event);
     }
 
@@ -410,11 +421,16 @@ async fn stream_single_attempt(
     }
 }
 
-/// Replay deltas from the terminal attempt only.
+/// Replay deltas from the terminal attempt only. No-op when deltas were
+/// already emitted live.
 async fn emit_attempt_deltas(
     events: &[AssistantMessageEvent],
     tx: &mpsc::Sender<AgentEvent>,
+    already_emitted: bool,
 ) -> Option<StreamResult> {
+    if already_emitted {
+        return None;
+    }
     for event in events {
         if let Some(early_exit) = emit_delta_event(event, tx).await {
             return Some(early_exit);

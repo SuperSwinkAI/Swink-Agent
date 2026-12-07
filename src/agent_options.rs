@@ -98,6 +98,9 @@ pub struct AgentOptions {
     /// no tool call) triggers a one-shot corrective reminder and one retry
     /// before being accepted. Defaults to `false`.
     pub reasoning_only_nudge: bool,
+    /// When `true`, assistant deltas are forwarded as `MessageUpdate` events
+    /// while a provider attempt is still streaming. Defaults to `false`.
+    pub live_stream_deltas: bool,
     /// Additional model specs for model cycling (each with its own stream function).
     pub available_models: Vec<(ModelSpec, Arc<dyn StreamFn>)>,
     /// Pre-turn policies evaluated before each LLM call.
@@ -244,6 +247,7 @@ impl AgentOptions {
             approve_tool: None,
             approval_mode: ApprovalMode::default(),
             reasoning_only_nudge: false,
+            live_stream_deltas: false,
             available_models: Vec::new(),
             pre_turn_policies: Vec::new(),
             pre_dispatch_policies: Vec::new(),
@@ -424,6 +428,21 @@ impl AgentOptions {
     #[must_use]
     pub const fn with_reasoning_only_nudge(mut self, enabled: bool) -> Self {
         self.reasoning_only_nudge = enabled;
+        self
+    }
+
+    /// Forward assistant deltas as they arrive instead of after each attempt.
+    ///
+    /// By default the loop holds a provider attempt's text, thinking and
+    /// tool-call deltas until the attempt finishes, so a failed attempt that
+    /// is retried never reaches subscribers. When enabled, `MessageUpdate`
+    /// events are emitted live; if an attempt then fails and is retried,
+    /// subscribers have already seen its partial deltas and receive the
+    /// retry's deltas after them. `MessageEnd` always carries the final
+    /// message. Defaults to `false`.
+    #[must_use]
+    pub const fn with_live_stream_deltas(mut self, enabled: bool) -> Self {
+        self.live_stream_deltas = enabled;
         self
     }
 

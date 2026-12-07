@@ -187,6 +187,13 @@ pub struct AgentLoopConfig {
     ///
     /// See [`AgentOptions::with_reasoning_only_nudge`](crate::AgentOptions::with_reasoning_only_nudge).
     pub reasoning_only_nudge: bool,
+
+    /// When `true`, assistant deltas are emitted as `MessageUpdate` events
+    /// while a provider attempt streams instead of after it finishes.
+    /// Defaults to `false`.
+    ///
+    /// See [`AgentOptions::with_live_stream_deltas`](crate::AgentOptions::with_live_stream_deltas).
+    pub live_stream_deltas: bool,
 }
 
 impl AgentLoopConfig {
@@ -231,6 +238,7 @@ impl AgentLoopConfig {
             dynamic_system_prompt: None,
             cost_calculator: None,
             reasoning_only_nudge: false,
+            live_stream_deltas: false,
         }
     }
 

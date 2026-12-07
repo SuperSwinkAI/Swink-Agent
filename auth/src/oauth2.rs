@@ -350,7 +350,7 @@ pub fn build_authorization_url(
 
 /// [`build_authorization_url`], plus `code_challenge` and
 /// `code_challenge_method=S256` when a verifier is supplied.
-pub(crate) fn authorization_url(
+pub fn authorization_url(
     config: &AuthorizationConfig,
     state: &str,
     pkce: Option<&PkceVerifier>,
@@ -410,7 +410,7 @@ pub async fn exchange_code(
 
 /// [`exchange_code`], plus `code_verifier` in the token request when the
 /// authorization URL was built with the same [`PkceVerifier`].
-pub(crate) async fn exchange_code_with_pkce(
+pub async fn exchange_code_with_pkce(
     client: &reqwest::Client,
     token_url: &str,
     code: &str,
