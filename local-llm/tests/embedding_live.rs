@@ -111,3 +111,30 @@ async fn empty_input_returns_valid_vector() {
         "empty input should still return a valid vector"
     );
 }
+
+#[tokio::test]
+#[ignore = "downloads gated embedding model artifacts"]
+async fn text_over_512_tokens_embeds() {
+    let Some(model) = ready_model_or_skip().await else {
+        return;
+    };
+
+    let text = "The quick brown fox jumps over the lazy dog. ".repeat(70);
+    let embedding = model.embed(&text).await.unwrap();
+    assert_eq!(embedding.len(), 768);
+}
+
+#[tokio::test]
+#[ignore = "downloads gated embedding model artifacts"]
+async fn text_over_context_limit_is_an_error() {
+    let Some(model) = ready_model_or_skip().await else {
+        return;
+    };
+
+    let text = "The quick brown fox jumps over the lazy dog. ".repeat(1000);
+    let error = model.embed(&text).await.unwrap_err();
+    assert!(
+        matches!(error, LocalModelError::Embedding { .. }),
+        "{error}"
+    );
+}

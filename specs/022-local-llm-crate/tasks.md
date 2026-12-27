@@ -168,6 +168,8 @@
 - [x] T057 Run `cargo clippy -p swink-agent-local-llm -- -D warnings` and verify zero clippy warnings
 - [x] T058 Validate quickstart.md code examples compile and match the implemented public API
 
+- [x] T059 Fix #1493 (FR-010): `generate_embedding` aborted the process on input over 512 tokens. The embedding context now sets `n_ctx`, `n_batch` and `n_ubatch` to `min(context_length, n_ctx_train)`, and input over that limit returns `LocalModelError::Embedding` in `local-llm/src/runner.rs`. Evidence (2026-12-27): `cargo test -p swink-agent-local-llm` 111 passed; `cargo test -p swink-agent-local-llm --test integration -- embedding_live --ignored` 7 passed, including `text_over_512_tokens_embeds` and `text_over_context_limit_is_an_error`, which aborted with SIGABRT before the fix; clippy `-D warnings` clean.
+
 ---
 
 ## Dependencies & Execution Order

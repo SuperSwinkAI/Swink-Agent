@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::{GenerateOptions, RunnerConfig, initialize_runner_parts};
+use super::{GenerateOptions, RunnerConfig, check_embedding_input, initialize_runner_parts};
 use crate::error::LocalModelError;
 use crate::progress::{ProgressCallbackFn, ProgressEvent};
 
@@ -137,4 +137,18 @@ fn initialize_runner_parts_stops_after_backend_init_failure() {
         *messages.lock().unwrap_or_else(PoisonError::into_inner),
         vec!["initializing llama backend".to_string()]
     );
+}
+
+#[test]
+fn embedding_input_within_limit_is_accepted() {
+    assert!(check_embedding_input(2048, 2048).is_ok());
+}
+
+#[test]
+fn embedding_input_over_limit_is_an_embedding_error() {
+    let error = check_embedding_input(2049, 2048).unwrap_err();
+
+    assert!(matches!(error, LocalModelError::Embedding { .. }));
+    assert!(error.to_string().contains("2049"));
+    assert!(error.to_string().contains("2048"));
 }
