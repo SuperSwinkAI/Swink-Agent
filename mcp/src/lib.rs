@@ -50,6 +50,7 @@ pub(crate) fn ensure_default_crypto_provider() {
 mod config;
 mod connection;
 mod convert;
+mod elicitation;
 mod error;
 pub mod event;
 mod manager;
@@ -61,6 +62,10 @@ pub use config::{
     SseBearerAuth, ToolFilter,
 };
 pub use connection::{McpConnection, McpConnectionStatus, McpServiceHandle};
+pub use elicitation::{
+    McpElicitation, McpElicitationFuture, McpElicitationHandler, McpElicitationResponse,
+    McpInputRequired,
+};
 pub use error::McpError;
 pub use manager::McpManager;
 pub use tool::McpTool;

@@ -27,6 +27,12 @@ pub use tool_info::McpToolInfo;
 
 // Connection types (for introspection; consumers rarely need these directly)
 pub use connection::{McpConnection, McpConnectionStatus, McpServiceHandle};
+
+// Host-answered form elicitation (#1487)
+pub use elicitation::{
+    McpElicitation, McpElicitationFuture, McpElicitationHandler, McpElicitationResponse,
+    McpInputRequired,
+};
 ```
 
 ## rmcp Insulation
@@ -42,7 +48,8 @@ version bump cannot force a semver-major bump on `swink-agent-mcp`:
 - Conversions between `rmcp` and owned types are `pub(crate)`
   (`McpToolInfo::from_rmcp`, the internal `convert` module).
 
-The single deliberate exception is `McpServiceHandle::from_rmcp(RunningService<RoleClient, ClientInfo>)`,
+The single deliberate exception is `McpServiceHandle::from_rmcp<S>(RunningService<RoleClient, S>)`
+(any `rmcp` client handler since #1487),
 which wraps an externally managed `rmcp` service for
 `McpConnection::from_service` (in-process test servers and externally managed
 transports are `rmcp` services by construction — there is no owned
@@ -64,6 +71,7 @@ pub struct McpServerConfig {
     pub requires_approval: bool,  // default: true
     pub connect_timeout_ms: Option<u64>,     // default: Some(5_000)
     pub discovery_timeout_ms: Option<u64>,   // default: Some(5_000)
+    // private, serde-skipped: set with with_elicitation_handler(Arc<dyn McpElicitationHandler>)
 }
 ```
 
@@ -202,8 +210,67 @@ pub enum McpError {
         context: &'static str,
         source: Box<dyn std::error::Error + Send + Sync>,
     },
+    /// The server returned `input_required` and no handler could answer it.
+    InputRequired { server: String, tool: String, input: McpInputRequired },
+}
+
+impl McpError {
+    /// Status of a 429 / 5xx Streamable HTTP response behind the error.
+    pub fn http_status(&self) -> Option<u16>;
+    /// Raw `Retry-After` header of that response.
+    pub fn retry_after(&self) -> Option<&str>;
+    /// JSON-RPC error code of the server's refusal (e.g. -32021).
+    pub fn json_rpc_code(&self) -> Option<i32>;
 }
 ```
+
+## Elicitation API (#1487)
+
+```rust
+pub struct McpElicitation {          // #[non_exhaustive]
+    pub server: String,
+    pub tool: Option<String>,        // Some for input_required, None for elicitation/create
+    pub message: String,
+    pub requested_schema: serde_json::Value,
+}
+
+pub enum McpElicitationResponse { Accept(serde_json::Value), Decline, Cancel }  // #[non_exhaustive]
+
+pub type McpElicitationFuture<'a> =
+    Pin<Box<dyn Future<Output = McpElicitationResponse> + Send + 'a>>;
+
+pub trait McpElicitationHandler: Send + Sync {
+    fn elicit(&self, request: McpElicitation) -> McpElicitationFuture<'_>;
+}
+
+pub struct McpInputRequired {        // #[non_exhaustive]
+    pub request_state: Option<String>,
+    pub elicitations: BTreeMap<String, McpElicitation>,
+}
+
+impl McpServerConfig {
+    pub fn with_elicitation_handler(self, handler: Arc<dyn McpElicitationHandler>) -> Self;
+}
+
+impl McpConnection {
+    pub async fn call_tool_with_input(
+        &self,
+        tool_name: &str,
+        arguments: Value,
+        request_state: Option<String>,
+        responses: BTreeMap<String, McpElicitationResponse>,
+    ) -> Result<AgentToolResult, McpError>;
+}
+```
+
+`McpConnection::call_tool` puts a result's `structuredContent` in
+`AgentToolResult::details` as `{"structured_content": <value>}` (otherwise
+`Value::Null`); the content blocks are unchanged.
+
+With a handler registered, `connect*` uses rmcp's `Auto` lifecycle
+(`server/discover` for `2026-07-28`, legacy `initialize` fallback). The typed
+error surfaces exist on `McpConnection::call_tool*`; `McpTool::execute` still
+renders errors as text for the model.
 
 ## AgentEvent Additions (in core crate)
 

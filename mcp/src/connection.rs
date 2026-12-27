@@ -5,14 +5,15 @@
 //! awaits the service lifecycle and emits a disconnect event when the
 //! underlying service stops running.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use futures::future::BoxFuture;
 use futures::stream::BoxStream;
 use reqwest::header::{HeaderName, HeaderValue};
-use rmcp::model::{CallToolRequestParams, ClientConfig, Implementation};
-use rmcp::service::{Peer, QuitReason, RoleClient, RunningService, ServiceExt};
+use rmcp::model::{CallToolRequestParams, CallToolResponse, ClientConfig, Implementation};
+use rmcp::service::{Peer, QuitReason, RoleClient, RunningService, Service};
 use rmcp::transport::TokioChildProcess;
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClient, StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
@@ -30,15 +31,23 @@ use tracing::{info, warn};
 
 use crate::config::{McpServerConfig, McpTransport, SseBearerAuth};
 use crate::convert;
+use crate::elicitation::{
+    McpElicitationHandler, McpElicitationResponse, SwinkClient, elicit_result, input_required,
+};
 use crate::error::McpError;
 use crate::tool_info::McpToolInfo;
+
+const MAX_INPUT_ROUNDS: usize = rmcp::model::DEFAULT_MRTR_MAX_ROUNDS;
+
+type ServiceWaiting = BoxFuture<'static, Result<QuitReason, tokio::task::JoinError>>;
 
 /// Opaque handle around a pre-established MCP client service.
 ///
 /// Wraps an `rmcp` `RunningService` so [`McpConnection::from_service`] and the
 /// rest of the crate's public API stay free of `rmcp` types.
 pub struct McpServiceHandle {
-    inner: RunningService<RoleClient, ClientConfig>,
+    peer: Peer<RoleClient>,
+    waiting: Mutex<ServiceWaiting>,
 }
 
 impl McpServiceHandle {
@@ -51,14 +60,16 @@ impl McpServiceHandle {
     /// from. This one signature may change with `rmcp` major version bumps
     /// without a swink-agent-mcp major bump; every other public signature in
     /// this crate uses owned types and is insulated.
+    ///
+    /// Any client handler type is accepted, so a host can serve its own
+    /// `rmcp::ClientHandler` (for example one that declares elicitation and
+    /// a `2026-07-28` lifecycle) and still use this crate's tool wrappers.
     #[must_use]
-    pub fn from_rmcp(service: RunningService<RoleClient, ClientConfig>) -> Self {
-        Self { inner: service }
-    }
-
-    /// Unwrap back into the underlying `rmcp` service.
-    pub(crate) fn into_inner(self) -> RunningService<RoleClient, ClientConfig> {
-        self.inner
+    pub fn from_rmcp<S: Service<RoleClient>>(service: RunningService<RoleClient, S>) -> Self {
+        Self {
+            peer: service.peer().clone(),
+            waiting: Mutex::new(Box::pin(service.waiting())),
+        }
     }
 }
 
@@ -85,7 +96,7 @@ struct McpConnectionState {
 }
 
 #[derive(Debug, thiserror::Error)]
-enum SseBearerResolutionError {
+pub(crate) enum SseBearerResolutionError {
     #[error("credential resolution timed out for {key}")]
     Timeout { key: String },
     #[error(transparent)]
@@ -101,7 +112,7 @@ enum SseBearerResolutionError {
 }
 
 #[derive(Debug, thiserror::Error)]
-enum ResolverBackedSseHttpClientError {
+pub(crate) enum ResolverBackedSseHttpClientError {
     #[error(transparent)]
     Credential(#[from] SseBearerResolutionError),
     #[error(transparent)]
@@ -317,8 +328,8 @@ impl McpConnection {
         service: McpServiceHandle,
         event_tx: Option<UnboundedSender<AgentEvent>>,
     ) -> Result<Self, McpError> {
-        let service = service.into_inner();
-        let peer = service.peer().clone();
+        let McpServiceHandle { peer, waiting } = service;
+        let waiting = waiting.into_inner().unwrap_or_else(PoisonError::into_inner);
 
         let discovered_tools = discover_tools(&config, &peer).await?;
 
@@ -334,7 +345,7 @@ impl McpConnection {
             monitor: None,
         }));
         let monitor = spawn_monitor(
-            service,
+            waiting,
             Arc::clone(&state),
             config.name.clone(),
             event_tx.clone(),
@@ -398,8 +409,8 @@ impl McpConnection {
         };
 
         let peer = service.peer().clone();
+        let waiting: ServiceWaiting = Box::pin(service.waiting());
 
-        // Discover tools from the server.
         let discovered_tools = discover_tools(&config, &peer).await?;
 
         info!(
@@ -414,7 +425,7 @@ impl McpConnection {
             monitor: None,
         }));
         let monitor = spawn_monitor(
-            service,
+            waiting,
             Arc::clone(&state),
             config.name.clone(),
             event_tx.clone(),
@@ -442,7 +453,8 @@ impl McpConnection {
         args: &[String],
         env: &std::collections::HashMap<String, String>,
         server_name: &str,
-    ) -> Result<RunningService<RoleClient, ClientConfig>, McpError> {
+        handler: Option<Arc<dyn McpElicitationHandler>>,
+    ) -> Result<RunningService<RoleClient, SwinkClient>, McpError> {
         let cmd = build_stdio_command(command, args, env);
 
         let transport = TokioChildProcess::new(cmd).map_err(|e| McpError::SpawnFailed {
@@ -450,17 +462,14 @@ impl McpConnection {
             source: e,
         })?;
 
-        let client_info = client_info();
-
-        let service =
-            client_info
-                .serve(transport)
-                .await
-                .map_err(|source| McpError::ProtocolError {
-                    server: server_name.to_string(),
-                    context: "connection handshake",
-                    source: Box::new(source),
-                })?;
+        let service = SwinkClient::new(client_info(), server_name, handler)
+            .serve_client(transport)
+            .await
+            .map_err(|source| McpError::ProtocolError {
+                server: server_name.to_string(),
+                context: "connection handshake",
+                source: Box::new(source),
+            })?;
 
         Ok(service)
     }
@@ -471,7 +480,8 @@ impl McpConnection {
         bearer_token: Option<&str>,
         headers: &HashMap<String, String>,
         server_name: &str,
-    ) -> Result<RunningService<RoleClient, ClientConfig>, McpError> {
+        handler: Option<Arc<dyn McpElicitationHandler>>,
+    ) -> Result<RunningService<RoleClient, SwinkClient>, McpError> {
         crate::ensure_default_crypto_provider();
         let mut config = StreamableHttpClientTransportConfig::with_uri(url);
         if let Some(token) = bearer_token {
@@ -483,8 +493,8 @@ impl McpConnection {
 
         let transport = StreamableHttpClientTransport::from_config(config);
 
-        client_info()
-            .serve(transport)
+        SwinkClient::new(client_info(), server_name, handler)
+            .serve_client(transport)
             .await
             .map_err(|source| McpError::ProtocolError {
                 server: server_name.to_string(),
@@ -496,10 +506,11 @@ impl McpConnection {
     async fn connect_transport(
         config: &McpServerConfig,
         credential_resolver: Option<Arc<dyn CredentialResolver>>,
-    ) -> Result<RunningService<RoleClient, ClientConfig>, McpError> {
+    ) -> Result<RunningService<RoleClient, SwinkClient>, McpError> {
+        let handler = config.elicitation_handler();
         match &config.transport {
             McpTransport::Stdio { command, args, env } => {
-                Self::connect_stdio(command, args, env, &config.name).await
+                Self::connect_stdio(command, args, env, &config.name, handler).await
             }
             McpTransport::StreamableHttp {
                 url,
@@ -531,11 +542,19 @@ impl McpConnection {
                             credential_resolver,
                             headers,
                             &config.name,
+                            handler,
                         )
                         .await
                     }
                     None => {
-                        Self::connect_sse(url, bearer_token.as_deref(), headers, &config.name).await
+                        Self::connect_sse(
+                            url,
+                            bearer_token.as_deref(),
+                            headers,
+                            &config.name,
+                            handler,
+                        )
+                        .await
                     }
                 }
             }
@@ -551,7 +570,8 @@ impl McpConnection {
         credential_resolver: Arc<dyn CredentialResolver>,
         headers: &HashMap<String, String>,
         server_name: &str,
-    ) -> Result<RunningService<RoleClient, ClientConfig>, McpError> {
+        handler: Option<Arc<dyn McpElicitationHandler>>,
+    ) -> Result<RunningService<RoleClient, SwinkClient>, McpError> {
         resolve_sse_bearer_secret(bearer_auth, credential_resolver.as_ref())
             .await
             .map_err(|error| sse_bearer_resolution_error(error, server_name))?;
@@ -566,8 +586,8 @@ impl McpConnection {
             config,
         );
 
-        client_info()
-            .serve(transport)
+        SwinkClient::new(client_info(), server_name, handler)
+            .serve_client(transport)
             .await
             .map_err(|source| McpError::ProtocolError {
                 server: server_name.to_string(),
@@ -579,7 +599,14 @@ impl McpConnection {
     /// Call a tool on the connected MCP server.
     ///
     /// The raw MCP result is converted into an owned [`AgentToolResult`];
-    /// unsupported content types degrade to descriptive text blocks.
+    /// unsupported content types degrade to descriptive text blocks and
+    /// `structuredContent` is kept as `details.structured_content` (see
+    /// [`AgentToolResult::details`]).
+    ///
+    /// An `input_required` result is answered through the server's
+    /// elicitation handler and the call is resent. Without a handler, or
+    /// when it asks for input other than form elicitation, the call fails
+    /// with [`McpError::InputRequired`].
     ///
     /// Returns an error if the connection is disconnected.
     pub async fn call_tool(
@@ -587,23 +614,31 @@ impl McpConnection {
         tool_name: &str,
         arguments: Value,
     ) -> Result<AgentToolResult, McpError> {
+        self.call_tool_with_input(tool_name, arguments, None, BTreeMap::new())
+            .await
+    }
+
+    /// Resend a tool call that ended in [`McpError::InputRequired`], with the
+    /// returned `request_state` and an answer for each elicitation key.
+    ///
+    /// `tool_name` and `arguments` must match the original call.
+    pub async fn call_tool_with_input(
+        &self,
+        tool_name: &str,
+        arguments: Value,
+        request_state: Option<String>,
+        responses: BTreeMap<String, McpElicitationResponse>,
+    ) -> Result<AgentToolResult, McpError> {
         let peer = {
             let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             if state.status == McpConnectionStatus::Disconnected {
-                return Err(McpError::ToolCallFailed {
-                    server: self.config.name.clone(),
-                    tool: tool_name.to_string(),
-                    reason: "server is disconnected".to_string(),
-                    source: None,
-                });
+                return Err(self.tool_call_failed(tool_name, "server is disconnected", None));
             }
 
-            state.peer.clone().ok_or_else(|| McpError::ToolCallFailed {
-                server: self.config.name.clone(),
-                tool: tool_name.to_string(),
-                reason: "no active session".to_string(),
-                source: None,
-            })?
+            state
+                .peer
+                .clone()
+                .ok_or_else(|| self.tool_call_failed(tool_name, "no active session", None))?
         };
 
         let json_args = match arguments {
@@ -623,16 +658,65 @@ impl McpConnection {
 
         let mut params = CallToolRequestParams::new(tool_name.to_string());
         params.arguments = json_args;
+        params.request_state = request_state;
+        params.input_responses = input_responses(responses);
 
-        peer.call_tool(params)
-            .await
-            .map(|result| convert::call_result_to_agent_result(&result))
-            .map_err(|source| McpError::ToolCallFailed {
-                server: self.config.name.clone(),
-                tool: tool_name.to_string(),
-                reason: source.to_string(),
-                source: Some(Box::new(source)),
-            })
+        let handler = self.config.elicitation_handler();
+        for _ in 0..MAX_INPUT_ROUNDS {
+            let response = peer
+                .call_tool_once(params.clone())
+                .await
+                .map_err(|source| {
+                    self.tool_call_failed(tool_name, &source.to_string(), Some(Box::new(source)))
+                })?;
+            let result = match response {
+                CallToolResponse::Complete(result) => result,
+                CallToolResponse::InputRequired(result) => {
+                    let (input, answerable) = input_required(&self.config.name, tool_name, result);
+                    let Some(handler) = handler.as_ref().filter(|_| answerable) else {
+                        return Err(McpError::InputRequired {
+                            server: self.config.name.clone(),
+                            tool: tool_name.to_string(),
+                            input,
+                        });
+                    };
+                    let mut answers = BTreeMap::new();
+                    for (key, elicitation) in input.elicitations {
+                        answers.insert(key, handler.elicit(elicitation).await);
+                    }
+                    params.request_state = input.request_state;
+                    params.input_responses = input_responses(answers);
+                    continue;
+                }
+                _ => {
+                    return Err(self.tool_call_failed(
+                        tool_name,
+                        "server returned an unsupported tool call result",
+                        None,
+                    ));
+                }
+            };
+            return Ok(convert::call_result_to_agent_result(&result));
+        }
+        Err(self.tool_call_failed(
+            tool_name,
+            &format!("input_required did not complete within {MAX_INPUT_ROUNDS} rounds"),
+            None,
+        ))
+    }
+
+    fn tool_call_failed(
+        &self,
+        tool_name: &str,
+        reason: &str,
+        source: Option<Box<dyn std::error::Error + Send + Sync>>,
+    ) -> McpError {
+        McpError::ToolCallFailed {
+            server: self.config.name.clone(),
+            tool: tool_name.to_string(),
+            reason: reason.to_string(),
+            source,
+        }
     }
 
     /// Shut down the connection gracefully.
@@ -798,6 +882,7 @@ fn map_reqwest_streamable_http_error(
             StreamableHttpError::ReservedHeaderConflict(header)
         }
         StreamableHttpError::SessionExpired => StreamableHttpError::SessionExpired,
+        StreamableHttpError::HttpStatus(error) => StreamableHttpError::HttpStatus(error),
         other => StreamableHttpError::UnexpectedServerResponse(
             format!("unexpected streamable HTTP error: {other:?}").into(),
         ),
@@ -881,6 +966,20 @@ pub fn emit_event(
     }
 }
 
+fn input_responses(
+    responses: BTreeMap<String, McpElicitationResponse>,
+) -> Option<rmcp::model::InputResponses> {
+    (!responses.is_empty()).then(|| {
+        responses
+            .into_iter()
+            .map(|(key, response)| {
+                let value = serde_json::to_value(elicit_result(response)).unwrap_or(Value::Null);
+                (key, value)
+            })
+            .collect()
+    })
+}
+
 /// Build the `ClientConfig` used for MCP handshakes.
 fn client_info() -> ClientConfig {
     let mut info = ClientConfig::default();
@@ -896,13 +995,13 @@ fn client_info() -> ClientConfig {
 /// (`QuitReason::Cancelled`) and join errors are silently ignored since they
 /// are initiated by the caller via `shutdown()`.
 fn spawn_monitor(
-    service: RunningService<RoleClient, ClientConfig>,
+    waiting: ServiceWaiting,
     state: Arc<Mutex<McpConnectionState>>,
     server_name: String,
     event_tx: Option<UnboundedSender<AgentEvent>>,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
-        if let Ok(QuitReason::Closed | QuitReason::JoinError(_)) = service.waiting().await {
+        if let Ok(QuitReason::Closed | QuitReason::JoinError(_)) = waiting.await {
             let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
             state.status = McpConnectionStatus::Disconnected;
             state.peer = None;

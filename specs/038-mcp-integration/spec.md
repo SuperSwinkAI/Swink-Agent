@@ -13,6 +13,19 @@
 - Q: How should the agent authenticate to remote SSE MCP servers? → A: Optional bearer token (API key or OAuth2 token) plus optional additional HTTP headers per SSE connection, with bearer-token support integrated with the credential resolver (spec 035).
 - Q: Can consumers pass environment variables and working directory to MCP subprocess? → A: Command, arguments, and optional environment variable overrides — no working directory config.
 
+### Session 2026-12-27
+
+Issue #1487 (Google Workspace MCP servers need form elicitation). Requirements taken from the issue and the SuperSwink-Core comment on it.
+
+- Q: Where does a host register the elicitation answerer? → A: Per server, `McpServerConfig::with_elicitation_handler(Arc<dyn McpElicitationHandler>)`, so `connect`, `connect_with_resolver`, `from_service` and `McpManager` all pick it up without new constructors. The handler is not serialized.
+- Q: Which elicitation paths are answered? → A: Both. A server-to-client `elicitation/create` request goes through the client handler the crate now serves; an `input_required` result to `tools/call` (protocol `2026-07-28`) is answered inside `McpConnection::call_tool`, which resends the call with `requestState` and `inputResponses`. Only form mode is answered; URL mode is declined and is not declared.
+- Q: What happens without a handler? → A: No elicitation capability is declared, `elicitation/create` is declined as before, and an `input_required` result fails the call with the typed `McpError::InputRequired` (request state plus the form elicitations) instead of an opaque "unexpected response" error. The host can answer later and resend with `McpConnection::call_tool_with_input`.
+- Q: Which protocol lifecycle does a connection with a handler use? → A: `input_required` only reaches a client that negotiated `2026-07-28`, so `connect*` with a handler starts with `server/discover` (rmcp `ClientLifecycleMode::Auto`) and falls back to the legacy `initialize` handshake when the server is legacy. Without a handler the handshake is unchanged. A server that never answers `server/discover` costs rmcp's 10 s probe, longer than the default 5 s connect timeout.
+- Q: Is a decline turned into a library error? → A: No. This departs from the issue's wording on purpose: decline and cancel are sent back to the server, as the MCP specification requires, and the server's answer is returned. The library never answers on its own. A server-side refusal (for example `-32021`, missing client capability) is distinguishable through `McpError::json_rpc_code()`.
+- Q: Timeout and cancellation for a slow answer? → A: The handler future has no call timeout. Dropping the tool call (the agent cancellation token) drops the pending handler future. An `input_required` loop stops after rmcp's `DEFAULT_MRTR_MAX_ROUNDS` (10) rounds.
+- Q: How do `structuredContent` and `Retry-After` reach the caller? → A: `structuredContent` is kept as `AgentToolResult::details["structured_content"]`, nested so a server cannot forge other `details` keys the agent loop reads (such as `artifact_saved`); the content blocks are unchanged. `McpError::http_status()` and `McpError::retry_after()` read rmcp's HTTP status metadata from the error chain, for both the plain and the resolver-backed HTTP clients.
+- Q: Can a host serve its own `rmcp` client (for example with a `2026-07-28` discover lifecycle)? → A: Yes. `McpServiceHandle::from_rmcp` accepts a service with any client handler type.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Agent Discovers and Uses Tools from an MCP Server (Priority: P1)
@@ -142,6 +155,13 @@ A library consumer configures an MCP server that runs as a subprocess (stdio tra
 - **FR-016**: System MUST emit events through the existing agent event system for MCP lifecycle operations: server connect, server disconnect, tool discovery completed, tool call forwarded, and tool call completed.
 - **FR-017**: System MUST support optional bearer token authentication and optional additional HTTP headers for SSE transport connections, integrated with the credential resolver (spec 035) for bearer-token resolution.
 - **FR-018**: System MUST support optional environment variable overrides when spawning MCP server subprocesses (stdio transport).
+- **FR-019**: System MUST declare the form elicitation client capability if and only if the host registered an elicitation handler for the server.
+- **FR-020**: System MUST pass each form elicitation (server, tool when known, message, requested schema) to the host's handler and return its accept, decline or cancel answer to the server, for both `elicitation/create` requests and `input_required` tool results, resending the tool call with the server's `requestState` and the answers.
+- **FR-021**: System MUST NOT answer an elicitation on its own; without a handler, `elicitation/create` is declined and an `input_required` result reaches the caller as typed data that can be answered later and resent.
+- **FR-022**: System MUST NOT apply a call timeout to a pending elicitation answer, and MUST abandon it when the tool call is cancelled.
+- **FR-023**: System MUST expose a tool result's `structuredContent` to the caller without changing its content blocks.
+- **FR-024**: System MUST expose the HTTP status and `Retry-After` value of a rate-limited or failed Streamable HTTP request as typed data on the error.
+- **FR-025**: System MUST expose the JSON-RPC error code of a server's refusal as typed data on the error.
 
 ### Key Entities
 

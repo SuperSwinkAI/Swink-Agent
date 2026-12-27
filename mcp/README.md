@@ -15,6 +15,7 @@ Model Context Protocol (MCP) integration for [`swink-agent`](https://crates.io/c
 - **`tool_prefix`** namespaces discovered tools (e.g. `fs_read_file`) to prevent collisions
 - **`ToolFilter`** opt-in allow-list for which discovered tools are exposed
 - **`requires_approval`** per-server gate — route MCP calls through `ApprovalMode` before execution
+- **Form elicitation** — `with_elicitation_handler` lets the host answer server confirmation prompts (`elicitation/create` and `input_required`); `structuredContent` lands in `details["structured_content"]`; `McpError::retry_after()` and `json_rpc_code()` expose throttling and refusals
 
 ## Quick Start
 

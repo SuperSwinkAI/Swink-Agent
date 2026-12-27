@@ -2,10 +2,13 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use swink_agent::CredentialType;
+
+use crate::elicitation::{ElicitationHandlerSlot, McpElicitationHandler};
 
 /// Default timeout for the initial MCP transport handshake.
 pub const DEFAULT_CONNECT_TIMEOUT_MS: u64 = 5_000;
@@ -181,6 +184,8 @@ pub struct McpServerConfig {
     /// Defaults to [`DEFAULT_DISCOVERY_TIMEOUT_MS`]. Set to `None` to opt out.
     #[serde(default = "default_discovery_timeout_ms")]
     pub discovery_timeout_ms: Option<u64>,
+    #[serde(skip)]
+    elicitation_handler: Option<ElicitationHandlerSlot>,
 }
 
 const fn default_requires_approval() -> bool {
@@ -213,6 +218,7 @@ impl McpServerConfig {
             requires_approval: default_requires_approval(),
             connect_timeout_ms: default_connect_timeout_ms(),
             discovery_timeout_ms: default_discovery_timeout_ms(),
+            elicitation_handler: None,
         }
     }
 
@@ -249,6 +255,24 @@ impl McpServerConfig {
     pub const fn with_discovery_timeout_ms(mut self, discovery_timeout_ms: u64) -> Self {
         self.discovery_timeout_ms = Some(discovery_timeout_ms);
         self
+    }
+
+    /// Answer this server's form elicitations with `handler`.
+    ///
+    /// The client then declares the form elicitation capability. Without a
+    /// handler no capability is declared, server-to-client elicitations are
+    /// declined and `input_required` results reach the caller as
+    /// [`McpError::InputRequired`](crate::McpError::InputRequired).
+    #[must_use]
+    pub fn with_elicitation_handler(mut self, handler: Arc<dyn McpElicitationHandler>) -> Self {
+        self.elicitation_handler = Some(ElicitationHandlerSlot(handler));
+        self
+    }
+
+    pub(crate) fn elicitation_handler(&self) -> Option<Arc<dyn McpElicitationHandler>> {
+        self.elicitation_handler
+            .as_ref()
+            .map(|slot| Arc::clone(&slot.0))
     }
 
     pub(crate) fn connect_timeout(&self) -> Option<Duration> {

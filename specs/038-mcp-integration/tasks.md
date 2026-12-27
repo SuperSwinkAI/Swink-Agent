@@ -183,6 +183,24 @@
 
 ---
 
+## Phase 10: Form Elicitation, input_required, structuredContent, Retry-After (#1487)
+
+**Goal**: A host can answer Google Workspace MCP confirmation prompts (FR-019 to FR-024).
+
+- [x] T050 [P] Write failing tests in mcp/tests/elicitation_test.rs against an in-process rmcp server (Streamable HTTP for `elicitation/create`, duplex with the `2026-07-28` discover lifecycle for `input_required`): capability declared only with a handler; accept, decline and cancel round trips on both paths; no-handler decline unchanged; typed `McpError::InputRequired` and resend with `call_tool_with_input`; `structuredContent` in `details`; 429 `Retry-After` for plain and resolver-backed clients; pending handler cancelled with the tool call
+- [x] T051 Add mcp/src/elicitation.rs: `McpElicitation`, `McpElicitationResponse`, `McpElicitationHandler`, `McpElicitationFuture`, `McpInputRequired`, and the internal `rmcp` client handler that declares the capability and answers `elicitation/create`
+- [x] T052 Add `McpServerConfig::with_elicitation_handler`; serve the internal client handler from every connect path; make `McpServiceHandle::from_rmcp` accept any client handler type
+- [x] T053 Drive `input_required` rounds in `McpConnection::call_tool` / `call_tool_with_input` with `call_tool_once`, capped at `DEFAULT_MRTR_MAX_ROUNDS`
+- [x] T054 Keep `structuredContent` in `AgentToolResult::details` (mcp/src/convert.rs)
+- [x] T055 Add `McpError::InputRequired`, `McpError::http_status`, `McpError::retry_after`; pass rmcp `HttpStatus` errors through the resolver-backed HTTP client instead of turning them into text
+- [x] T056 Update contracts/public-api.md, CHANGELOG.md and mcp/README.md
+- [x] T057 Write failing test: `connect` with a handler against an rmcp HTTP server cannot receive `input_required` (rmcp rejects it below `2026-07-28`); fix by using the `Auto` lifecycle when a handler is registered; legacy fallback covered by a server that refuses `server/discover`
+- [x] T058 Add `McpError::json_rpc_code` with a test tool that refuses with `-32021`; nest `structuredContent` under `details.structured_content`; keep `McpServerConfig` `UnwindSafe`/`RefUnwindSafe` and `McpServiceHandle` `Sync`
+
+**Evidence (2026-12-27)**: `cargo test -p swink-agent-mcp --test integration elicitation` → 10 passed; `cargo test -p swink-agent-mcp` → 10 unit, 71 integration, 1 doc passed. Removing the `HttpStatus` pass-through makes the resolver-backed Retry-After case fail (`http_status()` is `None`). Workspace gate results are recorded in the commit report.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

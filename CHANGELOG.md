@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `mcp`: form elicitation (#1487). `McpServerConfig::with_elicitation_handler()` registers an `McpElicitationHandler`; the client then declares the form elicitation capability, negotiates protocol `2026-07-28` when the server offers it (falling back to `initialize`), and passes both `elicitation/create` requests and `input_required` tool results to the handler, sending its accept, decline or cancel answer back and resending the call. Without a handler the handshake is unchanged, and an `input_required` result fails the call with `McpError::InputRequired`, which `McpConnection::call_tool_with_input()` can answer later.
+- `mcp`: a tool result's `structuredContent` is kept as `AgentToolResult::details["structured_content"]` (#1487).
+- `mcp`: `McpError::http_status()` and `McpError::retry_after()` report the HTTP status and `Retry-After` value of a rate-limited or failed Streamable HTTP request, and `McpError::json_rpc_code()` the JSON-RPC code of a server's refusal (#1487).
+- `mcp`: `McpServiceHandle::from_rmcp` accepts an `rmcp` service with any client handler type, not only `ClientConfig` (#1487).
+
+### Fixed
+- `mcp`: with resolver-backed bearer auth, a 429 or 5xx response no longer loses its status and `Retry-After` value in an error string.
+
 ## [0.17.0] - 2026-12-04
 
 Opt-in thinking replay for Claude, a frozen wire format for messages, and the removal of code with no known users. Minor bump because crates, public API and Cargo features are removed.

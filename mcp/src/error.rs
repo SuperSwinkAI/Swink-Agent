@@ -2,6 +2,11 @@
 
 use std::fmt;
 
+use rmcp::transport::streamable_http_client::{HttpStatusError, StreamableHttpError};
+
+use crate::connection::ResolverBackedSseHttpClientError;
+use crate::elicitation::McpInputRequired;
+
 /// Errors from MCP operations.
 #[non_exhaustive]
 #[derive(Debug)]
@@ -38,6 +43,73 @@ pub enum McpError {
     },
     /// Duplicate server name detected in manager configuration.
     DuplicateServerName { name: String },
+    /// The server needs input before the tool call can finish, and no
+    /// registered elicitation handler could answer it. Answer `input` and
+    /// resend with [`McpConnection::call_tool_with_input`](crate::McpConnection::call_tool_with_input).
+    InputRequired {
+        server: String,
+        tool: String,
+        input: McpInputRequired,
+    },
+}
+
+impl McpError {
+    /// HTTP status of a rate-limited (429) or failed (5xx) Streamable HTTP
+    /// request behind this error.
+    #[must_use]
+    pub fn http_status(&self) -> Option<u16> {
+        self.http_status_error().map(|error| error.status)
+    }
+
+    /// Raw `Retry-After` header of the response behind [`Self::http_status`].
+    #[must_use]
+    pub fn retry_after(&self) -> Option<&str> {
+        self.http_status_error()
+            .and_then(|error| error.retry_after.as_deref())
+    }
+
+    /// JSON-RPC error code the server answered with, for example `-32021`
+    /// when it requires a client capability that was not declared.
+    #[must_use]
+    pub fn json_rpc_code(&self) -> Option<i32> {
+        let mut current = std::error::Error::source(self);
+        while let Some(error) = current {
+            match error.downcast_ref::<rmcp::service::ServiceError>() {
+                Some(rmcp::service::ServiceError::McpError(data)) => return Some(data.code.0),
+                _ => current = error.source(),
+            }
+        }
+        None
+    }
+
+    fn http_status_error(&self) -> Option<&HttpStatusError> {
+        let mut current = std::error::Error::source(self);
+        while let Some(error) = current {
+            let status = error
+                .downcast_ref::<StreamableHttpError<reqwest::Error>>()
+                .and_then(http_status_of)
+                .or_else(|| {
+                    error
+                        .downcast_ref::<StreamableHttpError<ResolverBackedSseHttpClientError>>()
+                        .and_then(http_status_of)
+                })
+                .or_else(|| error.downcast_ref::<HttpStatusError>());
+            if status.is_some() {
+                return status;
+            }
+            current = error.source();
+        }
+        None
+    }
+}
+
+fn http_status_of<E: std::error::Error + Send + Sync + 'static>(
+    error: &StreamableHttpError<E>,
+) -> Option<&HttpStatusError> {
+    match error {
+        StreamableHttpError::HttpStatus(status) => Some(status),
+        _ => None,
+    }
 }
 
 impl fmt::Display for McpError {
@@ -83,6 +155,17 @@ impl fmt::Display for McpError {
                     "protocol error with MCP server '{server}' during {context}: {source}"
                 )
             }
+            Self::InputRequired {
+                server,
+                tool,
+                input,
+            } => {
+                write!(
+                    f,
+                    "tool call '{tool}' on MCP server '{server}' needs input ({} request(s))",
+                    input.elicitations.len()
+                )
+            }
         }
     }
 }
@@ -95,7 +178,9 @@ impl std::error::Error for McpError {
             Self::ConnectionFailed { source, .. } | Self::ToolCallFailed { source, .. } => source
                 .as_deref()
                 .map(|s| s as &(dyn std::error::Error + 'static)),
-            Self::DuplicateServerName { .. } | Self::ToolNameCollision { .. } => None,
+            Self::DuplicateServerName { .. }
+            | Self::ToolNameCollision { .. }
+            | Self::InputRequired { .. } => None,
         }
     }
 }

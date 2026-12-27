@@ -5,6 +5,7 @@
 //! [`McpConnection::call_tool`](crate::McpConnection::call_tool)).
 
 use rmcp::model::{CallToolResult, ContentBlock as McpContentBlock, ResourceContents};
+use serde_json::json;
 use swink_agent::{AgentToolResult, ContentBlock};
 
 /// Convert an `rmcp` content block to a `swink-agent` `ContentBlock`.
@@ -44,18 +45,25 @@ pub fn content_to_block(content: &McpContentBlock) -> ContentBlock {
 }
 
 /// Convert an `rmcp` `CallToolResult` to a `swink-agent` `AgentToolResult`.
+///
+/// `structuredContent`, when present, is kept as `details.structured_content`.
 pub fn call_result_to_agent_result(result: &CallToolResult) -> AgentToolResult {
     let is_error = result.is_error.unwrap_or(false);
     let content: Vec<ContentBlock> = result.content.iter().map(content_to_block).collect();
 
-    if content.is_empty() {
+    let mut converted = if content.is_empty() {
         if is_error {
-            return AgentToolResult::error("MCP tool returned an error with no content");
+            AgentToolResult::error("MCP tool returned an error with no content")
+        } else {
+            AgentToolResult::text("")
         }
-        return AgentToolResult::text("");
+    } else {
+        AgentToolResult::new(content, is_error)
+    };
+    if let Some(structured) = &result.structured_content {
+        converted.details = json!({ "structured_content": structured });
     }
-
-    AgentToolResult::new(content, is_error)
+    converted
 }
 
 #[cfg(test)]
