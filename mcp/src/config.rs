@@ -259,9 +259,13 @@ impl McpServerConfig {
 
     /// Answer this server's form elicitations with `handler`.
     ///
-    /// The client then declares the form elicitation capability. Without a
-    /// handler no capability is declared, server-to-client elicitations are
-    /// declined and `input_required` results reach the caller as
+    /// Connections this crate builds then declare the form elicitation
+    /// capability and negotiate protocol `2026-07-28` when the server offers
+    /// it. With [`McpConnection::from_service`](crate::McpConnection::from_service)
+    /// the host's own service sets capability and lifecycle; the handler
+    /// still answers `input_required` results. Without a handler no
+    /// capability is declared, server-to-client elicitations are declined
+    /// and `input_required` results reach the caller as
     /// [`McpError::InputRequired`](crate::McpError::InputRequired).
     #[must_use]
     pub fn with_elicitation_handler(mut self, handler: Arc<dyn McpElicitationHandler>) -> Self {

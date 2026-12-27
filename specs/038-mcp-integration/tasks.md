@@ -197,7 +197,9 @@
 - [x] T057 Write failing test: `connect` with a handler against an rmcp HTTP server cannot receive `input_required` (rmcp rejects it below `2026-07-28`); fix by using the `Auto` lifecycle when a handler is registered; legacy fallback covered by a server that refuses `server/discover`
 - [x] T058 Add `McpError::json_rpc_code` with a test tool that refuses with `-32021`; nest `structuredContent` under `details.structured_content`; keep `McpServerConfig` `UnwindSafe`/`RefUnwindSafe` and `McpServiceHandle` `Sync`
 
-**Evidence (2026-12-27)**: `cargo test -p swink-agent-mcp --test integration elicitation` → 10 passed; `cargo test -p swink-agent-mcp` → 10 unit, 71 integration, 1 doc passed. Removing the `HttpStatus` pass-through makes the resolver-backed Retry-After case fail (`http_status()` is `None`). Workspace gate results are recorded in the commit report.
+- [x] T059 Test resolver-backed bearer auth with a handler: `input_required` completes, and both `tools/call` POSTs carry `Mcp-Method`, `Mcp-Name` and the resolved bearer
+
+**Evidence (2026-12-27)**: `cargo test -p swink-agent-mcp --test integration elicitation` → 11 passed; `cargo test -p swink-agent-mcp --all-features` → 10 unit, 72 integration, 1 doc passed. Gate recipe bodies of `just validate` run with plain cargo (`just` not installed), local-llm excluded from `--all-features`: all exit 0. Removing the `HttpStatus` pass-through makes the resolver-backed Retry-After case fail (`http_status()` is `None`). Workspace gate results are recorded in the commit report.
 
 ---
 

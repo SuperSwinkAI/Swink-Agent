@@ -230,7 +230,12 @@ enum Gate {
     Open,
     Throttle,
     LegacyOnly,
+    RecordToolCallHeaders,
 }
+
+type RecordedHeaders = (Option<String>, Option<String>, Option<String>);
+
+static TOOL_CALL_HEADERS: Mutex<Vec<RecordedHeaders>> = Mutex::new(Vec::new());
 
 async fn spawn_http<S>(server: S, gate: Gate) -> HttpServer
 where
@@ -249,6 +254,7 @@ where
         Gate::Open => {}
         Gate::Throttle => router = router.layer(from_fn(throttle_tools_call)),
         Gate::LegacyOnly => router = router.layer(from_fn(reject_server_discover)),
+        Gate::RecordToolCallHeaders => router = router.layer(from_fn(record_tool_call_headers)),
     }
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -279,6 +285,30 @@ async fn throttle_tools_call(request: Request, next: Next) -> Response {
             "slow down",
         )
             .into_response();
+    }
+    next.run(Request::from_parts(parts, Body::from(bytes)))
+        .await
+}
+
+async fn record_tool_call_headers(request: Request, next: Next) -> Response {
+    let (parts, body) = request.into_parts();
+    let bytes = to_bytes(body, usize::MAX).await.expect("read request body");
+    if String::from_utf8_lossy(&bytes).contains("\"tools/call\"") {
+        let header = |name: &str| {
+            parts
+                .headers
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+        };
+        TOOL_CALL_HEADERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((
+                header("mcp-method"),
+                header("mcp-name"),
+                header("authorization"),
+            ));
     }
     next.run(Request::from_parts(parts, Body::from(bytes)))
         .await
@@ -692,4 +722,49 @@ async fn server_error_code_is_exposed() {
         None
     );
     conn.shutdown().await;
+}
+
+#[tokio::test]
+async fn resolver_backed_connection_with_handler_answers_input_required() {
+    let server = spawn_http(ElicitServer::new(), Gate::RecordToolCallHeaders).await;
+    let handler =
+        ScriptedHandler::new(McpElicitationResponse::Accept(json!({ "choice": "allow" })));
+    let conn = McpConnection::connect_with_resolver(
+        config(
+            "google",
+            McpTransport::StreamableHttp {
+                url: format!("http://{}/mcp", server.address),
+                bearer_token: None,
+                bearer_auth: Some(SseBearerAuth::new("key", CredentialType::Bearer)),
+                headers: HashMap::new(),
+            },
+        )
+        .with_elicitation_handler(handler.clone()),
+        Some(Arc::new(StaticResolver)),
+        None,
+    )
+    .await
+    .expect("connect with resolver and handler");
+    let result = conn
+        .call_tool("mrtr_confirm", json!({}))
+        .await
+        .expect("input_required call completes");
+    assert_eq!(
+        answer_of(&result),
+        json!({ "action": "accept", "content": { "choice": "allow" } })
+    );
+    assert_eq!(handler.seen().len(), 1);
+
+    let seen = TOOL_CALL_HEADERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    assert_eq!(seen.len(), 2, "first call and the resend: {seen:?}");
+    for (method, name, authorization) in seen {
+        assert_eq!(method.as_deref(), Some("tools/call"));
+        assert_eq!(name.as_deref(), Some("mrtr_confirm"));
+        assert_eq!(authorization.as_deref(), Some("Bearer token"));
+    }
+    conn.shutdown().await;
+    server.stop().await;
 }
