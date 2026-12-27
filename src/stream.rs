@@ -44,9 +44,42 @@ pub enum CacheStrategy {
     /// No caching (default) — no cache markers injected.
     #[default]
     None,
-    /// Adapter determines optimal cache points (e.g., system prompt + tool
-    /// definitions for Anthropic, long context for Google).
+    /// Adapter determines optimal cache points (e.g., tool definitions,
+    /// system prompt and conversation history for Anthropic).
     Auto,
+}
+
+/// How long a provider keeps a cache entry written under
+/// [`CacheStrategy::Auto`].
+///
+/// Adapters that cannot choose a lifetime ignore it.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CacheTtl {
+    /// The provider's default lifetime (5 minutes on Anthropic).
+    #[default]
+    ProviderDefault,
+    /// One hour. On Anthropic, cache writes cost twice the base input price
+    /// instead of 1.25 times.
+    OneHour,
+}
+
+/// Where the loop puts the output of the dynamic system prompt among the
+/// messages sent to the provider.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DynamicPromptPlacement {
+    /// [`AfterHistory`](Self::AfterHistory) when
+    /// [`StreamOptions::cache_strategy`] is [`CacheStrategy::Auto`], otherwise
+    /// [`BeforeHistory`](Self::BeforeHistory).
+    #[default]
+    Auto,
+    /// A user-role message ahead of every history message. A provider
+    /// prefix cache can then hold only the tools and system prompt.
+    BeforeHistory,
+    /// A user-role message after the last history message, outside the
+    /// cached prefix, so the history before it can be read from cache.
+    AfterHistory,
 }
 
 // ─── OnRawPayload ───────────────────────────────────────────────────────────
@@ -584,6 +617,10 @@ pub struct StreamOptions {
     pub transport: StreamTransport,
     /// Provider-agnostic caching configuration.
     pub cache_strategy: CacheStrategy,
+    /// Lifetime of the cache entries written under [`CacheStrategy::Auto`].
+    pub cache_ttl: CacheTtl,
+    /// Where the loop puts the dynamic system prompt among the messages.
+    pub dynamic_prompt_placement: DynamicPromptPlacement,
     /// Optional callback for observing raw SSE data lines before parsing.
     pub on_raw_payload: Option<OnRawPayload>,
     /// Optional callback receiving the provider's rate-limit headers, once
@@ -636,6 +673,33 @@ impl StreamOptions {
         self
     }
 
+    /// Set the lifetime of cache entries written under [`CacheStrategy::Auto`].
+    #[must_use]
+    pub const fn with_cache_ttl(mut self, cache_ttl: CacheTtl) -> Self {
+        self.cache_ttl = cache_ttl;
+        self
+    }
+
+    /// Set where the loop puts the dynamic system prompt among the messages.
+    #[must_use]
+    pub const fn with_dynamic_prompt_placement(
+        mut self,
+        placement: DynamicPromptPlacement,
+    ) -> Self {
+        self.dynamic_prompt_placement = placement;
+        self
+    }
+
+    /// Whether the dynamic system prompt goes after the history.
+    #[must_use]
+    pub const fn dynamic_prompt_after_history(&self) -> bool {
+        match self.dynamic_prompt_placement {
+            DynamicPromptPlacement::AfterHistory => true,
+            DynamicPromptPlacement::BeforeHistory => false,
+            DynamicPromptPlacement::Auto => matches!(self.cache_strategy, CacheStrategy::Auto),
+        }
+    }
+
     /// Set a callback for observing raw SSE data lines before parsing.
     #[must_use]
     pub fn with_on_raw_payload(mut self, on_raw_payload: OnRawPayload) -> Self {
@@ -667,6 +731,8 @@ impl std::fmt::Debug for StreamOptions {
             .field("api_key", &self.api_key)
             .field("transport", &self.transport)
             .field("cache_strategy", &self.cache_strategy)
+            .field("cache_ttl", &self.cache_ttl)
+            .field("dynamic_prompt_placement", &self.dynamic_prompt_placement)
             .field(
                 "on_raw_payload",
                 &self.on_raw_payload.as_ref().map(|_| "<callback>"),

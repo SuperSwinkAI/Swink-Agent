@@ -162,6 +162,8 @@ impl StreamOptionsConfig {
             api_key: None,
             transport: self.transport,
             cache_strategy: crate::stream::CacheStrategy::default(),
+            cache_ttl: crate::stream::CacheTtl::default(),
+            dynamic_prompt_placement: crate::stream::DynamicPromptPlacement::default(),
             on_raw_payload: None,
             on_rate_limit: None,
             serving: self.serving.clone(),

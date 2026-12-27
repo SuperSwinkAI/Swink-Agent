@@ -41,6 +41,8 @@ mod composed;
 #[cfg(feature = "testkit")]
 mod context_compaction;
 #[cfg(feature = "testkit")]
+mod dynamic_prompt_placement;
+#[cfg(feature = "testkit")]
 mod emit;
 mod error;
 #[cfg(feature = "testkit")]

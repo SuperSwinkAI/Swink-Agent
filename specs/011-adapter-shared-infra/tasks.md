@@ -341,3 +341,14 @@ Task T025: "Re-exports in lib.rs"
 - [x] `SecretString` in `src/secret.rs`, used by `StreamOptions.api_key` and every adapter's stored key. Evidence: `src/secret_tests.rs`.
 - [x] Authentication headers are sensitive. Evidence: `authorization_header_is_sensitive`, `sigv4_signs_request_with_expected_headers`.
 - [x] Authentication errors leave out the provider's response body. Evidence: `error_event_401_is_auth`, `oai_body_invalid_api_key_is_auth`, `a_stream_auth_error_leaves_out_the_provider_message`, `access_denied_error_leaves_out_the_payload`, `entra_id_token_endpoint_auth_failure_is_terminal`.
+
+## Conversation history caching (#1492, FR-015 to FR-018)
+
+- [x] Request body built by `build_request` in `adapters/src/anthropic.rs`, so tests cover the real path. Evidence: `adapters/src/anthropic_tests.rs`.
+- [x] History breakpoint on the last cacheable block, three breakpoints in all. Evidence: `caching_marks_tools_system_and_the_last_history_block`, `the_history_breakpoint_skips_empty_text`.
+- [x] Volatile tail after the breakpoint, in the same user turn. Evidence: `the_dynamic_prompt_follows_the_breakpoint_in_the_last_user_turn`, `a_dynamic_prompt_after_an_assistant_turn_is_its_own_user_message`.
+- [x] `CacheTtl::OneHour` on every breakpoint, none without caching. Evidence: `the_one_hour_ttl_applies_to_every_breakpoint`, `the_ttl_is_ignored_without_caching`.
+- [x] One-hour writes in `Usage::extra` and priced at twice the input rate. Evidence: `one_hour_cache_writes_are_reported_in_usage_extra`, `one_hour_cache_writes_cost_twice_the_input_price`.
+- [x] Byte-identical prefix over three turns. Evidence: `consecutive_turns_share_a_byte_identical_prefix`.
+- [x] No markers without caching. Evidence: `without_caching_the_request_has_no_markers_and_a_plain_system_prompt`.
+- [ ] Cache hits measured against the live API. Not run: no API key.

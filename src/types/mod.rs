@@ -377,6 +377,10 @@ pub struct Usage {
 }
 
 impl Usage {
+    /// Key in [`extra`](Self::extra) for the part of `cache_write` written
+    /// with a one-hour lifetime, when the provider reports it separately.
+    pub const CACHE_WRITE_ONE_HOUR: &'static str = "cache_write_1h";
+
     /// Merge another `Usage` into this one by summing all fields.
     pub fn merge(&mut self, other: &Self) {
         *self += other.clone();
@@ -658,6 +662,10 @@ pub struct AgentContext {
     pub messages: Vec<AgentMessage>,
     /// The tools available during this turn.
     pub tools: Vec<Arc<dyn crate::tool::AgentTool>>,
+    /// How many trailing `messages` change on every call, such as the
+    /// dynamic system prompt placed after the history. Adapters keep them
+    /// out of the cached prefix. Default 0.
+    pub volatile_tail: usize,
 }
 
 impl AgentContext {
@@ -673,7 +681,15 @@ impl AgentContext {
             system_prompt: system_prompt.into(),
             messages,
             tools,
+            volatile_tail: 0,
         }
+    }
+
+    /// Mark the last `count` messages as changing on every call.
+    #[must_use]
+    pub const fn with_volatile_tail(mut self, count: usize) -> Self {
+        self.volatile_tail = count;
+        self
     }
 
     /// Attempt to clone this context without losing any message.
@@ -698,6 +714,7 @@ impl AgentContext {
             system_prompt: self.system_prompt.clone(),
             messages,
             tools: self.tools.clone(),
+            volatile_tail: self.volatile_tail,
         })
     }
 
@@ -716,6 +733,7 @@ impl AgentContext {
             system_prompt: self.system_prompt.clone(),
             messages: clone_messages_for_send(&self.messages),
             tools: self.tools.clone(),
+            volatile_tail: self.volatile_tail,
         }
     }
 }
@@ -726,6 +744,7 @@ impl fmt::Debug for AgentContext {
             .field("system_prompt", &self.system_prompt)
             .field("messages", &self.messages)
             .field("tools", &format_args!("[{} tool(s)]", self.tools.len()))
+            .field("volatile_tail", &self.volatile_tail)
             .finish()
     }
 }

@@ -168,8 +168,8 @@ pub struct AgentLoopConfig {
 
     /// Optional dynamic system prompt closure (called fresh each turn).
     ///
-    /// Its output is injected as a user-role message after the system prompt
-    /// to avoid invalidating provider-side caches.
+    /// Its output is sent as a user-role message before or after the history,
+    /// as [`StreamOptions::dynamic_prompt_placement`] says.
     pub dynamic_system_prompt: Option<Arc<dyn Fn() -> String + Send + Sync>>,
 
     /// Optional operator-declared cost calculator, consulted before the

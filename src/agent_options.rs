@@ -658,8 +658,9 @@ impl AgentOptions {
 
     /// Set a dynamic system prompt closure (called fresh each turn).
     ///
-    /// Its output is injected as a separate user-role message after the system
-    /// prompt so it does not invalidate provider-side caches.
+    /// Its output is sent as a separate user-role message, never in the system
+    /// prompt. [`StreamOptions::dynamic_prompt_placement`] decides whether it
+    /// goes before or after the history.
     #[must_use]
     pub fn with_dynamic_system_prompt(
         mut self,

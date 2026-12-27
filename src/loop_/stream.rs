@@ -191,6 +191,7 @@ async fn stream_with_retry_single(
                 .map(|m| AgentMessage::Llm(m.clone()))
                 .collect(),
             tools: agent_context.tools.clone(),
+            volatile_tail: agent_context.volatile_tail,
         };
         let mut stream_options = config.stream_options.clone();
         stream_options.api_key = api_key.clone();

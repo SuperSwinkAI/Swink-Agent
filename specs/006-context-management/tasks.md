@@ -328,3 +328,8 @@ Task T032: Re-exports in src/lib.rs
 - **Developer A**: US5 (Context Caching + pipeline integration) then US6 (Static/Dynamic Split) — sequential dependency
 - **Developer B**: US7 (Overflow Predicate) then Phase 9b (Cache-Miss Retry, after US5 merges) — independent until 9b
 - Both merge → Phase 10 Polish
+
+## Dynamic prompt placement (#1492, FR-014a)
+
+- [x] `DynamicPromptPlacement` on `StreamOptions`, read in `build_llm_messages` (`src/loop_/turn.rs`), with `AgentContext::volatile_tail` set for the adapter. Evidence: `tests/suite/dynamic_prompt_placement.rs` (`without_caching_the_dynamic_prompt_stays_ahead_of_the_history`, `with_caching_the_dynamic_prompt_follows_the_history`, `caching_users_can_keep_the_dynamic_prompt_ahead_of_the_history`, `the_dynamic_prompt_can_follow_the_history_without_caching`).
+- [x] Overflow recovery keeps the placement. Evidence: `overflow_recovery_preserves_dynamic_system_prompt` passes unchanged.

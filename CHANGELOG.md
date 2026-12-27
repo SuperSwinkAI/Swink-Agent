@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `adapters` (`anthropic`): with `CacheStrategy::Auto`, a third cache breakpoint on the last history block, so the conversation is read from cache on the next turn and each tool-loop step (#1492).
+- `swink-agent`: `StreamOptions::cache_ttl` and `CacheTtl::OneHour` request Anthropic's 1-hour cache lifetime on every breakpoint. Off by default. One-hour writes are reported in `Usage::extra` under `Usage::CACHE_WRITE_ONE_HOUR` and priced at twice the input rate (#1492).
+- `swink-agent`: `StreamOptions::dynamic_prompt_placement` (`DynamicPromptPlacement`) and `AgentContext::volatile_tail` (#1492).
+
+### Changed
+- `swink-agent`: with `CacheStrategy::Auto`, the dynamic system prompt is sent after the history instead of before it, and the Anthropic adapter appends it to the last user turn after the breakpoint. Set `DynamicPromptPlacement::BeforeHistory` to keep the old position. Without caching nothing changes (#1492).
+
 ## [0.17.0] - 2026-12-04
 
 Opt-in thinking replay for Claude, a frozen wire format for messages, and the removal of code with no known users. Minor bump because crates, public API and Cargo features are removed.

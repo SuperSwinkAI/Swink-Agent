@@ -879,7 +879,22 @@ fn cost_from_preset(preset: &CatalogPreset, usage: &Usage) -> Cost {
     let input = per_m(usage.input, preset.cost_per_million_input);
     let output = per_m(usage.output, preset.cost_per_million_output);
     let cache_read = per_m(usage.cache_read, preset.cost_per_million_cache_read);
-    let cache_write = per_m(usage.cache_write, preset.cost_per_million_cache_write);
+    let one_hour = usage
+        .extra
+        .get(Usage::CACHE_WRITE_ONE_HOUR)
+        .copied()
+        .unwrap_or(0)
+        .min(usage.cache_write);
+    let cache_write = per_m(
+        usage.cache_write - one_hour,
+        preset.cost_per_million_cache_write,
+    ) + per_m(
+        one_hour,
+        preset
+            .cost_per_million_input
+            .map(|rate| rate * 2.0)
+            .or(preset.cost_per_million_cache_write),
+    );
 
     Cost {
         input,

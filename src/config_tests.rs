@@ -152,6 +152,8 @@ fn stream_options_config_omits_api_key() {
         api_key: Some("secret-key".into()),
         transport: StreamTransport::Sse,
         cache_strategy: crate::stream::CacheStrategy::default(),
+        cache_ttl: crate::stream::CacheTtl::default(),
+        dynamic_prompt_placement: crate::stream::DynamicPromptPlacement::default(),
         on_raw_payload: None,
         on_rate_limit: None,
         serving: crate::stream::ServingOptions::default(),

@@ -401,6 +401,17 @@ fn calculate_cost_cache_tokens() {
 }
 
 #[test]
+fn one_hour_cache_writes_cost_twice_the_input_price() {
+    let mut tokens = usage(0, 0, 0, 1_000_000);
+    tokens.extra.insert(
+        crate::types::Usage::CACHE_WRITE_ONE_HOUR.to_string(),
+        400_000,
+    );
+    let cost = calculate_cost("claude-sonnet-4-6", &tokens);
+    assert!((cost.cache_write - 4.65).abs() < 0.001);
+}
+
+#[test]
 fn calculate_cost_no_pricing_data() {
     // Local model has no pricing fields
     let cost = calculate_cost("SmolLM3-3B-Q4_K_M", &usage(1_000_000, 500_000, 0, 0));

@@ -88,6 +88,8 @@ An adapter developer configures a caching strategy that adapters use to inject c
 3. **Given** `CacheStrategy::Auto`, **When** an adapter that doesn't support caching builds a request, **Then** the strategy is silently ignored (graceful degradation).
 4. **Given** `CacheStrategy::Google { ttl }`, **When** the Google adapter builds a request, **Then** a `CachedContent` resource is referenced with the specified TTL.
 5. **Given** a `CacheStrategy`, **When** it is passed through `StreamOptions`, **Then** each adapter's streaming function receives it and applies it at request construction time.
+6. **Given** `CacheStrategy::Auto`, **When** the Anthropic adapter builds a request, **Then** it also puts a breakpoint on the last cacheable block of the history, before any trailing messages the context marks volatile, so the next turn reads the history from cache ([#1492](https://github.com/SuperSwinkAI/Swink-Agent/issues/1492)).
+7. **Given** `CacheStrategy::Auto` and `CacheTtl::OneHour`, **When** the Anthropic adapter builds a request, **Then** every breakpoint carries `ttl: "1h"`, and a one-hour cache write is reported in `Usage::extra` under `Usage::CACHE_WRITE_ONE_HOUR`.
 
 ---
 
@@ -151,6 +153,10 @@ A developer configures an optional callback in `StreamOptions` that fires with e
 - **FR-011**: System MUST provide a `ProxyStreamFn` that relays raw SSE bytes from a provider without parsing them into `AssistantMessageEvent`.
 - **FR-012**: System MUST provide an optional `on_raw_payload: Option<OnRawPayload>` field in `StreamOptions` that receives raw SSE data line strings before event parsing.
 - **FR-013**: The `on_raw_payload` callback MUST NOT block the streaming pipeline. Panics in the callback MUST be caught and the stream MUST continue.
+- **FR-015**: With `CacheStrategy::Auto`, the Anthropic adapter MUST mark the last tool, the system prompt and the last cacheable history block (never a thinking block or empty text, never a volatile trailing message), three breakpoints out of Anthropic's four ([#1492](https://github.com/SuperSwinkAI/Swink-Agent/issues/1492)).
+- **FR-016**: `AgentContext::volatile_tail` MUST name how many trailing messages change on every call. The Anthropic adapter MUST send them after the history breakpoint, appended to the last message when it has the same role.
+- **FR-017**: `StreamOptions::cache_ttl` MUST default to `CacheTtl::ProviderDefault`, which sends `cache_control` without `ttl`. `CacheTtl::OneHour` MUST put `ttl: "1h"` on every breakpoint, so no longer lifetime follows a shorter one. Catalog pricing MUST charge the one-hour writes at twice the input price.
+- **FR-018**: With caching unchanged from one turn to the next, the tools, system prompt and earlier messages of the Anthropic request MUST serialize byte for byte the same, apart from where the history breakpoint sits. With `CacheStrategy::None` the request MUST carry no cache markers.
 - **FR-014**: Adapters MUST hold provider keys in a zeroising secret type (`SecretString`, also the type of `StreamOptions.api_key`), mark every authentication header sensitive, and keep provider response bodies out of authentication error text ([#1440](https://github.com/SuperSwinkAI/Swink-Agent/issues/1440)).
 
 ### Key Entities
@@ -182,6 +188,14 @@ A developer configures an optional callback in `StreamOptions` that fires with e
 - Q: How are connection resets (no HTTP status) classified? → A: Adapter-level reqwest error handling maps them to NetworkError. The status classifier only handles HTTP codes.
 - Q: How does SSE parsing handle events with no data field? → A: Valid SSE; parsed normally as their respective line types.
 - Q: What if a preset references an unsupported provider? → A: Connection factory returns None/error; caller handles it.
+
+### Session 2026-12-27
+
+- Q: Where does the Anthropic history breakpoint go? → A: On the last cacheable block before the volatile tail. A breakpoint on the per-turn block would write a new entry every call and never read one (Anthropic prompt caching docs, "Common mistake: Breakpoint on content that changes every request"). Request-level automatic caching is not used, because it would land on that block.
+- Q: How does the 1-hour TTL meet Anthropic's rule that longer lifetimes come before shorter ones? → A: `CacheTtl::OneHour` puts `ttl: "1h"` on all three breakpoints, so the lifetimes never mix.
+- Q: How are 1-hour writes reported? → A: Anthropic reports `usage.cache_creation.ephemeral_1h_input_tokens`. It goes to `Usage::extra["cache_write_1h"]` as part of `cache_write`. Reads are not split by lifetime.
+- Q: Is the 1-hour TTL tied to an API version or beta header? → A: The prompt caching page names no header, and the 2026-10-21 migration guide lists no caching change, so the adapter keeps `anthropic-version: 2023-06-01`. Unverified against the live API.
+- Q: Issue items 4 and 5 (Google `CacheStrategy::Auto`, OpenAI `prompt_cache_key`, chunked sliding-window drops)? → A: Out of scope for #1492's first change; left open.
 
 ## Assumptions
 

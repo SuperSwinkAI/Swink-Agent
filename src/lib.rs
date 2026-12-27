@@ -129,10 +129,11 @@ pub use schemars::JsonSchema;
 pub use secret::SecretString;
 pub use state::{SessionState, StateDelta};
 pub use stream::{
-    AssistantMessageDelta, AssistantMessageEvent, CacheStrategy, OnRateLimit, OnRawPayload,
-    RateLimitSnapshot, ReasoningEffort, ResponseFormat, ServingOptionSupport, ServingOptions,
-    StreamErrorKind, StreamFn, StreamOptions, StreamTransport, accumulate_message,
-    race_pre_stream_cancellation, sanitize_incomplete_tool_calls, stream_owned,
+    AssistantMessageDelta, AssistantMessageEvent, CacheStrategy, CacheTtl, DynamicPromptPlacement,
+    OnRateLimit, OnRawPayload, RateLimitSnapshot, ReasoningEffort, ResponseFormat,
+    ServingOptionSupport, ServingOptions, StreamErrorKind, StreamFn, StreamOptions,
+    StreamTransport, accumulate_message, race_pre_stream_cancellation,
+    sanitize_incomplete_tool_calls, stream_owned,
 };
 pub use stream_middleware::StreamMiddleware;
 pub use sub_agent::SubAgent;

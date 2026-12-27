@@ -3,83 +3,260 @@
 
 use super::*;
 
-#[test]
-fn cache_strategy_none_no_markers() {
-    let tools = vec![AnthropicToolDef {
-        name: "test".to_string(),
-        description: "desc".to_string(),
-        input_schema: serde_json::json!({}),
-        cache_control: None,
-    }];
+fn user(text: &str) -> AgentMessage {
+    AgentMessage::Llm(LlmMessage::User(swink_agent::UserMessage::new(vec![
+        ContentBlock::Text { text: text.into() },
+    ])))
+}
 
-    let request = AnthropicChatRequest {
-        model: "claude-sonnet-4-6".to_string(),
-        max_tokens: 4096,
-        stream: true,
-        system: Some(Value::String("You are helpful".to_string())),
-        messages: vec![],
-        tools,
-        temperature: None,
-        thinking: None,
-        output_config: None,
-    };
+fn assistant(text: &str) -> AgentMessage {
+    AgentMessage::Llm(LlmMessage::Assistant(swink_agent::AssistantMessage::new(
+        vec![ContentBlock::Text { text: text.into() }],
+        "anthropic",
+        "claude-opus-5-5",
+    )))
+}
 
-    let json = serde_json::to_value(&request).unwrap();
-    // System should be a plain string
-    assert_eq!(json["system"], "You are helpful");
-    // Tools should not have cache_control
-    assert!(json["tools"][0].get("cache_control").is_none());
+fn tool_call(id: &str) -> AgentMessage {
+    AgentMessage::Llm(LlmMessage::Assistant(swink_agent::AssistantMessage::new(
+        vec![ContentBlock::ToolCall {
+            id: id.into(),
+            name: "lookup".into(),
+            arguments: serde_json::json!({}),
+            partial_json: None,
+        }],
+        "anthropic",
+        "claude-opus-5-5",
+    )))
+}
+
+fn tool_result(id: &str) -> AgentMessage {
+    AgentMessage::Llm(LlmMessage::ToolResult(swink_agent::ToolResultMessage::new(
+        id,
+        vec![ContentBlock::Text {
+            text: "found".into(),
+        }],
+    )))
+}
+
+fn request_json(
+    history: Vec<AgentMessage>,
+    dynamic: Option<&str>,
+    options: &StreamOptions,
+) -> Value {
+    let volatile_tail = usize::from(dynamic.is_some());
+    let mut messages = history;
+    messages.extend(dynamic.map(user));
+    let tools: Vec<std::sync::Arc<dyn swink_agent::AgentTool>> = vec![std::sync::Arc::new(
+        swink_agent::testing::MockTool::new("lookup"),
+    )];
+    let context =
+        AgentContext::new("You are helpful", messages, tools).with_volatile_tail(volatile_tail);
+    let anthropic = AnthropicStreamFn::new("https://api.anthropic.com", "key");
+    let model = ModelSpec::new("anthropic", "claude-opus-5-5");
+    serde_json::to_value(build_request(&anthropic, &model, &context, options).0).unwrap()
+}
+
+fn caching() -> StreamOptions {
+    StreamOptions::default().with_cache_strategy(CacheStrategy::Auto)
+}
+
+fn markers(json: &Value) -> Vec<(String, Value)> {
+    fn walk(path: &str, value: &Value, out: &mut Vec<(String, Value)>) {
+        match value {
+            Value::Object(map) => {
+                for (key, child) in map {
+                    if key == "cache_control" {
+                        out.push((path.to_string(), child.clone()));
+                    } else {
+                        walk(&format!("{path}/{key}"), child, out);
+                    }
+                }
+            }
+            Value::Array(items) => {
+                for (index, child) in items.iter().enumerate() {
+                    walk(&format!("{path}/{index}"), child, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk("", json, &mut out);
+    out
+}
+
+fn marker_paths(json: &Value) -> Vec<String> {
+    markers(json).into_iter().map(|(path, _)| path).collect()
+}
+
+fn strip_markers(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.remove("cache_control");
+            map.values_mut().for_each(strip_markers);
+        }
+        Value::Array(items) => items.iter_mut().for_each(strip_markers),
+        _ => {}
+    }
 }
 
 #[test]
-fn cache_strategy_auto_anthropic_markers() {
-    // Simulate what send_request does with CacheStrategy::Auto
-    let system_text = Some("You are helpful".to_string());
-    let mut tools = vec![AnthropicToolDef {
-        name: "test".to_string(),
-        description: "desc".to_string(),
-        input_schema: serde_json::json!({}),
-        cache_control: None,
-    }];
+fn without_caching_the_request_has_no_markers_and_a_plain_system_prompt() {
+    let json = request_json(
+        vec![user("hello"), tool_call("t1"), tool_result("t1")],
+        None,
+        &StreamOptions::default(),
+    );
+    assert!(markers(&json).is_empty());
+    assert_eq!(json["system"], "You are helpful");
+    assert_eq!(json["messages"].as_array().unwrap().len(), 3);
+}
 
-    // Apply caching (mirroring send_request logic)
-    if let Some(last) = tools.last_mut() {
-        last.cache_control = Some(CacheControl {
-            r#type: "ephemeral",
-        });
+#[test]
+fn caching_marks_tools_system_and_the_last_history_block() {
+    let json = request_json(
+        vec![user("hello"), assistant("hi"), user("again")],
+        None,
+        &caching(),
+    );
+    assert_eq!(
+        marker_paths(&json),
+        vec!["/messages/2/content/0", "/system/0", "/tools/0"]
+    );
+    for (_, marker) in markers(&json) {
+        assert_eq!(marker, serde_json::json!({"type": "ephemeral"}));
     }
-    let system = system_text.map(|text| {
-        serde_json::to_value(vec![SystemBlock {
-            r#type: "text",
-            text,
-            cache_control: Some(CacheControl {
-                r#type: "ephemeral",
-            }),
-        }])
-        .unwrap()
-    });
+}
 
-    let request = AnthropicChatRequest {
-        model: "claude-sonnet-4-6".to_string(),
-        max_tokens: 4096,
-        stream: true,
-        system,
-        messages: vec![],
-        tools,
-        temperature: None,
-        thinking: None,
-        output_config: None,
-    };
+#[test]
+fn the_history_breakpoint_skips_empty_text() {
+    let json = request_json(vec![user("hello"), user("")], None, &caching());
+    assert_eq!(
+        marker_paths(&json),
+        vec!["/messages/0/content/0", "/system/0", "/tools/0"]
+    );
+}
 
-    let json = serde_json::to_value(&request).unwrap();
-    // System should be an array with cache_control
-    let sys_array = json["system"].as_array().unwrap();
-    assert_eq!(sys_array.len(), 1);
-    assert_eq!(sys_array[0]["type"], "text");
-    assert_eq!(sys_array[0]["text"], "You are helpful");
-    assert_eq!(sys_array[0]["cache_control"]["type"], "ephemeral");
-    // Last tool should have cache_control
-    assert_eq!(json["tools"][0]["cache_control"]["type"], "ephemeral");
+#[test]
+fn the_dynamic_prompt_follows_the_breakpoint_in_the_last_user_turn() {
+    let json = request_json(
+        vec![user("hello"), tool_call("t1"), tool_result("t1")],
+        Some("now"),
+        &caching(),
+    );
+    assert_eq!(json["messages"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        json["messages"][2]["content"],
+        serde_json::json!([
+            {"type": "tool_result", "tool_use_id": "t1", "content": "found",
+             "cache_control": {"type": "ephemeral"}},
+            {"type": "text", "text": "now"}
+        ])
+    );
+    assert_eq!(markers(&json).len(), 3);
+}
+
+#[test]
+fn a_dynamic_prompt_after_an_assistant_turn_is_its_own_user_message() {
+    let json = request_json(
+        vec![user("hello"), assistant("hi")],
+        Some("now"),
+        &caching(),
+    );
+    assert_eq!(json["messages"][2]["role"], "user");
+    assert_eq!(json["messages"][2]["content"][0]["text"], "now");
+    assert_eq!(
+        marker_paths(&json),
+        vec!["/messages/1/content/0", "/system/0", "/tools/0"]
+    );
+}
+
+#[test]
+fn the_one_hour_ttl_applies_to_every_breakpoint() {
+    let json = request_json(
+        vec![user("hello")],
+        Some("now"),
+        &caching().with_cache_ttl(CacheTtl::OneHour),
+    );
+    let found = markers(&json);
+    assert_eq!(found.len(), 3);
+    for (_, marker) in found {
+        assert_eq!(
+            marker,
+            serde_json::json!({"type": "ephemeral", "ttl": "1h"})
+        );
+    }
+}
+
+#[test]
+fn the_ttl_is_ignored_without_caching() {
+    let json = request_json(
+        vec![user("hello")],
+        None,
+        &StreamOptions::default().with_cache_ttl(CacheTtl::OneHour),
+    );
+    assert!(markers(&json).is_empty());
+}
+
+#[test]
+fn consecutive_turns_share_a_byte_identical_prefix() {
+    let turns = [
+        vec![user("u1")],
+        vec![user("u1"), tool_call("t1"), tool_result("t1")],
+        vec![
+            user("u1"),
+            tool_call("t1"),
+            tool_result("t1"),
+            assistant("a1"),
+            user("u2"),
+        ],
+    ];
+    let requests: Vec<Value> = turns
+        .into_iter()
+        .enumerate()
+        .map(|(turn, history)| {
+            request_json(history, Some(format!("clock {turn}").as_str()), &caching())
+        })
+        .collect();
+
+    let breakpoints: Vec<Vec<String>> = requests.iter().map(marker_paths).collect();
+    assert_eq!(
+        breakpoints,
+        vec![
+            vec!["/messages/0/content/0", "/system/0", "/tools/0"],
+            vec!["/messages/2/content/0", "/system/0", "/tools/0"],
+            vec!["/messages/4/content/0", "/system/0", "/tools/0"],
+        ]
+    );
+
+    for pair in requests.windows(2) {
+        let (earlier, later) = (&pair[0], &pair[1]);
+        assert_eq!(
+            serde_json::to_string(&earlier["tools"]).unwrap(),
+            serde_json::to_string(&later["tools"]).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_string(&earlier["system"]).unwrap(),
+            serde_json::to_string(&later["system"]).unwrap()
+        );
+
+        let mut cached = earlier["messages"].clone();
+        let last = cached.as_array_mut().unwrap().last_mut().unwrap();
+        last["content"].as_array_mut().unwrap().retain(|block| {
+            !block["text"]
+                .as_str()
+                .is_some_and(|t| t.starts_with("clock"))
+        });
+        strip_markers(&mut cached);
+        let mut next = later["messages"].clone();
+        strip_markers(&mut next);
+        let cached = cached.as_array().unwrap();
+        assert_eq!(
+            serde_json::to_string(cached).unwrap(),
+            serde_json::to_string(&next.as_array().unwrap()[..cached.len()]).unwrap()
+        );
+    }
 }
 
 #[test]
@@ -372,10 +549,23 @@ fn message_stop_emits_done_with_usage() {
             assert_eq!(usage.output, 50);
             assert_eq!(usage.cache_read, 10);
             assert_eq!(usage.cache_write, 5);
+            assert!(usage.extra.is_empty());
             assert_eq!(usage.total, 165);
         }
         other => panic!("expected Done, got {other:?}"),
     }
+}
+
+#[test]
+fn one_hour_cache_writes_are_reported_in_usage_extra() {
+    let mut state = new_state();
+    process(
+        "message_start",
+        r#"{"message":{"usage":{"input_tokens":10,"cache_read_input_tokens":0,"cache_creation_input_tokens":300,"cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":200}}}}"#,
+        &mut state,
+    );
+    assert_eq!(state.usage.cache_write, 300);
+    assert_eq!(state.usage.extra[Usage::CACHE_WRITE_ONE_HOUR], 200);
 }
 
 #[test]

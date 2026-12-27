@@ -104,6 +104,8 @@ A developer provides both a static system prompt (persona, base instructions —
 2. **Given** only a `static_system_prompt` (no dynamic), **When** context is built, **Then** it behaves identically to the existing `system_prompt` field.
 3. **Given** the dynamic prompt changes between turns, **When** context caching is active, **Then** only the dynamic portion changes — the cached static prefix is not invalidated.
 4. **Given** neither static nor dynamic prompt is set but `system_prompt` is, **When** context is built, **Then** `system_prompt` is treated as static (backward compatible).
+5. **Given** a dynamic prompt and `CacheStrategy::Auto` with the default `DynamicPromptPlacement::Auto`, **When** context is built, **Then** the dynamic prompt is the last message and `AgentContext::volatile_tail` is 1, so the history before it can stay in a provider's prefix cache ([#1492](https://github.com/SuperSwinkAI/Swink-Agent/issues/1492)).
+6. **Given** a dynamic prompt and no caching, or `DynamicPromptPlacement::BeforeHistory`, **When** context is built, **Then** the dynamic prompt is the first message, as before #1492.
 
 ---
 
@@ -155,6 +157,7 @@ A developer wants to check whether the current context would exceed the model's 
 - **FR-012**: When `CacheConfig` is active, the system MUST split context into a cacheable prefix (static system prompt, tool descriptions) and a non-cacheable suffix (dynamic prompt, conversation messages).
 - **FR-013**: The system MUST annotate cacheable messages with `CacheHint::Write` on cache creation/refresh and `CacheHint::Read` on cache reuse, allowing adapters to translate to provider-specific cache control.
 - **FR-014**: System MUST support separate `static_system_prompt` and `dynamic_system_prompt` fields, where the static portion is the primary cache target and the dynamic portion changes per turn without invalidating the cache.
+- **FR-014a**: `StreamOptions::dynamic_prompt_placement` MUST choose where the dynamic prompt goes: `BeforeHistory` (first message), `AfterHistory` (last message, `volatile_tail` 1), or `Auto` (default), which is `AfterHistory` when `cache_strategy` is `Auto` and `BeforeHistory` otherwise ([#1492](https://github.com/SuperSwinkAI/Swink-Agent/issues/1492)).
 - **FR-015**: System MUST provide an `is_context_overflow(messages, model, counter?) -> bool` predicate that estimates whether context exceeds the model's `max_context_window` before sending the request.
 - **FR-016**: The sliding window MUST NOT compact messages within the cached prefix when caching is active.
 - **FR-017**: When no `CacheConfig` is set, caching-related behavior MUST be completely absent — zero overhead, full backward compatibility.
@@ -194,6 +197,12 @@ A developer wants to check whether the current context would exceed the model's 
 - **SC-010**: An agent configured without `CacheConfig` behaves identically to pre-caching behavior — no extra allocations, no extra fields in messages.
 
 ## Clarifications
+
+### Session 2026-12-27
+
+- Q: Does the dynamic prompt at index 0 defeat history caching? → A: Yes. A prefix cache covers tools, system, then messages in order, so a block that changes at the start of `messages` makes every history block after it a miss on every turn. Only the tools and system prompt stay cached.
+- Q: Why after the history, not just before the final user message? → A: In a tool loop the final user message comes before every assistant and tool-result step of the turn, so a changing block there leaves the whole turn uncached. Anthropic's guidance for per-turn values is a text block after the newest user message and its tool results.
+- Q: Why does the default move only when caching is on? → A: Moving it changes what the model reads for users who never asked for caching. `DynamicPromptPlacement::Auto` keeps the old position for them, and `BeforeHistory` keeps it for caching users who want it.
 
 ### Session 2026-03-20
 

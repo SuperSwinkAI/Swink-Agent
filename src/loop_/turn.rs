@@ -279,6 +279,10 @@ pub async fn run_single_turn(
         system_prompt: system_prompt.to_string(),
         messages: Vec::new(),
         tools: effective_tools,
+        volatile_tail: usize::from(
+            dynamic_prompt_injected.is_some()
+                && config.stream_options.dynamic_prompt_after_history(),
+        ),
     };
 
     // Emit BeforeLlmCall
@@ -454,7 +458,11 @@ pub(super) fn build_llm_messages(
         .collect();
 
     if let Some(dynamic_prompt) = dynamic_prompt_injected {
-        llm_messages.insert(0, dynamic_prompt.clone());
+        if config.stream_options.dynamic_prompt_after_history() {
+            llm_messages.push(dynamic_prompt.clone());
+        } else {
+            llm_messages.insert(0, dynamic_prompt.clone());
+        }
     }
 
     llm_messages

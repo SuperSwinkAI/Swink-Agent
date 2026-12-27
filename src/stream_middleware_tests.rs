@@ -61,6 +61,7 @@ fn test_context() -> AgentContext {
         system_prompt: String::new(),
         messages: vec![],
         tools: vec![],
+        volatile_tail: 0,
     }
 }
 
