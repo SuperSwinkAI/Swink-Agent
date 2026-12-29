@@ -8,8 +8,11 @@
 mod common;
 mod config_test;
 mod connection_test;
+mod elicitation_test;
 mod filter_test;
+mod http_failure_test;
 mod lifecycle_test;
 mod manager_test;
 mod policy_test;
+mod stateless_test;
 mod tool_test;

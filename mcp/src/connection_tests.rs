@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::process::Stdio;
 
 use super::build_stdio_command;
+use crate::config::McpProtocol;
 
 #[tokio::test]
 async fn stdio_command_clears_inherited_environment_before_applying_configured_values() {
@@ -59,4 +60,52 @@ fn env_probe_command() -> (String, Vec<String>) {
         "/bin/env".to_string()
     };
     (command, Vec::new())
+}
+
+fn stdio_config() -> crate::McpServerConfig {
+    crate::McpServerConfig::new(
+        "fs",
+        crate::McpTransport::Stdio {
+            command: "mock".into(),
+            args: vec![],
+            env: HashMap::new(),
+        },
+    )
+}
+
+#[test]
+fn client_info_declares_form_elicitation_only_when_enabled() {
+    let plain = super::client_info(&stdio_config());
+    assert!(plain.capabilities.elicitation.is_none());
+    assert_eq!(plain.client_info.name, "swink-agent-mcp");
+    assert_eq!(plain.client_info.version, env!("CARGO_PKG_VERSION"));
+
+    let enabled = super::client_info(
+        &stdio_config()
+            .with_form_elicitation(true)
+            .with_protocol(McpProtocol::Stateless),
+    );
+    let elicitation = enabled.capabilities.elicitation.expect("capability");
+    assert!(elicitation.form.is_some());
+    assert!(elicitation.url.is_none());
+}
+
+#[test]
+fn client_info_never_declares_form_elicitation_where_a_handshake_can_happen() {
+    for protocol in [McpProtocol::Legacy, McpProtocol::Auto] {
+        let info = super::client_info(
+            &stdio_config()
+                .with_form_elicitation(true)
+                .with_protocol(protocol),
+        );
+        assert!(info.capabilities.elicitation.is_none(), "{protocol:?}");
+    }
+}
+
+#[test]
+fn client_info_uses_configured_name_and_version() {
+    let info = super::client_info(&stdio_config().with_client_info("My Agent", "1.2.3"));
+
+    assert_eq!(info.client_info.name, "My Agent");
+    assert_eq!(info.client_info.version, "1.2.3");
 }
