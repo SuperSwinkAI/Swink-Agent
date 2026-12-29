@@ -3,6 +3,7 @@ ignore = [
     # chrono is unmaintained (RUSTSEC-2026-0543); no safe upgrade exists.
     # Tracked for replacement with jiff or time — remove ignore once migrated.
     { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; migration to jiff/time pending" },
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5.x via keyring 4 -> secret-service 5 (Linux keychain); fixed only in zbus 6.9.0, which no stable keyring release uses" },
 ]
 
 [licenses]

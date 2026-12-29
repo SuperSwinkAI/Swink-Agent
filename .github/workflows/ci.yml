@@ -185,7 +185,7 @@ jobs:
 
       # RUSTSEC-2024-0384 — `instant` unmaintained, transitive via
       # notify-types. Mirrors the deny.toml ignore; no upstream fix available.
-      - run: cargo audit --ignore RUSTSEC-2024-0384
+      - run: cargo audit --ignore RUSTSEC-2024-0384 --ignore RUSTSEC-2026-0724
 
   # ── Windows PR smoke: cargo check only ─────────────────────────────────
   # Windows runners bill at 2x, so PRs get a compile-only gate to catch
