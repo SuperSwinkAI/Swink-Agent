@@ -273,7 +273,7 @@ pub struct McpConnection {
     /// the background monitor task respectively.
     event_tx: Option<UnboundedSender<AgentEvent>>,
     /// Answers a server's form during a tool call; `None` leaves the call pending.
-    elicitation_handler: Option<Arc<dyn ElicitationHandler>>,
+    elicitation_handler: std::panic::AssertUnwindSafe<Option<Arc<dyn ElicitationHandler>>>,
 }
 
 impl std::fmt::Debug for McpConnection {
@@ -309,7 +309,7 @@ impl McpConnection {
                 monitor: None,
             })),
             event_tx: None,
-            elicitation_handler: None,
+            elicitation_handler: std::panic::AssertUnwindSafe(None),
         }
     }
 
@@ -330,7 +330,7 @@ impl McpConnection {
                  elicitation; the server will not ask and the handler will not run"
             );
         }
-        self.elicitation_handler = Some(handler);
+        self.elicitation_handler.0 = Some(handler);
         self
     }
 
@@ -389,7 +389,7 @@ impl McpConnection {
             discovered_tools,
             state,
             event_tx,
-            elicitation_handler: None,
+            elicitation_handler: std::panic::AssertUnwindSafe(None),
         })
     }
 
@@ -470,7 +470,7 @@ impl McpConnection {
             discovered_tools,
             state,
             event_tx,
-            elicitation_handler: None,
+            elicitation_handler: std::panic::AssertUnwindSafe(None),
         })
     }
 

@@ -109,3 +109,10 @@ fn client_info_uses_configured_name_and_version() {
     assert_eq!(info.client_info.name, "My Agent");
     assert_eq!(info.client_info.version, "1.2.3");
 }
+
+#[test]
+fn connection_and_tool_stay_unwind_safe() {
+    fn assert_unwind_safe<T: std::panic::UnwindSafe + std::panic::RefUnwindSafe>() {}
+    assert_unwind_safe::<super::McpConnection>();
+    assert_unwind_safe::<crate::McpTool>();
+}
