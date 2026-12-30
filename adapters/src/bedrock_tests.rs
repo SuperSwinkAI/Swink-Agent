@@ -1113,3 +1113,39 @@ fn access_denied_error_leaves_out_the_payload() {
         other => panic!("expected Error, got {other:?}"),
     }
 }
+
+fn adjacency_roles(entries: &serde_json::Value, role_key: &str) -> Vec<String> {
+    entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry[role_key].as_str().unwrap_or("-").to_owned())
+        .collect()
+}
+
+#[test]
+fn a_user_text_message_next_to_any_message_stays_its_own_user_message() {
+    let expected = [
+        (
+            "after_tool_result",
+            &["user", "assistant", "user", "user"][..],
+        ),
+        ("after_user", &["user", "user"][..]),
+        ("after_assistant", &["user", "assistant", "user"][..]),
+        ("before_user", &["user", "user"][..]),
+    ];
+    for ((name, messages), (expected_name, roles)) in
+        swink_agent::testing::adjacent_user_message_cases()
+            .into_iter()
+            .zip(expected)
+    {
+        assert_eq!(name, expected_name);
+        let converted = serde_json::to_value(convert_messages(&messages)).unwrap();
+        assert_eq!(adjacency_roles(&converted, "role"), roles, "{name}");
+        assert_eq!(
+            converted.to_string().matches("dynamic").count(),
+            1,
+            "{name}"
+        );
+    }
+}

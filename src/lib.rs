@@ -81,11 +81,13 @@ pub use agent::{
 pub use agent_id::AgentId;
 pub use async_context_transformer::{AsyncContextTransformer, AsyncTransformFuture};
 pub use checkpoint::{Checkpoint, CheckpointFuture, CheckpointStore, LoopCheckpoint};
+#[allow(deprecated)]
 pub use config::{AgentConfig, CacheConfigData, RetryConfig, StreamOptionsConfig};
 pub use context::CompactionReport;
 pub use context::{
     DefaultTokenCounter, TokenCounter, estimate_tokens, estimate_tool_schema_tokens,
 };
+#[allow(deprecated)]
 pub use context_cache::{CacheConfig, CacheHint, CacheState};
 pub use context_transformer::{ContextTransformer, SlidingWindowTransformer};
 pub use convert::{MessageConverter, ToolSchema, convert_messages, extract_tool_schemas};
@@ -103,8 +105,8 @@ pub use handle::{AgentHandle, AgentStatus};
 #[cfg(feature = "hot-reload")]
 pub use hot_reload::{ScriptTool, ToolWatcher};
 pub use loop_::{
-    AgentEvent, AgentLoopConfig, TransferRejectionReason, TurnEndReason, agent_loop,
-    agent_loop_continue,
+    AgentEvent, AgentLoopConfig, DynamicPromptPlacement, TransferRejectionReason, TurnEndReason,
+    agent_loop, agent_loop_continue,
 };
 pub use message_provider::{
     ChannelMessageProvider, ComposedMessageProvider, MessageProvider, MessageSender, from_fns,
@@ -129,9 +131,9 @@ pub use schemars::JsonSchema;
 pub use secret::SecretString;
 pub use state::{SessionState, StateDelta};
 pub use stream::{
-    AssistantMessageDelta, AssistantMessageEvent, CacheStrategy, OnRateLimit, OnRawPayload,
-    RateLimitSnapshot, ReasoningEffort, ResponseFormat, ServingOptionSupport, ServingOptions,
-    StreamErrorKind, StreamFn, StreamOptions, StreamTransport, accumulate_message,
+    AssistantMessageDelta, AssistantMessageEvent, CacheLifetime, CacheStrategy, OnRateLimit,
+    OnRawPayload, RateLimitSnapshot, ReasoningEffort, ResponseFormat, ServingOptionSupport,
+    ServingOptions, StreamErrorKind, StreamFn, StreamOptions, StreamTransport, accumulate_message,
     race_pre_stream_cancellation, sanitize_incomplete_tool_calls, stream_owned,
 };
 pub use stream_middleware::StreamMiddleware;

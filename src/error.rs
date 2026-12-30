@@ -100,6 +100,10 @@ pub enum AgentError {
     /// before consulting the configured retry strategy. Custom strategies can
     /// choose to retry with `CacheHint::Write`.
     #[error("provider cache miss")]
+    #[deprecated(
+        since = "0.18.0",
+        note = "no supported provider reports a cache miss as an error"
+    )]
     CacheMiss,
 
     /// Provider safety / content filter blocked the response.

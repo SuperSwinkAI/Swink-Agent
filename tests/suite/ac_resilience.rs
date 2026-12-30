@@ -54,6 +54,7 @@ struct CountingRetryStrategy {
 }
 
 impl RetryStrategy for CountingRetryStrategy {
+    #[allow(deprecated)]
     fn should_retry(&self, error: &AgentError, _attempt: u32) -> bool {
         if matches!(error, AgentError::CacheMiss) {
             self.calls.fetch_add(1, Ordering::SeqCst);

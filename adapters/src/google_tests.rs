@@ -159,3 +159,107 @@ fn a_thinking_signature_goes_back_only_to_its_own_provider() {
         );
     }
 }
+
+fn usage_after(chunk: &str) -> Usage {
+    let mut state = GeminiStreamState::default();
+    let mut events = Vec::new();
+    process_chunk(
+        serde_json::from_str(chunk).unwrap(),
+        &mut state,
+        &mut events,
+    );
+    state.usage
+}
+
+#[test]
+fn cached_tokens_are_reported_and_taken_out_of_input() {
+    let usage = usage_after(
+        r#"{"usageMetadata":{"promptTokenCount":1000,"cachedContentTokenCount":600,"candidatesTokenCount":50,"totalTokenCount":1050}}"#,
+    );
+
+    assert_eq!(usage.input, 400);
+    assert_eq!(usage.cache_read, 600);
+    assert_eq!(usage.output, 50);
+    assert_eq!(usage.total, 1050);
+}
+
+#[test]
+fn usage_without_a_cached_count_is_unchanged() {
+    let usage = usage_after(
+        r#"{"usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":50,"totalTokenCount":1050}}"#,
+    );
+
+    assert_eq!(usage.input, 1000);
+    assert_eq!(usage.cache_read, 0);
+    assert_eq!(usage.total, 1050);
+}
+
+#[test]
+fn a_cached_count_above_the_prompt_count_does_not_underflow() {
+    let usage = usage_after(
+        r#"{"usageMetadata":{"promptTokenCount":100,"cachedContentTokenCount":600,"candidatesTokenCount":5,"totalTokenCount":105}}"#,
+    );
+
+    assert_eq!(usage.input, 0);
+    assert_eq!(usage.cache_read, 100);
+}
+
+fn adjacency_roles(entries: &serde_json::Value, role_key: &str) -> Vec<String> {
+    entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry[role_key].as_str().unwrap_or("-").to_owned())
+        .collect()
+}
+
+#[test]
+fn a_user_text_message_next_to_any_message_stays_its_own_user_content() {
+    let expected = [
+        ("after_tool_result", &["user", "model", "user", "user"][..]),
+        ("after_user", &["user", "user"][..]),
+        ("after_assistant", &["user", "model", "user"][..]),
+        ("before_user", &["user", "user"][..]),
+    ];
+    for ((name, messages), (expected_name, roles)) in
+        swink_agent::testing::adjacent_user_message_cases()
+            .into_iter()
+            .zip(expected)
+    {
+        assert_eq!(name, expected_name);
+        let converted = serde_json::to_value(convert_messages(&messages, "google")).unwrap();
+        assert_eq!(adjacency_roles(&converted, "role"), roles, "{name}");
+        assert_eq!(
+            converted.to_string().matches("dynamic").count(),
+            1,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_cache_strategy_and_lifetime_do_not_change_the_request() {
+    let context = AgentContext::new(
+        "Be terse.",
+        swink_agent::testing::adjacent_user_message_cases()
+            .remove(0)
+            .1,
+        Vec::new(),
+    );
+    let plain = serde_json::to_value(convert_request(
+        "google",
+        &context,
+        &StreamOptions::default(),
+    ))
+    .unwrap();
+    let cached = serde_json::to_value(convert_request(
+        "google",
+        &context,
+        &StreamOptions::default()
+            .with_cache_strategy(swink_agent::CacheStrategy::Auto)
+            .with_cache_lifetime(swink_agent::CacheLifetime::Extended),
+    ))
+    .unwrap();
+
+    assert_eq!(plain, cached);
+}

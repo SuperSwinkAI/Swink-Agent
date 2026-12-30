@@ -26,6 +26,7 @@ use super::{
 /// Run a single turn of the inner loop: inject pending messages, transform
 /// context, stream the assistant response, handle tool calls, and emit events.
 #[allow(clippy::too_many_lines)]
+#[allow(deprecated)]
 pub async fn run_single_turn(
     config: &Arc<AgentLoopConfig>,
     state: &mut LoopState,
@@ -112,6 +113,7 @@ pub async fn run_single_turn(
     // Pre-turn policies: check budget, turn caps, etc. against the transformed
     // context that will be prepared for the provider call.
     {
+        #[allow(deprecated)]
         use crate::policy::{PolicyContext, PolicyVerdict, run_pre_turn_policies_named};
 
         let state_snapshot = {
@@ -453,11 +455,56 @@ pub(super) fn build_llm_messages(
         .filter_map(|message| (config.convert_to_llm)(message))
         .collect();
 
+    let dynamic_prompt_first = dynamic_prompt_injected.is_some()
+        && config.dynamic_prompt_placement != super::DynamicPromptPlacement::End;
+    #[allow(deprecated)]
+    let legacy_hints = config.cache_config.is_some();
+    if matches!(
+        config.stream_options.cache_strategy,
+        crate::stream::CacheStrategy::Auto
+    ) && !dynamic_prompt_first
+        && !legacy_hints
+    {
+        mark_history_boundaries(&mut llm_messages, config.stream_options.cache_lifetime);
+    }
+
     if let Some(dynamic_prompt) = dynamic_prompt_injected {
-        llm_messages.insert(0, dynamic_prompt.clone());
+        match config.dynamic_prompt_placement {
+            super::DynamicPromptPlacement::End => llm_messages.push(dynamic_prompt.clone()),
+            _ => llm_messages.insert(0, dynamic_prompt.clone()),
+        }
     }
 
     llm_messages
+}
+
+const fn cache_hint_slot(message: &mut LlmMessage) -> &mut Option<crate::context_cache::CacheHint> {
+    match message {
+        LlmMessage::User(m) => &mut m.cache_hint,
+        LlmMessage::Assistant(m) => &mut m.cache_hint,
+        LlmMessage::ToolResult(m) => &mut m.cache_hint,
+    }
+}
+
+fn mark_history_boundaries(messages: &mut [LlmMessage], lifetime: crate::stream::CacheLifetime) {
+    let ttl = Duration::from_secs(match lifetime {
+        crate::stream::CacheLifetime::Extended => 3600,
+        _ => 300,
+    });
+    for message in messages.iter_mut() {
+        *cache_hint_slot(message) = None;
+    }
+    let previous = messages
+        .iter()
+        .rposition(|message| matches!(message, LlmMessage::Assistant(_)))
+        .and_then(|index| index.checked_sub(1));
+    for index in [messages.len().checked_sub(1), previous]
+        .into_iter()
+        .flatten()
+    {
+        *cache_hint_slot(&mut messages[index]) =
+            Some(crate::context_cache::CacheHint::Write { ttl });
+    }
 }
 
 fn clone_messages_for_policy_snapshot(messages: &[AgentMessage]) -> Vec<AgentMessage> {

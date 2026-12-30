@@ -480,6 +480,7 @@ async fn emit_delta_event(
 
 /// Handle a stream error: classify it, check retryability, return action.
 #[allow(clippy::too_many_arguments)]
+#[allow(deprecated)]
 fn handle_stream_error(
     model: &ModelSpec,
     config: &Arc<AgentLoopConfig>,
@@ -570,6 +571,7 @@ fn handle_stream_error(
     }
 }
 
+#[allow(deprecated)]
 fn prepare_cache_miss_retry(
     config: &Arc<AgentLoopConfig>,
     messages: &mut [LlmMessage],

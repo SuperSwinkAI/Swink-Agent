@@ -4,6 +4,7 @@
 //! that can be round-tripped through serde. Trait objects (tools, transformers,
 //! policies, callbacks) are represented by name so they can be re-registered
 //! after deserialization.
+#![allow(deprecated)]
 
 use std::time::Duration;
 
@@ -162,6 +163,7 @@ impl StreamOptionsConfig {
             api_key: None,
             transport: self.transport,
             cache_strategy: crate::stream::CacheStrategy::default(),
+            cache_lifetime: crate::stream::CacheLifetime::default(),
             on_raw_payload: None,
             on_rate_limit: None,
             serving: self.serving.clone(),
@@ -211,6 +213,10 @@ impl StreamOptionsConfig {
 /// Duration is stored as milliseconds for serde-friendliness.
 #[non_exhaustive]
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[deprecated(
+    since = "0.18.0",
+    note = "the caching strategy is set in code with `StreamOptions::with_cache_strategy`"
+)]
 pub struct CacheConfigData {
     /// Time-to-live in milliseconds.
     pub ttl_ms: u64,
@@ -332,6 +338,10 @@ pub struct AgentConfig {
 
     /// Optional context caching configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[deprecated(
+        since = "0.18.0",
+        note = "the caching strategy is set in code with `StreamOptions::with_cache_strategy`"
+    )]
     pub cache_config: Option<CacheConfigData>,
 
     /// Arbitrary extension data for application-specific config.
@@ -430,6 +440,10 @@ impl AgentConfig {
 
     /// Set the context caching configuration.
     #[must_use]
+    #[deprecated(
+        since = "0.18.0",
+        note = "the caching strategy is set in code with `StreamOptions::with_cache_strategy`"
+    )]
     pub fn with_cache_config(mut self, cache_config: CacheConfigData) -> Self {
         self.cache_config = Some(cache_config);
         self

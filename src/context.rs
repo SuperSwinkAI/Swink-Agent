@@ -122,7 +122,10 @@ fn tool_result_id(message: &AgentMessage) -> Option<&str> {
     }
 }
 
-fn extend_anchor_for_tool_results(messages: &[AgentMessage], anchor_end: usize) -> usize {
+pub(crate) fn extend_anchor_for_tool_results(
+    messages: &[AgentMessage],
+    anchor_end: usize,
+) -> usize {
     if anchor_end == 0 || anchor_end >= messages.len() {
         return anchor_end;
     }

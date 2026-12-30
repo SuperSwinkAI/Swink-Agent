@@ -217,6 +217,28 @@ mod think_token_tests {
     }
 
     #[test]
+    fn a_user_text_message_next_to_any_message_stays_its_own_gemma4_turn() {
+        for (name, messages) in swink_agent::testing::adjacent_user_message_cases() {
+            let count = messages.len();
+            let ctx = make_context("", messages);
+            let converted = convert_context_messages(&ctx, &gemma4_config(), false);
+            let prompt = format_gemma4_prompt(&converted);
+
+            assert_eq!(converted.len(), count, "{name}");
+            assert_eq!(
+                converted.iter().filter(|m| m.content == "dynamic").count(),
+                1,
+                "{name}"
+            );
+            assert_eq!(
+                prompt.matches("<|turn>user\ndynamic<turn|>").count(),
+                1,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn think_token_injected_for_gemma4() {
         let result = inject_think_token("You are helpful.", &gemma4_config(), true);
         assert!(result.starts_with("<|think|>\n"));
@@ -235,5 +257,34 @@ mod think_token_tests {
         let result = inject_think_token("You are helpful.", &gemma4_config(), false);
         assert!(!result.contains("<|think|>"));
         assert_eq!(result, "You are helpful.");
+    }
+}
+
+#[test]
+fn a_user_text_message_next_to_any_message_stays_its_own_user_message() {
+    let expected = [
+        (
+            "after_tool_result",
+            &["user", "assistant", "tool", "user"][..],
+        ),
+        ("after_user", &["user", "user"][..]),
+        ("after_assistant", &["user", "assistant", "user"][..]),
+        ("before_user", &["user", "user"][..]),
+    ];
+    for ((name, messages), (expected_name, roles)) in
+        swink_agent::testing::adjacent_user_message_cases()
+            .into_iter()
+            .zip(expected)
+    {
+        assert_eq!(name, expected_name);
+        let ctx = make_context("", messages);
+        let converted = convert_context_messages(&ctx, &smollm_config(), false);
+        let converted_roles: Vec<&str> = converted.iter().map(|m| m.role.as_str()).collect();
+        assert_eq!(converted_roles, roles, "{name}");
+        assert_eq!(
+            converted.iter().filter(|m| m.content == "dynamic").count(),
+            1,
+            "{name}"
+        );
     }
 }

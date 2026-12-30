@@ -787,6 +787,52 @@ pub fn tool_result_msg(id: &str, text: &str) -> AgentMessage {
     }))
 }
 
+/// The four positions a dynamic system prompt message can take.
+///
+/// They are: after a tool result, after a user message, after an assistant
+/// message, and before a user message. The dynamic message has the text
+/// `dynamic`; the stored user message has the text `question`.
+#[must_use]
+pub fn adjacent_user_message_cases() -> Vec<(&'static str, Vec<AgentMessage>)> {
+    let tool_call = AgentMessage::Llm(LlmMessage::Assistant(AssistantMessage::new(
+        vec![ContentBlock::ToolCall {
+            id: "call_abc12".to_string(),
+            name: "echo".to_string(),
+            arguments: serde_json::json!({}),
+            partial_json: None,
+        }],
+        "test",
+        "test-model",
+    )));
+    vec![
+        (
+            "after_tool_result",
+            vec![
+                user_msg("question"),
+                tool_call,
+                tool_result_msg("call_abc12", "result"),
+                user_msg("dynamic"),
+            ],
+        ),
+        (
+            "after_user",
+            vec![user_msg("question"), user_msg("dynamic")],
+        ),
+        (
+            "after_assistant",
+            vec![
+                user_msg("question"),
+                assistant_msg("answer"),
+                user_msg("dynamic"),
+            ],
+        ),
+        (
+            "before_user",
+            vec![user_msg("dynamic"), user_msg("question")],
+        ),
+    ]
+}
+
 // ─── Model / convert helpers ─────────────────────────────────────────────
 
 /// Default model spec for tests.
@@ -1175,6 +1221,7 @@ impl PreTurnPolicy for StoppingPreTurnPolicy {
 }
 
 /// Extract the variant name from an `AgentEvent`.
+#[allow(deprecated)]
 pub fn event_variant_name(event: &AgentEvent) -> String {
     match event {
         AgentEvent::AgentStart => "AgentStart".into(),

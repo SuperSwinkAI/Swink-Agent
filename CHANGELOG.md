@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Prompt caching for conversation history (spec 047, #1492).
+
+### Added
+- `swink-agent`: `StreamOptions::with_cache_lifetime(CacheLifetime::Extended)` asks the provider to keep cache entries for its longer lifetime (one hour on Anthropic). The default is unchanged.
+- `swink-agent`: `AgentOptions::with_dynamic_system_prompt_placement(DynamicPromptPlacement::End)` (and `AgentLoopConfig::dynamic_prompt_placement`) sends the dynamic system prompt after the stored history instead of ahead of it, so a changing prompt no longer changes the request from the first message on. The default stays `Start`; with a dynamic prompt at `Start`, `CacheStrategy::Auto` places no cache points in the history.
+- `swink-agent`: `SlidingWindowTransformer::with_compaction_target(tokens)` compacts down to a target when the history passes the budget, instead of dropping the minimum each turn. Off by default. A pass where the anchors and the newest message do not fit in the target uses the budget.
+- `swink-agent` (`testkit`): `testing::adjacent_user_message_cases`.
+- Model catalog: cache-read rates for Gemini 3.8 Flash, 3.5 Flash-Lite, 3.1 Pro Preview and 3 Flash Preview.
+
+### Changed
+- `adapters` (`anthropic`): `CacheStrategy::Auto` also caches the conversation history. Each request carries up to two more cache points: on the last stored message, and on the message before the last assistant turn. Requests without a cache strategy are unchanged. No history point is sent while a dynamic system prompt is placed at `Start`, or while the deprecated `CacheConfig` is set.
+- `adapters` (`responses`, `codex`): `StreamOptions::session_id` is sent as `prompt_cache_key` unless `ServingOptions::extra` sets that key. On Codex it is also sent as the `session_id` header in place of a fresh UUID per request.
+- `adapters` (`gemini`): usage reports `cachedContentTokenCount` as `cache_read`, and `input` no longer includes those tokens.
+- `swink-agent`: under `CacheStrategy::Auto` the messages passed to a `StreamFn` carry `CacheHint::Write` on the history boundaries only; hints stored on messages are not passed through. With a `CacheConfig` set, its hints pass through as before.
+- `adapters` (`proxy`): under `CacheStrategy::Auto` the request body carries no `cache_hint`.
+- Model catalog: a preset without a cache-read rate prices cached tokens at its input rate instead of zero. A host `ModelRates` without a cache-read rate still prices them at zero, so add one for Gemini models.
+- Not verified against a provider: that Bedrock Converse and Gemini accept the consecutive user messages the adapters send today.
+
+### Deprecated
+- `swink-agent`: `CacheConfig`, `CacheConfigData`, `AgentOptions::cache_config` / `with_cache_config`, `AgentConfig::cache_config` / `with_cache_config` and `AgentLoopConfig::cache_config`. Set `StreamOptions::with_cache_strategy(CacheStrategy::Auto)` instead. No adapter ever read `CacheConfig`.
+- `swink-agent`: `CacheState`, `AgentLoopConfig::cache_state`, `CacheHint::Read`, `AgentEvent::CacheAction` (read `Usage::cache_read` and `Usage::cache_write`) and `AgentError::CacheMiss` (no supported provider reports one).
+- `swink-agent`: `SlidingWindowTransformer::{with_cached_prefix_len, set_cached_prefix_len, publish_cached_prefix, cached_prefix_len}`. Use `with_compaction_target`.
+
 ## [0.17.0] - 2026-12-04
 
 Opt-in thinking replay for Claude, a frozen wire format for messages, and the removal of code with no known users. Minor bump because crates, public API and Cargo features are removed.

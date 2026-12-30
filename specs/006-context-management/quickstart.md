@@ -2,6 +2,8 @@
 
 **Feature**: 006-context-management | **Date**: 2026-03-20 | **Updated**: 2026-03-31
 
+> For provider prompt caching, use [spec 047's quickstart](../047-history-prompt-caching/quickstart.md). `CacheConfig` is deprecated.
+
 ## Build & Test
 
 ```bash

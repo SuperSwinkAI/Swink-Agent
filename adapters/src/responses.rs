@@ -271,6 +271,11 @@ fn build_request(
     // (`reasoning_effort` is typed too — it leaves as `reasoning`.)
     let mut extra = serde_json::Map::new();
     crate::base::merge_extra(&mut extra, &options.serving.extra, TYPED_KEYS);
+    if let Some(session_id) = &options.session_id {
+        extra
+            .entry("prompt_cache_key")
+            .or_insert_with(|| session_id.clone().into());
+    }
 
     let instructions = if context.system_prompt.trim().is_empty() {
         DEFAULT_INSTRUCTIONS.to_owned()

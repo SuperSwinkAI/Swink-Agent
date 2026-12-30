@@ -173,3 +173,93 @@ fn trailing_slash_stripped() {
     let f = f.with_responses_path("/responses");
     assert_eq!(f.shell.url(), "https://api.openai.com/responses");
 }
+
+#[test]
+fn the_session_id_is_sent_as_the_prompt_cache_key() {
+    let context = AgentContext::new("", Vec::new(), Vec::new());
+    let model = spec(ThinkingLevel::Off);
+
+    let without =
+        serde_json::to_value(build_request(&model, &context, &StreamOptions::default())).unwrap();
+    assert!(without.get("prompt_cache_key").is_none());
+
+    let options = StreamOptions::default().with_session_id("session-1");
+    let with = serde_json::to_value(build_request(&model, &context, &options)).unwrap();
+    assert_eq!(with["prompt_cache_key"], "session-1");
+
+    let mut expected = without;
+    expected["prompt_cache_key"] = "session-1".into();
+    assert_eq!(with, expected);
+}
+
+#[test]
+fn a_host_supplied_prompt_cache_key_wins_over_the_session_id() {
+    let context = AgentContext::new("", Vec::new(), Vec::new());
+    let mut options = StreamOptions::default().with_session_id("session-1");
+    options
+        .serving
+        .extra
+        .insert("prompt_cache_key".to_owned(), serde_json::json!("tenant-7"));
+
+    let body =
+        serde_json::to_value(build_request(&spec(ThinkingLevel::Off), &context, &options)).unwrap();
+
+    assert_eq!(body["prompt_cache_key"], "tenant-7");
+}
+
+#[test]
+fn the_cache_lifetime_and_strategy_do_not_change_the_request() {
+    let context = AgentContext::new("Be terse.", Vec::new(), Vec::new());
+    let model = spec(ThinkingLevel::Off);
+    let plain =
+        serde_json::to_value(build_request(&model, &context, &StreamOptions::default())).unwrap();
+    let cached = serde_json::to_value(build_request(
+        &model,
+        &context,
+        &StreamOptions::default()
+            .with_cache_strategy(swink_agent::CacheStrategy::Auto)
+            .with_cache_lifetime(swink_agent::CacheLifetime::Extended),
+    ))
+    .unwrap();
+
+    assert_eq!(plain, cached);
+}
+
+fn adjacency_roles(entries: &serde_json::Value, role_key: &str) -> Vec<String> {
+    entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry[role_key].as_str().unwrap_or("-").to_owned())
+        .collect()
+}
+
+#[test]
+fn a_user_text_message_next_to_any_message_stays_its_own_input_item() {
+    let expected = [
+        ("after_tool_result", &["user", "-", "-", "user"][..]),
+        ("after_user", &["user", "user"][..]),
+        ("after_assistant", &["user", "assistant", "user"][..]),
+        ("before_user", &["user", "user"][..]),
+    ];
+    for ((name, messages), (expected_name, roles)) in
+        swink_agent::testing::adjacent_user_message_cases()
+            .into_iter()
+            .zip(expected)
+    {
+        assert_eq!(name, expected_name);
+        let converted = serde_json::to_value(build_request(
+            &spec(ThinkingLevel::Off),
+            &AgentContext::new("", messages, Vec::new()),
+            &StreamOptions::default(),
+        ))
+        .unwrap()["input"]
+            .take();
+        assert_eq!(adjacency_roles(&converted, "role"), roles, "{name}");
+        assert_eq!(
+            converted.to_string().matches("dynamic").count(),
+            1,
+            "{name}"
+        );
+    }
+}

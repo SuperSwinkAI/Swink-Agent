@@ -159,6 +159,7 @@ fn user_message_wire_format() {
     );
 }
 
+#[allow(deprecated)]
 #[test]
 fn assistant_message_wire_format() {
     let message = AssistantMessage::new(vec![], "anthropic", "claude-opus-5-5").with_timestamp(2);
