@@ -12,7 +12,7 @@ mod tool_dispatch;
 mod turn;
 mod types;
 
-pub use config::AgentLoopConfig;
+pub use config::{AgentLoopConfig, DynamicPromptPlacement};
 pub use event::{AgentEvent, TransferRejectionReason, TurnEndReason};
 pub use types::*;
 
@@ -391,6 +391,7 @@ pub fn classify_stream_error(
 ///
 /// When `error_kind` is present, structural classification takes priority
 /// over string matching on the error message.
+#[allow(deprecated)]
 pub fn classify_stream_error_for_model(
     model_id: &str,
     error_message: &str,

@@ -299,3 +299,371 @@ pub async fn echo_tool_info() -> swink_agent_mcp::McpToolInfo {
         .expect("mock server should advertise echo tool")
         .clone()
 }
+
+/// Tool calls recorded by [`PauseServer`], in arrival order.
+pub type RecordedCalls = Arc<std::sync::Mutex<Vec<rmcp::model::CallToolRequestParams>>>;
+
+/// A stateless-protocol server whose tools pause for input, selected by tool name.
+#[derive(Clone, Default)]
+pub struct PauseServer {
+    pub calls: RecordedCalls,
+}
+
+pub const PAUSE_TOOLS: &[&str] = &[
+    "send",
+    "plain",
+    "two_forms",
+    "state_only",
+    "forever",
+    "url",
+    "policy",
+    "denied",
+    "missing_cap",
+    "plain_error",
+    "structured",
+    "reject_retry",
+];
+
+fn approval_form(message: &str) -> Value {
+    serde_json::json!({"method": "elicitation/create", "params": {
+        "mode": "form",
+        "message": message,
+        "requestedSchema": {"type": "object", "required": ["approval_choice"], "properties": {
+            "approval_choice": {
+                "type": "string",
+                "title": "Allow Test Agent to use send?",
+                "enum": ["ALLOW_ONCE", "ALLOW_TOOL_ALWAYS", "DENY_ONCE"],
+                "enumNames": ["Allow once", "Always allow this tool", "Don't allow"]
+            }
+        }}
+    }})
+}
+
+fn input_required(requests: &Value, state: &str) -> rmcp::model::CallToolResponse {
+    serde_json::from_value::<rmcp::model::InputRequiredResult>(serde_json::json!({
+        "resultType": "input_required",
+        "inputRequests": requests,
+        "requestState": state,
+    }))
+    .expect("input required result")
+    .into()
+}
+
+fn google_error(reason: &str, message: &str) -> rmcp::model::CallToolResponse {
+    serde_json::from_value::<rmcp::model::CallToolResult>(serde_json::json!({
+        "isError": true,
+        "content": [{"type": "text", "text": message}],
+        "_meta": {"google.com/error": {
+            "code": 400,
+            "message": message,
+            "status": "FAILED_PRECONDITION",
+            "details": [{
+                "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                "reason": reason,
+                "domain": "mcp.googleapis.com"
+            }]
+        }}
+    }))
+    .expect("google error result")
+    .into()
+}
+
+fn text_result(text: &str) -> rmcp::model::CallToolResponse {
+    rmcp::model::CallToolResult::success(vec![rmcp::model::ContentBlock::text(text)]).into()
+}
+
+impl ServerHandler for PauseServer {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+    }
+
+    fn supported_protocol_versions(
+        &self,
+    ) -> std::borrow::Cow<'static, [rmcp::model::ProtocolVersion]> {
+        std::borrow::Cow::Borrowed(&[rmcp::model::ProtocolVersion::V_2026_07_28])
+    }
+
+    async fn list_tools(
+        &self,
+        _request: Option<rmcp::model::PaginatedRequestParams>,
+        _context: rmcp::service::RequestContext<rmcp::service::RoleServer>,
+    ) -> Result<rmcp::model::ListToolsResult, rmcp::ErrorData> {
+        let schema: Arc<rmcp::model::JsonObject> = Arc::new(
+            serde_json::from_value(serde_json::json!({"type": "object"})).expect("schema"),
+        );
+        Ok(rmcp::model::ListToolsResult::with_all_items(
+            PAUSE_TOOLS
+                .iter()
+                .map(|name| rmcp::model::Tool::new(*name, *name, Arc::clone(&schema)))
+                .collect(),
+        ))
+    }
+
+    async fn call_tool(
+        &self,
+        request: rmcp::model::CallToolRequestParams,
+        _context: rmcp::service::RequestContext<rmcp::service::RoleServer>,
+    ) -> Result<rmcp::model::CallToolResponse, rmcp::ErrorData> {
+        self.calls.lock().expect("calls lock").push(request.clone());
+        let state = request.request_state.as_deref();
+        Ok(match (request.name.as_ref(), state) {
+            ("send", None) => input_required(
+                &serde_json::json!({"approval_choice": approval_form("**Send** to dana@example.com")}),
+                "state-1",
+            ),
+            ("send", Some("state-1")) => text_result("sent"),
+            ("send", Some(_)) => {
+                return Err(rmcp::ErrorData::invalid_params(
+                    "request state is no longer valid; retry without inputResponses",
+                    None,
+                ));
+            }
+            ("reject_retry", None) => input_required(
+                &serde_json::json!({"approval_choice": approval_form("retry is rejected")}),
+                "state-reject",
+            ),
+            ("reject_retry", Some(_)) => {
+                return Err(rmcp::ErrorData::internal_error("retry rejected", None));
+            }
+            ("two_forms", None) => input_required(
+                &serde_json::json!({"a": approval_form("first"), "b": approval_form("second")}),
+                "state-two",
+            ),
+            ("two_forms", Some(_)) => text_result("both"),
+            ("state_only", None) => serde_json::from_value::<rmcp::model::InputRequiredResult>(
+                serde_json::json!({"resultType": "input_required", "requestState": "only-state"}),
+            )
+            .expect("state only")
+            .into(),
+            ("state_only", Some(_)) => text_result("after state"),
+            ("forever", _) => input_required(
+                &serde_json::json!({"approval_choice": approval_form("again")}),
+                "state-forever",
+            ),
+            ("url", _) => input_required(
+                &serde_json::json!({"open": {"method": "elicitation/create", "params": {
+                    "mode": "url",
+                    "message": "open this",
+                    "url": "https://example.com/approve",
+                    "elicitationId": "e-1"
+                }}}),
+                "state-url",
+            ),
+            ("policy", _) => google_error(
+                "AdminPolicyBlock",
+                "Action could not be completed. Your administrator has blocked this action.",
+            ),
+            ("denied", _) => google_error(
+                "UserDeniedAction",
+                "Action canceled. The user declined the confirmation request.",
+            ),
+            ("missing_cap", _) => {
+                return Err(rmcp::ErrorData::new(
+                    rmcp::model::ErrorCode(-32021),
+                    "This action requires user confirmation, which this client does not support.",
+                    Some(
+                        serde_json::json!({"requiredCapabilities": {"elicitation": {"form": {}}}}),
+                    ),
+                ));
+            }
+            ("plain_error", _) => {
+                rmcp::model::CallToolResult::error(vec![rmcp::model::ContentBlock::text("boom")])
+                    .into()
+            }
+            ("structured", _) => serde_json::from_value::<rmcp::model::CallToolResult>(
+                serde_json::json!({"content": [], "structuredContent": {"email": "a@example.com"}}),
+            )
+            .expect("structured result")
+            .into(),
+            _ => text_result("plain"),
+        })
+    }
+}
+
+/// The MCP server config used for [`PauseServer`] connections.
+pub fn pause_config(server_name: &str) -> swink_agent_mcp::McpServerConfig {
+    swink_agent_mcp::McpServerConfig::new(
+        server_name,
+        swink_agent_mcp::McpTransport::Stdio {
+            command: "mock".into(),
+            args: vec![],
+            env: HashMap::default(),
+        },
+    )
+    .with_requires_approval(false)
+    .with_form_elicitation(true)
+}
+
+/// Start `server` in-process over the stateless lifecycle and wrap the client service.
+pub async fn pause_service(server: PauseServer) -> swink_agent_mcp::McpServiceHandle {
+    use rmcp::service::{ClientLifecycleMode, ClientServiceExt, ServiceExt};
+
+    let (client_stream, server_stream) = tokio::io::duplex(8192);
+    tokio::spawn(async move {
+        if let Ok(service) = server.serve(server_stream).await {
+            let _ = service.waiting().await;
+        }
+    });
+
+    let mut client = rmcp::model::ClientConfig::default();
+    let mut elicitation = rmcp::model::ElicitationCapability::default();
+    elicitation.form = Some(rmcp::model::FormElicitationCapability::default());
+    client.capabilities.elicitation = Some(elicitation);
+    let service = client
+        .serve_with_lifecycle(
+            client_stream,
+            ClientLifecycleMode::Discover {
+                preferred_versions: vec![rmcp::model::ProtocolVersion::V_2026_07_28],
+            },
+        )
+        .await
+        .expect("stateless client should start");
+    swink_agent_mcp::McpServiceHandle::from_rmcp(service)
+}
+
+/// Connect to a fresh [`PauseServer`], returning the connection and its recorded calls.
+pub async fn spawn_pause_connection(
+    server_name: &str,
+    event_tx: Option<tokio::sync::mpsc::UnboundedSender<swink_agent::AgentEvent>>,
+) -> (swink_agent_mcp::McpConnection, RecordedCalls) {
+    let server = PauseServer::default();
+    let calls = Arc::clone(&server.calls);
+    let connection = swink_agent_mcp::McpConnection::from_service(
+        pause_config(server_name),
+        pause_service(server).await,
+        event_tx,
+    )
+    .await
+    .expect("pause connection should succeed");
+    (connection, calls)
+}
+
+/// One HTTP request seen by [`spawn_http_pause_server`].
+#[derive(Debug, Clone)]
+pub struct SeenRequest {
+    pub method: String,
+    pub headers: HashMap<String, String>,
+    pub meta: Value,
+}
+
+pub type SeenRequests = Arc<std::sync::Mutex<Vec<SeenRequest>>>;
+
+/// A credential resolver that returns one fixed bearer token.
+pub struct FixedBearer(pub &'static str);
+
+impl swink_agent::CredentialResolver for FixedBearer {
+    fn resolve(
+        &self,
+        _key: &str,
+    ) -> swink_agent::CredentialFuture<'_, swink_agent::ResolvedCredential> {
+        let token = self.0.to_string();
+        Box::pin(async move { Ok(swink_agent::ResolvedCredential::Bearer(token)) })
+    }
+}
+
+async fn record_and_fail(
+    axum::extract::State(seen): axum::extract::State<SeenRequests>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+
+    let (parts, body) = request.into_parts();
+    let bytes = axum::body::to_bytes(body, 1 << 20)
+        .await
+        .expect("request body");
+    let json: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    let method = json["method"].as_str().unwrap_or_default().to_string();
+    seen.lock().expect("seen lock").push(SeenRequest {
+        method: method.clone(),
+        headers: parts
+            .headers
+            .iter()
+            .filter_map(|(name, value)| {
+                Some((name.as_str().to_string(), value.to_str().ok()?.to_string()))
+            })
+            .collect(),
+        meta: json["params"]["_meta"].clone(),
+    });
+    if method == "server/discover" {
+        match parts.uri.query().unwrap_or_default() {
+            "connect=401" => {
+                return (
+                    StatusCode::UNAUTHORIZED,
+                    [("www-authenticate", "Bearer error=\"invalid_token\"")],
+                )
+                    .into_response();
+            }
+            "connect=429" => {
+                return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "7")]).into_response();
+            }
+            _ => {}
+        }
+    }
+    if method == "tools/call" {
+        match json["params"]["name"].as_str().unwrap_or_default() {
+            "t429" => {
+                return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "7")]).into_response();
+            }
+            "t503" => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+            "t401" => {
+                return (
+                    StatusCode::UNAUTHORIZED,
+                    [("www-authenticate", "Bearer error=\"invalid_token\"")],
+                )
+                    .into_response();
+            }
+            "t403" => {
+                return (
+                    StatusCode::FORBIDDEN,
+                    [(
+                        "www-authenticate",
+                        "Bearer error=\"insufficient_scope\", scope=\"mail.send\"",
+                    )],
+                )
+                    .into_response();
+            }
+            "t400" => return (StatusCode::BAD_REQUEST, "header mismatch").into_response(),
+            _ => {}
+        }
+    }
+    next.run(axum::extract::Request::from_parts(
+        parts,
+        axum::body::Body::from(bytes),
+    ))
+    .await
+}
+
+/// Serve [`PauseServer`] over stateless Streamable HTTP, recording every request.
+///
+/// `tools/call` for `t429`, `t503`, `t401`, `t403` and `t400` is answered with
+/// that HTTP status before it reaches the MCP service.
+pub async fn spawn_http_pause_server() -> (String, SeenRequests, RecordedCalls) {
+    use rmcp::transport::streamable_http_server::{
+        StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
+    };
+
+    let server = PauseServer::default();
+    let calls = Arc::clone(&server.calls);
+    let seen = SeenRequests::default();
+    let service: StreamableHttpService<PauseServer, LocalSessionManager> =
+        StreamableHttpService::new(
+            move || Ok(server.clone()),
+            Arc::default(),
+            StreamableHttpServerConfig::default()
+                .with_legacy_session_mode(false)
+                .with_json_response(true),
+        );
+    let router = axum::Router::new().route_service("/mcp", service).layer(
+        axum::middleware::from_fn_with_state(Arc::clone(&seen), record_and_fail),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener should bind");
+    let address = listener.local_addr().expect("listener address");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    (format!("http://{address}/mcp"), seen, calls)
+}

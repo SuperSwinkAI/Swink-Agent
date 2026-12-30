@@ -14,6 +14,7 @@ use swink_agent::compose_provider_safe_tool_name;
 use swink_agent::{AgentTool, AgentToolResult, ToolFuture, ToolMetadata};
 
 use crate::connection::McpConnection;
+use crate::error::McpError;
 use crate::tool_info::McpToolInfo;
 
 /// An MCP-discovered tool that implements `AgentTool`.
@@ -133,9 +134,27 @@ impl AgentTool for McpTool {
             });
 
             let agent_result = tokio::select! {
-                result = self.connection.call_tool(&original_name, params) => {
-                    result.unwrap_or_else(|e| AgentToolResult::error(e.to_string()))
-                }
+                result = self.connection.call_tool_with_cancel(
+                    &original_name,
+                    params,
+                    &cancellation_token,
+                ) => match result {
+                    Ok(result) => result,
+                    Err(McpError::InputRequired { pending }) => {
+                        crate::connection::emit_event(self.connection.event_tx(), || {
+                            crate::event::input_required(&pending)
+                        });
+                        let mut waiting = AgentToolResult::error(format!(
+                            "The '{original_name}' call on MCP server '{}' has not run: it is \
+                             waiting for a person to approve it. Do not retry it; the outcome \
+                             will be reported when the person has answered.",
+                            self.server_name
+                        ));
+                        waiting.details = serde_json::json!({ "pending_tool_call": pending });
+                        waiting
+                    }
+                    Err(e) => AgentToolResult::error(e.to_string()),
+                },
                 () = cancellation_token.cancelled() => {
                     AgentToolResult::error("MCP tool call cancelled")
                 }

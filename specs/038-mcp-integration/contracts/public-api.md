@@ -205,6 +205,10 @@ pub enum McpError {
 }
 ```
 
+## Additions in Spec 046
+
+Form elicitation, pending and resumed tool calls, the stateless protocol mode, structured results and HTTP failure detail are specified in [specs/046-mcp-form-elicitation/contracts/public-api.md](../../046-mcp-form-elicitation/contracts/public-api.md). New re-exports: `ElicitationHandler`, `ElicitationRequest`, `ElicitationField`, `ElicitationChoice`, `ElicitationResponse`, `PendingToolCall`, `ToolCallOutcome`, `McpProtocol`, `HttpFailure`.
+
 ## AgentEvent Additions (in core crate)
 
 New variants added to `AgentEvent` (non-exhaustive enum):

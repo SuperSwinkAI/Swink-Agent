@@ -10,6 +10,7 @@
 //!   2. Compaction respects the recorded prefix (leading anchor messages
 //!      survive even when the transformer's own `anchor` would otherwise drop
 //!      them).
+#![allow(deprecated)]
 
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -447,4 +448,41 @@ async fn cache_state_records_non_zero_prefix_after_write_turn() {
         )
     });
     assert!(saw_end, "expected a TurnEnd event with normal stop reason");
+}
+
+#[tokio::test]
+async fn cache_config_with_the_auto_strategy_keeps_its_events_and_hints() {
+    let stream_fn = Arc::new(CaptureHintsStreamFn {
+        responses: Mutex::new(vec![text_only_events("first"), text_only_events("second")]),
+        per_call_hints: Arc::new(Mutex::new(Vec::new())),
+    });
+    let captured = Arc::clone(&stream_fn.per_call_hints);
+
+    let cache_config = CacheConfig::new(Duration::from_mins(5), 10, 3);
+    let mut config = base_config(stream_fn.clone() as Arc<dyn StreamFn>, Some(cache_config));
+    config.stream_options =
+        StreamOptions::default().with_cache_strategy(swink_agent::CacheStrategy::Auto);
+    config.message_provider = Some(Arc::new(OneShotFollowUp {
+        msg: Mutex::new(Some(user_msg("follow-up question"))),
+    }));
+
+    let events = collect_events(agent_loop(
+        vec![sized_user_msg("prompt", 50)],
+        "system".to_string(),
+        config,
+        CancellationToken::new(),
+    ))
+    .await;
+
+    assert!(!cache_actions(&events).is_empty());
+
+    let per_call = captured.lock().unwrap().clone();
+    assert!(matches!(
+        per_call[0].as_slice(),
+        [Some(swink_agent::CacheHint::Write { ttl })] if *ttl == Duration::from_mins(5)
+    ));
+    assert_eq!(
+        per_call[1],
+        [Some(swink_agent::CacheHint::Read), None, None]
+    );
 }

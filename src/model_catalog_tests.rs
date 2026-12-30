@@ -843,3 +843,16 @@ fn the_claude_5_5_and_fable_5_2_presets_carry_their_limits_and_prices() {
         );
     }
 }
+
+#[test]
+fn cached_tokens_without_a_cache_read_rate_are_priced_as_input() {
+    let model = "gemini-3.1-flash-lite-preview";
+    let uncached = calculate_cost_for_provider("google", model, &usage(1_000_000, 0, 0, 0));
+    let cached = calculate_cost_for_provider("google", model, &usage(400_000, 0, 600_000, 0));
+
+    assert!(uncached.total > 0.0);
+    assert!((cached.total - uncached.total).abs() < 1e-9);
+
+    let rated = calculate_cost("claude-sonnet-4-6", &usage(0, 0, 1_000_000, 0));
+    assert!((rated.total - 0.30).abs() < 1e-9);
+}

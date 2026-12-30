@@ -156,6 +156,21 @@ impl ToolFilter {
     }
 }
 
+/// How a connection establishes its MCP lifecycle.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum McpProtocol {
+    /// The `initialize` handshake.
+    #[default]
+    Legacy,
+    /// The stateless `2026-07-28` protocol: `server/discover`, no session,
+    /// client metadata in every request.
+    Stateless,
+    /// Probe for the stateless protocol and fall back to the handshake.
+    Auto,
+}
+
 /// Configuration for connecting to a single MCP server.
 #[non_exhaustive]
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -181,6 +196,24 @@ pub struct McpServerConfig {
     /// Defaults to [`DEFAULT_DISCOVERY_TIMEOUT_MS`]. Set to `None` to opt out.
     #[serde(default = "default_discovery_timeout_ms")]
     pub discovery_timeout_ms: Option<u64>,
+    /// Declare form elicitation support to this server, so it may pause a
+    /// tool call until a person answers a form.
+    ///
+    /// Declared only with [`McpProtocol::Stateless`]. With `Legacy` or `Auto`
+    /// a handshake can happen, where a form would arrive as a request the
+    /// library cannot hand to the host, so nothing is declared and a warning
+    /// is logged.
+    #[serde(default)]
+    pub form_elicitation: bool,
+    /// Lifecycle used to connect. Defaults to [`McpProtocol::Legacy`].
+    #[serde(default)]
+    pub protocol: McpProtocol,
+    /// Client name sent to the server. Defaults to `swink-agent-mcp`.
+    #[serde(default)]
+    pub client_name: Option<String>,
+    /// Client version sent to the server. Defaults to this crate's version.
+    #[serde(default)]
+    pub client_version: Option<String>,
 }
 
 const fn default_requires_approval() -> bool {
@@ -213,7 +246,33 @@ impl McpServerConfig {
             requires_approval: default_requires_approval(),
             connect_timeout_ms: default_connect_timeout_ms(),
             discovery_timeout_ms: default_discovery_timeout_ms(),
+            form_elicitation: false,
+            protocol: McpProtocol::Legacy,
+            client_name: None,
+            client_version: None,
         }
+    }
+
+    /// Declare form elicitation support to this server.
+    #[must_use]
+    pub const fn with_form_elicitation(mut self, enabled: bool) -> Self {
+        self.form_elicitation = enabled;
+        self
+    }
+
+    /// Choose the lifecycle used to connect.
+    #[must_use]
+    pub const fn with_protocol(mut self, protocol: McpProtocol) -> Self {
+        self.protocol = protocol;
+        self
+    }
+
+    /// Set the client name and version sent to the server.
+    #[must_use]
+    pub fn with_client_info(mut self, name: impl Into<String>, version: impl Into<String>) -> Self {
+        self.client_name = Some(name.into());
+        self.client_version = Some(version.into());
+        self
     }
 
     /// Prefix all tool names discovered from this server with `{prefix}_`.

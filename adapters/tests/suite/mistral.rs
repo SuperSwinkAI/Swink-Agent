@@ -1159,3 +1159,55 @@ async fn mistral_extra_merges_into_top_level_body() {
         "typed `max_tokens` must win over the colliding extra entry: {body}"
     );
 }
+
+#[tokio::test]
+async fn a_user_text_message_next_to_any_message_is_sent_in_an_order_mistral_accepts() {
+    let body = [
+        r#"data: {"choices":[{"delta":{"content":"ok"},"index":0}]}"#,
+        "",
+        r#"data: {"choices":[{"delta":{},"finish_reason":"stop","index":0}],"usage":{"prompt_tokens":1,"completion_tokens":1}}"#,
+        "",
+        "data: [DONE]",
+        "",
+        "",
+    ]
+    .join("\n");
+    let expected = [
+        (
+            "after_tool_result",
+            &["user", "assistant", "tool", "assistant", "user"][..],
+        ),
+        ("after_user", &["user", "user"][..]),
+        ("after_assistant", &["user", "assistant", "user"][..]),
+        ("before_user", &["user", "user"][..]),
+    ];
+
+    for ((name, messages), (expected_name, roles)) in
+        swink_agent::testing::adjacent_user_message_cases()
+            .into_iter()
+            .zip(expected)
+    {
+        assert_eq!(name, expected_name);
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .respond_with(sse_response(&body))
+            .mount(&server)
+            .await;
+        let sf = MistralStreamFn::new(server.uri(), "test-key");
+        let context = AgentContext::new(String::new(), messages, Vec::new());
+
+        collect_events_with_context(&sf, &context).await;
+
+        let received = server.received_requests().await.unwrap();
+        let sent: Value = serde_json::from_slice(&received[0].body).unwrap();
+        let sent_roles: Vec<&str> = sent["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|message| message["role"].as_str().unwrap())
+            .collect();
+        assert_eq!(sent_roles, roles, "{name}");
+        assert_eq!(sent.to_string().matches("dynamic").count(), 1, "{name}");
+    }
+}

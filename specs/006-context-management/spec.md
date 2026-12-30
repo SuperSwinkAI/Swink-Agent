@@ -6,6 +6,8 @@
 **Status**: Draft
 **Input**: Context windowing, transformation hooks, versioned history, message conversion pipeline, context caching, and overflow prediction. Manages how conversation history is pruned, transformed, cached, and prepared for LLM providers. References: PRD §5 (Agent Context), PRD §10.1 (Context Window Overflow), PRD §12.2 (Loop Config — transform_context, convert_to_llm), HLD Agent Context, Google ADK ContextCacheConfig, Anthropic cache_control blocks.
 
+> **Superseded in part by [spec 047](../047-history-prompt-caching/spec.md) (2026-12-27).** FR-013 (adapters translate write/read cache annotations), FR-016 (the cached prefix is never compacted), FR-019 (cache-miss retry) and User Story 6 scenarios 1 and 3 (placement of the dynamic prompt) are replaced by spec 047. `CacheConfig` is deprecated there; `CacheStrategy` is the only caching switch.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Automatic Context Pruning for Long Conversations (Priority: P1)

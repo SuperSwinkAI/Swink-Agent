@@ -64,6 +64,7 @@ fn source_chain() {
 }
 
 /// `is_retryable` returns true only for the expected variants.
+#[allow(deprecated)]
 #[test]
 fn retryable_classification() {
     assert!(AgentError::ModelThrottled.is_retryable());
@@ -246,6 +247,7 @@ fn error_all_variants_implement_std_error() {
 
 // ── T037: is_retryable classification ──
 
+#[allow(deprecated)]
 #[test]
 fn error_retryable_classification() {
     assert!(AgentError::ModelThrottled.is_retryable());

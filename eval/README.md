@@ -65,8 +65,8 @@ cargo add swink-agent-eval --features "trace-ingest,trace-opensearch,trace-cloud
 
 ```toml
 [dependencies]
-swink-agent = "0.17"
-swink-agent-eval = { version = "0.17", features = ["yaml"] }
+swink-agent = "0.18"
+swink-agent-eval = { version = "0.18", features = ["yaml"] }
 tokio = { version = "1", features = ["full"] }
 ```
 

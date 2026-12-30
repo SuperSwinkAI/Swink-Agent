@@ -1374,3 +1374,193 @@ async fn replay_asks_conversation_bound_models_to_drop_stale_thinking() {
         );
     }
 }
+
+async fn cache_request(options: StreamOptions) -> serde_json::Value {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(sse_response(&basic_text_sse()))
+        .mount(&server)
+        .await;
+    let stream_fn = AnthropicStreamFn::new(server.uri(), "test-key");
+    let hint = swink_agent::CacheHint::Write {
+        ttl: std::time::Duration::from_hours(1),
+    };
+    let mut first = swink_agent::UserMessage::new(vec![ContentBlock::Text {
+        text: "first".into(),
+    }]);
+    first.cache_hint = Some(hint.clone());
+    let mut second = swink_agent::UserMessage::new(vec![ContentBlock::Text {
+        text: "second".into(),
+    }]);
+    second.cache_hint = Some(hint);
+    let context = swink_agent::AgentContext::new(
+        "You are helpful.",
+        vec![
+            AgentMessage::Llm(LlmMessage::User(first)),
+            AgentMessage::Llm(LlmMessage::Assistant(AssistantMessage::new(
+                vec![ContentBlock::Text {
+                    text: "answer".into(),
+                }],
+                "anthropic",
+                "claude-sonnet-4-20250514",
+            ))),
+            AgentMessage::Llm(LlmMessage::User(second)),
+        ],
+        vec![Arc::new(swink_agent::testing::MockTool::new("echo"))],
+    );
+    stream_fn
+        .stream(&test_model(), &context, &options, CancellationToken::new())
+        .collect::<Vec<_>>()
+        .await;
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .remove(0)
+        .body_json()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn auto_caching_sends_tool_system_and_two_history_cache_points() {
+    let body = cache_request(
+        StreamOptions::default().with_cache_strategy(swink_agent::CacheStrategy::Auto),
+    )
+    .await;
+
+    let ephemeral = serde_json::json!({"type": "ephemeral"});
+    assert_eq!(body["tools"][0]["cache_control"], ephemeral);
+    assert_eq!(body["system"][0]["cache_control"], ephemeral);
+    assert_eq!(
+        body["messages"][0]["content"][0]["cache_control"],
+        ephemeral
+    );
+    assert_eq!(
+        body["messages"][2]["content"][0]["cache_control"],
+        ephemeral
+    );
+    assert_eq!(body.to_string().matches("cache_control").count(), 4);
+    assert!(body.get("cache_control").is_none());
+}
+
+#[tokio::test]
+async fn the_extended_lifetime_applies_to_every_cache_point() {
+    let body = cache_request(
+        StreamOptions::default()
+            .with_cache_strategy(swink_agent::CacheStrategy::Auto)
+            .with_cache_lifetime(swink_agent::CacheLifetime::Extended),
+    )
+    .await;
+
+    let text = body.to_string();
+    assert_eq!(text.matches("cache_control").count(), 4);
+    assert_eq!(text.matches(r#""ttl":"1h""#).count(), 4);
+}
+
+#[tokio::test]
+async fn without_a_cache_strategy_no_cache_point_is_sent() {
+    let body = cache_request(
+        StreamOptions::default().with_cache_lifetime(swink_agent::CacheLifetime::Extended),
+    )
+    .await;
+
+    assert!(!body.to_string().contains("cache_control"));
+    assert!(!body.to_string().contains("ttl"));
+}
+
+fn tool_use_sse(id: &str) -> String {
+    [
+        "event: message_start".to_owned(),
+        r#"data: {"type":"message_start","message":{"usage":{"input_tokens":25}}}"#.to_owned(),
+        String::new(),
+        "event: content_block_start".to_owned(),
+        format!(
+            r#"data: {{"type":"content_block_start","index":0,"content_block":{{"type":"tool_use","id":"{id}","name":"echo"}}}}"#
+        ),
+        String::new(),
+        "event: content_block_delta".to_owned(),
+        r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{}"}}"#.to_owned(),
+        String::new(),
+        "event: content_block_stop".to_owned(),
+        r#"data: {"type":"content_block_stop","index":0}"#.to_owned(),
+        String::new(),
+        "event: message_delta".to_owned(),
+        r#"data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":20}}"#.to_owned(),
+        String::new(),
+        "event: message_stop".to_owned(),
+        r#"data: {"type":"message_stop"}"#.to_owned(),
+        String::new(),
+        String::new(),
+    ]
+    .join("\n")
+}
+
+fn cache_point_blocks(body: &serde_json::Value) -> Vec<serde_json::Value> {
+    body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|message| message["content"].as_array().unwrap().iter())
+        .filter(|block| block.get("cache_control").is_some())
+        .cloned()
+        .collect()
+}
+
+#[tokio::test]
+async fn each_request_in_a_tool_loop_reuses_the_previous_requests_last_cache_point() {
+    let server = MockServer::start().await;
+    for id in ["tu_1", "tu_2"] {
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .respond_with(sse_response(&tool_use_sse(id)))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(sse_response(&basic_text_sse()))
+        .mount(&server)
+        .await;
+
+    let options = swink_agent::AgentOptions::new(
+        "You are helpful.",
+        test_model(),
+        Arc::new(AnthropicStreamFn::new(server.uri(), "test-key")),
+        swink_agent::testing::default_convert,
+    )
+    .with_tools(vec![Arc::new(swink_agent::testing::MockTool::new("echo"))])
+    .with_stream_options(
+        StreamOptions::default().with_cache_strategy(swink_agent::CacheStrategy::Auto),
+    )
+    .with_dynamic_system_prompt(|| "now".to_string())
+    .with_dynamic_system_prompt_placement(swink_agent::DynamicPromptPlacement::End);
+    let mut agent = swink_agent::Agent::new(options);
+
+    agent
+        .prompt_async(vec![swink_agent::testing::user_msg("question")])
+        .await
+        .unwrap();
+
+    let bodies: Vec<serde_json::Value> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|request| request.body_json().unwrap())
+        .collect();
+    assert_eq!(bodies.len(), 3);
+    let points: Vec<Vec<serde_json::Value>> = bodies.iter().map(cache_point_blocks).collect();
+    assert_eq!(points[0].len(), 1);
+    assert_eq!(points[1].len(), 2);
+    assert_eq!(points[2].len(), 2);
+    for pair in points.windows(2) {
+        assert_eq!(pair[1][0], *pair[0].last().unwrap());
+    }
+    for body in &bodies {
+        let last = body["messages"].as_array().unwrap().last().unwrap();
+        assert_eq!(last["content"][0]["text"], "now");
+        assert!(last["content"][0].get("cache_control").is_none());
+    }
+}

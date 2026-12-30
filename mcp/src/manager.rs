@@ -14,6 +14,9 @@ use tracing::warn;
 
 use crate::config::McpServerConfig;
 use crate::connection::McpConnection;
+use crate::elicitation::{
+    ElicitationHandler, ElicitationResponse, PendingToolCall, ToolCallOutcome,
+};
 use crate::error::McpError;
 use crate::tool::McpTool;
 
@@ -54,6 +57,7 @@ pub struct McpManager {
     tools: Vec<Arc<dyn AgentTool>>,
     event_tx: Option<UnboundedSender<AgentEvent>>,
     credential_resolver: Option<Arc<dyn CredentialResolver>>,
+    elicitation_handler: Option<Arc<dyn ElicitationHandler>>,
 }
 
 impl McpManager {
@@ -68,7 +72,55 @@ impl McpManager {
             tools: Vec::new(),
             event_tx: None,
             credential_resolver: None,
+            elicitation_handler: None,
         }
+    }
+
+    /// Answer servers' forms with `handler` during tool calls.
+    ///
+    /// Form elicitation is declared to every server this manager connects,
+    /// whatever [`McpServerConfig::form_elicitation`] says, and the handler
+    /// is given to each connection. A server not configured with
+    /// [`McpProtocol::Stateless`](crate::McpProtocol) is not told and does not ask.
+    ///
+    /// Connections passed to [`from_connections`](Self::from_connections) are
+    /// already built and do not get the handler; a warning is logged. Attach
+    /// it to each of them with [`McpConnection::with_elicitation_handler`]
+    /// first.
+    #[must_use]
+    pub fn with_elicitation_handler(mut self, handler: Arc<dyn ElicitationHandler>) -> Self {
+        if !self.connections.is_empty() {
+            warn!(
+                "elicitation handler set on a manager built from existing connections; \
+                 those connections will not use it"
+            );
+        }
+        for config in &mut self.configs {
+            config.form_elicitation = true;
+        }
+        self.elicitation_handler = Some(handler);
+        self
+    }
+
+    /// Resume a paused tool call on the server named in `pending`.
+    ///
+    /// See [`McpConnection::resume_tool_call`].
+    pub async fn resume_tool_call(
+        &self,
+        pending: &PendingToolCall,
+        responses: HashMap<String, ElicitationResponse>,
+    ) -> Result<ToolCallOutcome, McpError> {
+        let connection = self
+            .connections
+            .iter()
+            .find(|connection| connection.config.name == pending.server_name)
+            .ok_or_else(|| McpError::ToolCallFailed {
+                server: pending.server_name.clone(),
+                tool: pending.tool_name.clone(),
+                reason: "no connection to this MCP server".to_string(),
+                source: None,
+            })?;
+        connection.resume_tool_call(pending, responses).await
     }
 
     /// Wire up an event channel for crash-detection notifications.
@@ -114,6 +166,7 @@ impl McpManager {
             tools,
             event_tx: None,
             credential_resolver: None,
+            elicitation_handler: None,
         })
     }
 
@@ -139,11 +192,16 @@ impl McpManager {
             .map(|(index, config)| {
                 let credential_resolver = self.credential_resolver.clone();
                 let event_tx = self.event_tx.clone();
+                let handler = self.elicitation_handler.clone();
                 async move {
                     let server_name = config.name.clone();
                     let result =
                         McpConnection::connect_with_resolver(config, credential_resolver, event_tx)
-                            .await;
+                            .await
+                            .map(|connection| match handler {
+                                Some(handler) => connection.with_elicitation_handler(handler),
+                                None => connection,
+                            });
                     (index, server_name, result)
                 }
             })
@@ -220,6 +278,7 @@ impl std::fmt::Debug for McpManager {
             .field("tools", &self.tools.len())
             .field("event_tx", &self.event_tx.is_some())
             .field("credential_resolver", &self.credential_resolver.is_some())
+            .field("elicitation_handler", &self.elicitation_handler.is_some())
             .finish()
     }
 }

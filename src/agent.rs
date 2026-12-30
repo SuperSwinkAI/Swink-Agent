@@ -247,6 +247,7 @@ pub struct Agent {
     /// One-shot corrective retry for reasoning-only turns (default off).
     reasoning_only_nudge: bool,
     live_stream_deltas: bool,
+    dynamic_prompt_placement: crate::DynamicPromptPlacement,
     pre_turn_policies: Vec<Arc<dyn crate::policy::PreTurnPolicy>>,
     pre_dispatch_policies: Vec<Arc<dyn crate::policy::PreDispatchPolicy>>,
     post_turn_policies: Vec<Arc<dyn crate::policy::PostTurnPolicy>>,
@@ -278,6 +279,7 @@ pub struct Agent {
     /// Timeout applied around a credential resolver's `resolve()` call.
     credential_timeout: std::time::Duration,
     /// Optional context caching configuration.
+    #[allow(deprecated)]
     cache_config: Option<crate::context_cache::CacheConfig>,
     /// Optional dynamic system prompt.
     dynamic_system_prompt: Option<Arc<dyn Fn() -> String + Send + Sync>>,
@@ -306,6 +308,7 @@ pub struct Agent {
 impl Agent {
     /// Create a new agent from the given options.
     #[must_use]
+    #[allow(deprecated)]
     pub fn new(options: AgentOptions) -> Self {
         // Warn (once per process) if the compiled-in pricing table is stale.
         crate::model_catalog::warn_if_pricing_stale();
@@ -365,6 +368,7 @@ impl Agent {
             approval_mode: options.approval_mode,
             reasoning_only_nudge: options.reasoning_only_nudge,
             live_stream_deltas: options.live_stream_deltas,
+            dynamic_prompt_placement: options.dynamic_prompt_placement,
             pre_turn_policies: options.pre_turn_policies,
             pre_dispatch_policies: options.pre_dispatch_policies,
             post_turn_policies: options.post_turn_policies,

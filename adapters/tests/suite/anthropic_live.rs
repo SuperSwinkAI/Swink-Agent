@@ -482,3 +482,84 @@ async fn live_thinking_replay_across_a_tool_call() {
     let raw = payloads.lock().unwrap().clone();
     assert!(raw.contains("prefix_binding_mismatch"), "{raw}");
 }
+
+#[tokio::test]
+#[ignore = "hits live API"]
+async fn live_history_is_read_from_cache_on_the_second_call() {
+    let key = anthropic_key();
+    let sf = AnthropicStreamFn::new("https://api.anthropic.com", &key);
+    let model = cheap_model();
+    let options = StreamOptions::default().with_cache_strategy(swink_agent::CacheStrategy::Auto);
+    let hint = swink_agent::CacheHint::Write {
+        ttl: Duration::from_mins(5),
+    };
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let long_text = format!(
+        "Run {nonce}. {}",
+        "The quick brown fox jumps over the lazy dog. ".repeat(1200)
+    );
+    let mut first = UserMessage::new(vec![ContentBlock::Text { text: long_text }]);
+    first.cache_hint = Some(hint.clone());
+    let mut context = AgentContext::new(
+        "Reply in one word.",
+        vec![AgentMessage::Llm(LlmMessage::User(first))],
+        Vec::new(),
+    );
+
+    let usage_of = |events: &[AssistantMessageEvent]| {
+        events
+            .iter()
+            .find_map(|e| match e {
+                AssistantMessageEvent::Done { usage, .. } => Some(usage.clone()),
+                _ => None,
+            })
+            .expect("missing Done event")
+    };
+
+    let events = timeout(
+        TIMEOUT,
+        sf.stream(&model, &context, &options, CancellationToken::new())
+            .collect::<Vec<_>>(),
+    )
+    .await
+    .expect("timed out");
+    let first_usage = usage_of(&events);
+    assert!(first_usage.cache_write > 0, "{first_usage:?}");
+
+    context
+        .messages
+        .push(AgentMessage::Llm(LlmMessage::Assistant(
+            swink_agent::AssistantMessage::new(
+                vec![ContentBlock::Text { text: "Ok".into() }],
+                "anthropic",
+                &model.model_id,
+            ),
+        )));
+    let mut second = UserMessage::new(vec![ContentBlock::Text {
+        text: "And again?".into(),
+    }]);
+    second.cache_hint = Some(hint);
+    context
+        .messages
+        .push(AgentMessage::Llm(LlmMessage::User(second)));
+
+    let events = timeout(
+        TIMEOUT,
+        sf.stream(&model, &context, &options, CancellationToken::new())
+            .collect::<Vec<_>>(),
+    )
+    .await
+    .expect("timed out");
+    let second_usage = usage_of(&events);
+    assert!(
+        second_usage.cache_read >= first_usage.cache_write,
+        "{second_usage:?}"
+    );
+    assert!(
+        second_usage.input < second_usage.cache_read,
+        "{second_usage:?}"
+    );
+}

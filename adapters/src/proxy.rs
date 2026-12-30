@@ -5,6 +5,7 @@
 //! to `{base_url}/v1/stream`, and parses the resulting SSE event stream into
 //! [`AssistantMessageEvent`] values.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, VecDeque};
 use std::pin::Pin;
 
@@ -29,7 +30,7 @@ use crate::sse::{SseLine, sse_data_lines_with_callback};
 struct ProxyRequest<'a> {
     model: &'a str,
     system: &'a str,
-    messages: Vec<&'a LlmMessage>,
+    messages: Vec<Cow<'a, LlmMessage>>,
     options: ProxyRequestOptions<'a>,
 }
 
@@ -256,11 +257,22 @@ async fn send_request(
         );
     }
 
-    let llm_messages: Vec<&LlmMessage> = context
+    let strip_hints = matches!(options.cache_strategy, swink_agent::CacheStrategy::Auto);
+    let llm_messages: Vec<Cow<'_, LlmMessage>> = context
         .messages
         .iter()
         .filter_map(|msg| match msg {
-            swink_agent::AgentMessage::Llm(llm) => Some(llm),
+            swink_agent::AgentMessage::Llm(llm) if strip_hints && msg.cache_hint().is_some() => {
+                let mut unhinted = llm.clone();
+                match &mut unhinted {
+                    LlmMessage::User(m) => m.cache_hint = None,
+                    LlmMessage::Assistant(m) => m.cache_hint = None,
+                    LlmMessage::ToolResult(m) => m.cache_hint = None,
+                    _ => {}
+                }
+                Some(Cow::Owned(unhinted))
+            }
+            swink_agent::AgentMessage::Llm(llm) => Some(Cow::Borrowed(llm)),
             // Custom messages, and any future AgentMessage variant, have no
             // representation in the proxy wire protocol — drop them.
             _ => None,

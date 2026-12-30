@@ -35,6 +35,8 @@ mod agent_structured;
 #[cfg(feature = "testkit")]
 mod approval;
 #[cfg(feature = "testkit")]
+mod cache_history;
+#[cfg(feature = "testkit")]
 mod cache_prefix_tracking;
 #[cfg(feature = "testkit")]
 mod composed;

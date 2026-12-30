@@ -44,9 +44,26 @@ pub enum CacheStrategy {
     /// No caching (default) — no cache markers injected.
     #[default]
     None,
-    /// Adapter determines optimal cache points (e.g., system prompt + tool
-    /// definitions for Anthropic, long context for Google).
+    /// The adapter places the cache points. On Anthropic: the tool
+    /// definitions, the system prompt and the conversation history. `OpenAI`
+    /// and Gemini cache request prefixes on their own, so nothing is added to
+    /// their requests.
     Auto,
+}
+
+/// How long the provider keeps a cache entry written under
+/// [`CacheStrategy::Auto`].
+///
+/// Adapters whose provider has no lifetime setting ignore it.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CacheLifetime {
+    /// The provider's default lifetime (five minutes on Anthropic).
+    #[default]
+    Default,
+    /// The provider's longer lifetime (one hour on Anthropic), at a higher
+    /// price per cache write.
+    Extended,
 }
 
 // ─── OnRawPayload ───────────────────────────────────────────────────────────
@@ -584,6 +601,8 @@ pub struct StreamOptions {
     pub transport: StreamTransport,
     /// Provider-agnostic caching configuration.
     pub cache_strategy: CacheStrategy,
+    /// Lifetime of the cache entries written under `cache_strategy`.
+    pub cache_lifetime: CacheLifetime,
     /// Optional callback for observing raw SSE data lines before parsing.
     pub on_raw_payload: Option<OnRawPayload>,
     /// Optional callback receiving the provider's rate-limit headers, once
@@ -636,6 +655,13 @@ impl StreamOptions {
         self
     }
 
+    /// Set how long the provider keeps cache entries.
+    #[must_use]
+    pub const fn with_cache_lifetime(mut self, cache_lifetime: CacheLifetime) -> Self {
+        self.cache_lifetime = cache_lifetime;
+        self
+    }
+
     /// Set a callback for observing raw SSE data lines before parsing.
     #[must_use]
     pub fn with_on_raw_payload(mut self, on_raw_payload: OnRawPayload) -> Self {
@@ -667,6 +693,7 @@ impl std::fmt::Debug for StreamOptions {
             .field("api_key", &self.api_key)
             .field("transport", &self.transport)
             .field("cache_strategy", &self.cache_strategy)
+            .field("cache_lifetime", &self.cache_lifetime)
             .field(
                 "on_raw_payload",
                 &self.on_raw_payload.as_ref().map(|_| "<callback>"),
