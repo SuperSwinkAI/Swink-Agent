@@ -63,6 +63,15 @@ impl GenerateOptions {
     }
 }
 
+fn check_embedding_input(token_count: usize, limit: u32) -> Result<(), LocalModelError> {
+    if u32::try_from(token_count).is_ok_and(|count| count <= limit) {
+        return Ok(());
+    }
+    Err(LocalModelError::embedding(format!(
+        "input is {token_count} tokens; the embedding model accepts at most {limit}"
+    )))
+}
+
 fn build_sampler(options: GenerateOptions) -> LlamaSampler {
     options
         .normalized_temperature()
@@ -253,14 +262,19 @@ impl LlamaRunner {
         let config = self.config.clone();
 
         let handle = std::thread::spawn(move || -> Result<Vec<f32>, LocalModelError> {
+            let n_ctx = config.context_length.min(model.n_ctx_train());
             let ctx_params = LlamaContextParams::default()
-                .with_n_ctx(std::num::NonZeroU32::new(config.context_length))
+                .with_n_ctx(std::num::NonZeroU32::new(n_ctx))
+                .with_n_batch(n_ctx)
+                .with_n_ubatch(n_ctx)
                 .with_n_threads(i32::try_from(config.n_threads).unwrap_or(i32::MAX))
                 .with_embeddings(true);
 
             let mut ctx = model
                 .new_context(&backend, ctx_params)
                 .map_err(|e| LocalModelError::embedding(format!("context creation failed: {e}")))?;
+
+            check_embedding_input(tokens.len(), ctx.n_ubatch().min(ctx.n_ctx()))?;
 
             let mut batch = LlamaBatch::new(tokens.len(), 1);
             batch
