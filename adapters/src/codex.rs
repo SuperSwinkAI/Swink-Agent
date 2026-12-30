@@ -38,7 +38,7 @@
 //! chatgpt-account-id: <the token's `https://api.openai.com/auth`.`chatgpt_account_id` claim>
 //! OpenAI-Beta: responses=experimental
 //! originator: <your client name>
-//! session_id: <uuid v4, fresh per request>
+//! session_id: <`StreamOptions::session_id`, or a fresh uuid v4 per request>
 //! ```
 //!
 //! Quota arrives in `x-codex-*` response headers and is surfaced through
@@ -354,8 +354,14 @@ impl StreamFn for CodexStreamFn {
                 headers.insert(HeaderName::from_static("chatgpt-account-id"), account_id);
                 headers.insert(
                     HeaderName::from_static("session_id"),
-                    HeaderValue::from_str(&uuid::Uuid::new_v4().to_string())
-                        .expect("uuid is ASCII"),
+                    options
+                        .session_id
+                        .as_deref()
+                        .and_then(|id| HeaderValue::from_str(id).ok())
+                        .unwrap_or_else(|| {
+                            HeaderValue::from_str(&uuid::Uuid::new_v4().to_string())
+                                .expect("uuid is ASCII")
+                        }),
                 );
 
                 let options = options.with_api_key(token);

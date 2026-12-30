@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::pin::Pin;
+use std::time::Duration;
 
 use futures::stream::{self, Stream, StreamExt as _};
 use serde::Serialize;
@@ -15,8 +16,9 @@ use tracing::{debug, error, warn};
 
 use swink_agent::ContentBlock;
 use swink_agent::{
-    AgentContext, AgentMessage, AssistantMessageEvent, CacheStrategy, Cost, LlmMessage, ModelSpec,
-    ServingOptionSupport, StopReason, StreamFn, StreamOptions, ThinkingLevel, Usage,
+    AgentContext, AgentMessage, AssistantMessageEvent, CacheHint, CacheLifetime, CacheStrategy,
+    Cost, LlmMessage, ModelSpec, ServingOptionSupport, StopReason, StreamFn, StreamOptions,
+    ThinkingLevel, Usage,
 };
 
 use crate::base::AdapterBase;
@@ -31,7 +33,11 @@ use swink_agent::stream_assembly::BlockAccumulator;
 #[serde(tag = "type")]
 enum AnthropicContentBlock {
     #[serde(rename = "text")]
-    Text { text: String },
+    Text {
+        text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cache_control: Option<CacheControl>,
+    },
     #[serde(rename = "thinking")]
     Thinking { thinking: String, signature: String },
     #[serde(rename = "redacted_thinking")]
@@ -41,17 +47,34 @@ enum AnthropicContentBlock {
         id: String,
         name: String,
         input: Value,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cache_control: Option<CacheControl>,
     },
     #[serde(rename = "tool_result")]
     ToolResult {
         tool_use_id: String,
         content: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cache_control: Option<CacheControl>,
     },
 }
 
 impl AnthropicContentBlock {
     const fn is_thinking(&self) -> bool {
         matches!(self, Self::Thinking { .. } | Self::RedactedThinking { .. })
+    }
+
+    const fn cache_slot(&mut self) -> Option<&mut Option<CacheControl>> {
+        match self {
+            Self::Text {
+                text,
+                cache_control,
+            } if !text.is_empty() => Some(cache_control),
+            Self::ToolUse { cache_control, .. } | Self::ToolResult { cache_control, .. } => {
+                Some(cache_control)
+            }
+            _ => None,
+        }
     }
 }
 
@@ -85,6 +108,20 @@ struct SystemBlock {
 #[derive(Debug, Clone, Serialize)]
 struct CacheControl {
     r#type: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ttl: Option<&'static str>,
+}
+
+impl CacheControl {
+    const fn new(lifetime: CacheLifetime) -> Self {
+        Self {
+            r#type: "ephemeral",
+            ttl: match lifetime {
+                CacheLifetime::Extended => Some("1h"),
+                _ => None,
+            },
+        }
+    }
 }
 
 /// Thinking configuration.
@@ -347,13 +384,15 @@ async fn send_request(
     let replay_thinking =
         anthropic.replay_thinking && prepare_thinking_replay(&model.model_id, &mut controls);
 
+    let cache = matches!(options.cache_strategy, CacheStrategy::Auto)
+        .then(|| CacheControl::new(options.cache_lifetime));
+
     let (system_text, messages) = convert_messages(
         &context.messages,
         &context.system_prompt,
         replay_thinking.then_some(model.provider.as_str()),
+        cache.as_ref(),
     );
-
-    let use_caching = matches!(options.cache_strategy, CacheStrategy::Auto);
 
     let mut tools: Vec<AnthropicToolDef> = extract_tool_schemas(&context.tools)
         .into_iter()
@@ -366,19 +405,15 @@ async fn send_request(
         .collect();
 
     // Apply cache strategy: inject cache_control on system prompt and last tool def
-    let system = if use_caching {
+    let system = if let Some(cache) = cache {
         if let Some(last) = tools.last_mut() {
-            last.cache_control = Some(CacheControl {
-                r#type: "ephemeral",
-            });
+            last.cache_control = Some(cache.clone());
         }
         system_text.map(|text| {
             serde_json::to_value(vec![SystemBlock {
                 r#type: "text",
                 text,
-                cache_control: Some(CacheControl {
-                    r#type: "ephemeral",
-                }),
+                cache_control: Some(cache),
             }])
             .unwrap_or(Value::Null)
         })
@@ -683,6 +718,7 @@ fn convert_messages(
     messages: &[AgentMessage],
     system_prompt: &str,
     replay_thinking_from: Option<&str>,
+    cache: Option<&CacheControl>,
 ) -> (Option<String>, Vec<AnthropicMessage>) {
     let system = if system_prompt.is_empty() {
         None
@@ -691,6 +727,7 @@ fn convert_messages(
     };
 
     let mut result: Vec<AnthropicMessage> = Vec::new();
+    let mut cache_points: Vec<(usize, usize, CacheControl)> = Vec::new();
 
     for msg in messages {
         let AgentMessage::Llm(llm) = msg else {
@@ -701,52 +738,16 @@ fn convert_messages(
                 let text = ContentBlock::extract_text(&user.content);
                 result.push(AnthropicMessage {
                     role: "user".to_string(),
-                    content: vec![AnthropicContentBlock::Text { text }],
+                    content: vec![AnthropicContentBlock::Text {
+                        text,
+                        cache_control: None,
+                    }],
                 });
             }
             LlmMessage::Assistant(assistant) => {
                 let replay = replay_thinking_from == Some(assistant.provider.as_str())
                     && ClaudeModel::parse(&assistant.model_id).family != ClaudeFamily::Other;
-                let mut content = Vec::new();
-                for block in &assistant.content {
-                    match block {
-                        ContentBlock::Thinking {
-                            thinking,
-                            signature: Some(signature),
-                        } if replay => {
-                            content.push(replayed_thinking(thinking, signature));
-                        }
-                        ContentBlock::Text { text } if !text.is_empty() => {
-                            content.push(AnthropicContentBlock::Text { text: text.clone() });
-                        }
-                        ContentBlock::ToolCall {
-                            id,
-                            name,
-                            arguments,
-                            ..
-                        } => {
-                            // Issue #619: loop-level scrub coerces incomplete tool-use
-                            // blocks into object-typed arguments before reaching here.
-                            // Debug builds assert the invariant to catch regressions.
-                            debug_assert!(
-                                arguments.is_object(),
-                                "anthropic adapter: tool_use arguments must be a JSON object (got {arguments:?}); loop-level sanitize_incomplete_tool_calls should have coerced this before dispatch"
-                            );
-                            content.push(AnthropicContentBlock::ToolUse {
-                                id: id.clone(),
-                                name: name.clone(),
-                                input: arguments.clone(),
-                            });
-                        }
-                        _ => {}
-                    }
-                }
-                while content
-                    .last()
-                    .is_some_and(AnthropicContentBlock::is_thinking)
-                {
-                    content.pop();
-                }
+                let content = assistant_blocks(assistant, replay);
                 if !content.is_empty() {
                     result.push(AnthropicMessage {
                         role: "assistant".to_string(),
@@ -759,6 +760,7 @@ fn convert_messages(
                 let block = AnthropicContentBlock::ToolResult {
                     tool_use_id: tool_result.tool_call_id.clone(),
                     content: text,
+                    cache_control: None,
                 };
 
                 // Combine consecutive tool results into a single user message.
@@ -770,22 +772,114 @@ fn convert_messages(
                         .all(|b| matches!(b, AnthropicContentBlock::ToolResult { .. }))
                 {
                     last.content.push(block);
-                    continue;
+                } else {
+                    result.push(AnthropicMessage {
+                        role: "user".to_string(),
+                        content: vec![block],
+                    });
                 }
-
-                result.push(AnthropicMessage {
-                    role: "user".to_string(),
-                    content: vec![block],
-                });
             }
             // Unknown future LlmMessage variant: nothing sensible to send to
             // Anthropic, so drop it — same as messages skipped elsewhere in
             // this loop (e.g. non-LLM AgentMessage variants).
             &_ => {}
         }
+        if let Some(cache) = cache
+            && let Some(CacheHint::Write { ttl }) = msg.cache_hint()
+            && let Some(last) = result.last()
+        {
+            let control = if *ttl < Duration::from_hours(1) {
+                CacheControl::new(CacheLifetime::Default)
+            } else {
+                cache.clone()
+            };
+            cache_points.push((result.len() - 1, last.content.len() - 1, control));
+        }
+    }
+
+    for (message, block, control) in cache_points.into_iter().rev().take(2) {
+        mark_cache_point(&mut result, message, block, control);
     }
 
     (system, result)
+}
+
+/// The blocks of one assistant turn, without trailing thinking blocks.
+fn assistant_blocks(
+    assistant: &swink_agent::AssistantMessage,
+    replay: bool,
+) -> Vec<AnthropicContentBlock> {
+    let mut content = Vec::new();
+    for block in &assistant.content {
+        match block {
+            ContentBlock::Thinking {
+                thinking,
+                signature: Some(signature),
+            } if replay => {
+                content.push(replayed_thinking(thinking, signature));
+            }
+            ContentBlock::Text { text } if !text.is_empty() => {
+                content.push(AnthropicContentBlock::Text {
+                    text: text.clone(),
+                    cache_control: None,
+                });
+            }
+            ContentBlock::ToolCall {
+                id,
+                name,
+                arguments,
+                ..
+            } => {
+                // Issue #619: loop-level scrub coerces incomplete tool-use
+                // blocks into object-typed arguments before reaching here.
+                // Debug builds assert the invariant to catch regressions.
+                debug_assert!(
+                    arguments.is_object(),
+                    "anthropic adapter: tool_use arguments must be a JSON object (got {arguments:?}); loop-level sanitize_incomplete_tool_calls should have coerced this before dispatch"
+                );
+                content.push(AnthropicContentBlock::ToolUse {
+                    id: id.clone(),
+                    name: name.clone(),
+                    input: arguments.clone(),
+                    cache_control: None,
+                });
+            }
+            _ => {}
+        }
+    }
+    while content
+        .last()
+        .is_some_and(AnthropicContentBlock::is_thinking)
+    {
+        content.pop();
+    }
+    content
+}
+
+/// Puts `cache` on the block at (`message`, `block`), or on the nearest
+/// earlier block that can carry a cache point.
+fn mark_cache_point(
+    messages: &mut [AnthropicMessage],
+    message: usize,
+    block: usize,
+    cache: CacheControl,
+) {
+    let slot = messages[..=message]
+        .iter_mut()
+        .rev()
+        .enumerate()
+        .flat_map(|(depth, entry)| {
+            let end = if depth == 0 {
+                block + 1
+            } else {
+                entry.content.len()
+            };
+            entry.content[..end].iter_mut().rev()
+        })
+        .find_map(AnthropicContentBlock::cache_slot);
+    if let Some(slot) = slot {
+        *slot = Some(cache);
+    }
 }
 
 /// Parse Anthropic's SSE streaming response into `AssistantMessageEvent` values.

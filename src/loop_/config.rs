@@ -55,6 +55,23 @@ impl AgentLoopRuntimeState {
     }
 }
 
+/// Where the dynamic system prompt message goes in the messages of a call.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DynamicPromptPlacement {
+    /// Ahead of all conversation history. Any change to the text changes the
+    /// request from the first message on, so while a dynamic prompt is set
+    /// with this placement [`CacheStrategy::Auto`](crate::CacheStrategy::Auto)
+    /// places no cache points in the history. Tools and the system prompt
+    /// are still cached.
+    #[default]
+    Start,
+    /// After every stored message, so the history before it is the same from
+    /// one call to the next. History caching with a dynamic prompt needs this
+    /// placement.
+    End,
+}
+
 // ─── AgentLoopConfig ─────────────────────────────────────────────────────────
 
 /// Configuration for the agent loop.
@@ -161,16 +178,31 @@ pub struct AgentLoopConfig {
     pub credential_timeout: std::time::Duration,
 
     /// Optional context caching configuration.
+    #[deprecated(
+        since = "0.18.0",
+        note = "set `StreamOptions::with_cache_strategy(CacheStrategy::Auto)` and `with_cache_lifetime` instead"
+    )]
+    #[allow(deprecated)]
     pub cache_config: Option<crate::context_cache::CacheConfig>,
 
     /// Mutable cache state tracking turns since last write.
+    #[deprecated(
+        since = "0.18.0",
+        note = "providers decide cache writes and reads; use `CacheStrategy::Auto`"
+    )]
+    #[allow(deprecated)]
     pub cache_state: std::sync::Mutex<crate::context_cache::CacheState>,
 
     /// Optional dynamic system prompt closure (called fresh each turn).
     ///
-    /// Its output is injected as a user-role message after the system prompt
-    /// to avoid invalidating provider-side caches.
+    /// Its output is sent as a user-role message that is not stored in
+    /// history, placed according to `dynamic_prompt_placement`.
     pub dynamic_system_prompt: Option<Arc<dyn Fn() -> String + Send + Sync>>,
+
+    /// Where the dynamic system prompt message is placed.
+    ///
+    /// See [`AgentOptions::with_dynamic_system_prompt_placement`](crate::AgentOptions::with_dynamic_system_prompt_placement).
+    pub dynamic_prompt_placement: DynamicPromptPlacement,
 
     /// Optional operator-declared cost calculator, consulted before the
     /// compiled model catalog when pricing an assistant message the adapter
@@ -202,6 +234,7 @@ impl AgentLoopConfig {
     /// The state used by `Agent::pause()` is initialized internally so low-level
     /// loop callers do not need to construct private checkpoint plumbing.
     #[must_use]
+    #[allow(deprecated)]
     pub fn new(
         model: ModelSpec,
         stream_fn: Arc<dyn StreamFn>,
@@ -236,6 +269,7 @@ impl AgentLoopConfig {
             cache_config: None,
             cache_state: std::sync::Mutex::new(crate::context_cache::CacheState::default()),
             dynamic_system_prompt: None,
+            dynamic_prompt_placement: DynamicPromptPlacement::default(),
             cost_calculator: None,
             reasoning_only_nudge: false,
             live_stream_deltas: false,

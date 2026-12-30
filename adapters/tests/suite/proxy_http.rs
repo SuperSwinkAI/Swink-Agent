@@ -622,3 +622,45 @@ async fn serving_extra_is_dropped_and_body_unchanged() {
         "proxy options schema must stay fixed: {raw}"
     );
 }
+
+#[tokio::test]
+async fn the_cache_strategy_does_not_change_the_request_body() {
+    let mut bodies = Vec::new();
+    for (strategy, hinted) in [
+        (swink_agent::CacheStrategy::None, false),
+        (swink_agent::CacheStrategy::Auto, true),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(sse_response(&text_only_sse_body()))
+            .mount(&server)
+            .await;
+        let proxy = ProxyStreamFn::new(server.uri(), "token");
+        let mut message = swink_agent::UserMessage::new(vec![ContentBlock::Text {
+            text: "hello".into(),
+        }])
+        .with_timestamp(0);
+        if hinted {
+            message.cache_hint = Some(swink_agent::CacheHint::Write {
+                ttl: std::time::Duration::from_mins(5),
+            });
+        }
+        let context = swink_agent::AgentContext::new(
+            "system",
+            vec![swink_agent::AgentMessage::Llm(
+                swink_agent::LlmMessage::User(message),
+            )],
+            Vec::new(),
+        );
+        let options = StreamOptions::default().with_cache_strategy(strategy);
+        proxy
+            .stream(&test_model(), &context, &options, CancellationToken::new())
+            .collect::<Vec<_>>()
+            .await;
+        let request = server.received_requests().await.unwrap().remove(0);
+        bodies.push(request.body_json::<serde_json::Value>().unwrap());
+    }
+
+    assert_eq!(bodies[0], bodies[1]);
+    assert!(!bodies[1].to_string().contains("cache_hint"));
+}

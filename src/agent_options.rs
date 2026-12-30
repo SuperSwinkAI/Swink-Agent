@@ -101,6 +101,9 @@ pub struct AgentOptions {
     /// When `true`, assistant deltas are forwarded as `MessageUpdate` events
     /// while a provider attempt is still streaming. Defaults to `false`.
     pub live_stream_deltas: bool,
+    /// Where the dynamic system prompt message is placed. Defaults to
+    /// [`DynamicPromptPlacement::Start`](crate::DynamicPromptPlacement::Start).
+    pub dynamic_prompt_placement: crate::DynamicPromptPlacement,
     /// Additional model specs for model cycling (each with its own stream function).
     pub available_models: Vec<(ModelSpec, Arc<dyn StreamFn>)>,
     /// Pre-turn policies evaluated before each LLM call.
@@ -193,6 +196,11 @@ pub struct AgentOptions {
     /// When set, the turn pipeline annotates cacheable prefix messages with
     /// [`CacheHint`](crate::context_cache::CacheHint) markers and emits
     /// [`AgentEvent::CacheAction`](crate::AgentEvent) events.
+    #[deprecated(
+        since = "0.18.0",
+        note = "set `StreamOptions::with_cache_strategy(CacheStrategy::Auto)` and `with_cache_lifetime` instead"
+    )]
+    #[allow(deprecated)]
     pub cache_config: Option<crate::context_cache::CacheConfig>,
     /// Plugins that contribute policies, tools, and event observers.
     ///
@@ -221,6 +229,7 @@ pub struct AgentOptions {
 impl AgentOptions {
     /// Create options with required fields and sensible defaults.
     #[must_use]
+    #[allow(deprecated)]
     pub fn new(
         system_prompt: impl Into<String>,
         model: ModelSpec,
@@ -248,6 +257,7 @@ impl AgentOptions {
             approval_mode: ApprovalMode::default(),
             reasoning_only_nudge: false,
             live_stream_deltas: false,
+            dynamic_prompt_placement: crate::DynamicPromptPlacement::default(),
             available_models: Vec::new(),
             pre_turn_policies: Vec::new(),
             pre_dispatch_policies: Vec::new(),
@@ -651,6 +661,11 @@ impl AgentOptions {
 
     /// Set context caching configuration.
     #[must_use]
+    #[deprecated(
+        since = "0.18.0",
+        note = "set `StreamOptions::with_cache_strategy(CacheStrategy::Auto)` and `with_cache_lifetime` instead"
+    )]
+    #[allow(deprecated)]
     pub const fn with_cache_config(mut self, config: crate::context_cache::CacheConfig) -> Self {
         self.cache_config = Some(config);
         self
@@ -658,14 +673,32 @@ impl AgentOptions {
 
     /// Set a dynamic system prompt closure (called fresh each turn).
     ///
-    /// Its output is injected as a separate user-role message after the system
-    /// prompt so it does not invalidate provider-side caches.
+    /// Its output is sent as a separate user-role message that is not stored
+    /// in history, so the system prompt stays cacheable. By default the
+    /// message goes ahead of all history; see
+    /// [`with_dynamic_system_prompt_placement`](Self::with_dynamic_system_prompt_placement).
     #[must_use]
     pub fn with_dynamic_system_prompt(
         mut self,
         f: impl Fn() -> String + Send + Sync + 'static,
     ) -> Self {
         self.dynamic_system_prompt = Some(Box::new(f));
+        self
+    }
+
+    /// Set where the dynamic system prompt message is placed.
+    ///
+    /// With a dynamic prompt set, the conversation history is cached under
+    /// [`CacheStrategy::Auto`](crate::CacheStrategy::Auto) only with
+    /// [`DynamicPromptPlacement::End`](crate::DynamicPromptPlacement::End):
+    /// the history then stays identical from one call to the next. With the
+    /// default `Start`, no cache points are placed in the history.
+    #[must_use]
+    pub const fn with_dynamic_system_prompt_placement(
+        mut self,
+        placement: crate::DynamicPromptPlacement,
+    ) -> Self {
+        self.dynamic_prompt_placement = placement;
         self
     }
 

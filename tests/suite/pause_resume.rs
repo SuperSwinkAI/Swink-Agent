@@ -370,6 +370,7 @@ async fn pause_after_context_transform_checkpoints_transformed_context() {
     );
 }
 
+#[allow(deprecated)]
 #[tokio::test]
 async fn pause_after_cache_hints_checkpoints_annotated_context() {
     let options = AgentOptions::new(
