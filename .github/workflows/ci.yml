@@ -32,7 +32,7 @@ jobs:
       - run: cargo fmt --check
 
       - name: Spell check
-        uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888 # v1
+        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1
 
       # --all-features so feature-gated modules are linted too: lints like
       # exhaustive_structs/exhaustive_enums can't flag code that never
@@ -42,7 +42,7 @@ jobs:
       # on hosted runners.
       - run: cargo clippy --workspace --all-features --exclude swink-agent-local-llm --all-targets --locked -- -D warnings
 
-      - uses: cargo-bins/cargo-binstall@4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0 # v1.28.0
+      - uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
 
       - run: cargo binstall --no-confirm --force --locked cargo-nextest
 
@@ -75,7 +75,7 @@ jobs:
         with:
           cache-key: check-macos
 
-      - uses: cargo-bins/cargo-binstall@4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0 # v1.28.0
+      - uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
 
       - run: cargo binstall --no-confirm --force --locked cargo-nextest
 
@@ -162,7 +162,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
 
   # ── CVE scan: complements cargo-deny's advisory check ───────────────────
   # The --ignore list mirrors the `[advisories] ignore` list in deny.toml so
@@ -179,7 +179,7 @@ jobs:
       # pure overhead.
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
 
-      - uses: cargo-bins/cargo-binstall@4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0 # v1.28.0
+      - uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
 
       - run: cargo binstall --no-confirm --force cargo-audit
 
@@ -221,7 +221,7 @@ jobs:
 
       - run: cargo clippy --workspace --locked -- -D warnings
 
-      - uses: cargo-bins/cargo-binstall@4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0 # v1.28.0
+      - uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
 
       - run: cargo binstall --no-confirm --force cargo-nextest
 
@@ -256,7 +256,7 @@ jobs:
         with:
           cache-key: semver
 
-      - uses: cargo-bins/cargo-binstall@4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0 # v1.28.0
+      - uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
 
       - run: cargo binstall --no-confirm --force cargo-semver-checks
 

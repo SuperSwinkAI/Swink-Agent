@@ -156,3 +156,69 @@ fn mock_tool(name: &str) -> McpToolInfo {
         }),
     )
 }
+
+/// Spec 046 T024: a paused call with no handler gives the model an error
+/// result and gives the host an event carrying the pending call.
+#[tokio::test]
+async fn paused_call_without_handler_returns_error_result_and_emits_pending_event() {
+    use swink_agent::{AgentEvent, ContentBlock, SessionState};
+    use swink_agent_mcp::PendingToolCall;
+    use tokio_util::sync::CancellationToken;
+
+    let (event_tx, mut event_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (connection, calls) = common::spawn_pause_connection("gmail", Some(event_tx)).await;
+    let connection = Arc::new(connection);
+    let info = connection
+        .discovered_tools
+        .iter()
+        .find(|tool| tool.name == "send")
+        .unwrap()
+        .clone();
+    let tool = McpTool::new(&info, None, "gmail", false, Arc::clone(&connection));
+
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        tool.execute(
+            "call-1",
+            json!({"to": "dana@example.com"}),
+            CancellationToken::new(),
+            None,
+            Arc::new(std::sync::RwLock::new(SessionState::default())),
+            None,
+        ),
+    )
+    .await
+    .expect("a paused call must not block the turn");
+
+    assert!(result.is_error);
+    let ContentBlock::Text { text } = &result.content[0] else {
+        panic!("expected text");
+    };
+    assert!(text.contains("waiting for a person"), "{text}");
+    assert_eq!(calls.lock().unwrap().len(), 1);
+    let from_details: PendingToolCall =
+        serde_json::from_value(result.details["pending_tool_call"].clone()).unwrap();
+    assert_eq!(from_details.request_state.as_deref(), Some("state-1"));
+
+    let mut events = Vec::new();
+    while let Ok(event) = event_rx.try_recv() {
+        events.push(event);
+    }
+    let position = events
+        .iter()
+        .position(|event| matches!(event, AgentEvent::Custom(emission) if emission.name == "mcp_input_required"))
+        .expect("pending event");
+    let AgentEvent::Custom(emission) = &events[position] else {
+        unreachable!();
+    };
+    let pending: PendingToolCall = serde_json::from_value(emission.payload.clone()).unwrap();
+    assert_eq!(pending.server_name, "gmail");
+    assert_eq!(pending.tool_name, "send");
+    assert_eq!(pending.arguments, json!({"to": "dana@example.com"}));
+    assert_eq!(pending.request_state.as_deref(), Some("state-1"));
+    assert!(matches!(
+        events.last(),
+        Some(AgentEvent::McpToolCallCompleted { is_error: true, .. })
+    ));
+    assert!(events.len() > position + 1);
+}

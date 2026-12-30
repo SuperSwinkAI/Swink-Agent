@@ -42,6 +42,7 @@ fn does_not_retry_context_window_overflow() {
     assert!(!strategy.should_retry(&err, 1));
 }
 
+#[allow(deprecated)]
 #[test]
 fn does_not_retry_non_retryable_variants() {
     let strategy = DefaultRetryStrategy::default();

@@ -633,3 +633,49 @@ async fn default_discovery_timeout_skips_hung_server_and_keeps_healthy_tools() {
     let _ = hanging_task.await;
     let _ = healthy_task.await;
 }
+
+/// Spec 046 T026: the manager resumes a pending call on the server it names.
+#[tokio::test]
+async fn manager_resumes_a_pending_call_by_server_name() {
+    use swink_agent_mcp::{ElicitationResponse, PendingToolCall, ToolCallOutcome};
+
+    let (connection, calls) = common::spawn_pause_connection("gmail", None).await;
+    let ToolCallOutcome::InputRequired(pending) = connection
+        .call_tool_once("send", json!({"to": "dana@example.com"}))
+        .await
+        .unwrap()
+    else {
+        panic!("expected a paused call");
+    };
+    let manager = McpManager::from_connections(vec![connection]).unwrap();
+    let answer = ElicitationResponse::Accept(
+        std::iter::once(("approval_choice".to_string(), json!("ALLOW_ONCE"))).collect(),
+    );
+
+    let outcome = manager
+        .resume_tool_call(
+            &pending,
+            HashMap::from([("approval_choice".to_string(), answer.clone())]),
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(outcome, ToolCallOutcome::Complete(_)));
+    assert_eq!(calls.lock().unwrap().len(), 2);
+
+    let mut elsewhere: serde_json::Value = serde_json::to_value(&pending).unwrap();
+    elsewhere["server_name"] = json!("drive");
+    let elsewhere: PendingToolCall = serde_json::from_value(elsewhere).unwrap();
+    let error = manager
+        .resume_tool_call(
+            &elsewhere,
+            HashMap::from([("approval_choice".to_string(), answer)]),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&error, McpError::ToolCallFailed { server, .. } if server == "drive"),
+        "{error}"
+    );
+    assert_eq!(calls.lock().unwrap().len(), 2);
+}

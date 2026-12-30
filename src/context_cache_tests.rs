@@ -1,5 +1,6 @@
 //! Tests for `context_cache`.
 #![cfg(test)]
+#![allow(deprecated)]
 
 use super::*;
 

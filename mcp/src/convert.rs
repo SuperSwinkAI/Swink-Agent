@@ -44,18 +44,48 @@ pub fn content_to_block(content: &McpContentBlock) -> ContentBlock {
 }
 
 /// Convert an `rmcp` `CallToolResult` to a `swink-agent` `AgentToolResult`.
+///
+/// `structuredContent` and `_meta` are kept in `details` under
+/// `structured_content` and `meta`. Structured content is also given to the
+/// model as text when the result has no content blocks.
 pub fn call_result_to_agent_result(result: &CallToolResult) -> AgentToolResult {
     let is_error = result.is_error.unwrap_or(false);
     let content: Vec<ContentBlock> = result.content.iter().map(content_to_block).collect();
+    let structured = result.structured_content.as_ref();
 
-    if content.is_empty() {
-        if is_error {
-            return AgentToolResult::error("MCP tool returned an error with no content");
-        }
-        return AgentToolResult::text("");
+    let mut agent_result = if !content.is_empty() {
+        AgentToolResult::new(content, is_error)
+    } else if let Some(structured) = structured.filter(|value| !value.is_null()) {
+        AgentToolResult::new(
+            vec![ContentBlock::Text {
+                text: structured.to_string(),
+            }],
+            is_error,
+        )
+    } else if is_error {
+        AgentToolResult::error("MCP tool returned an error with no content")
+    } else {
+        AgentToolResult::text("")
+    };
+
+    let mut details = serde_json::Map::new();
+    if let Some(structured) = structured {
+        details.insert("structured_content".to_string(), structured.clone());
     }
+    if let Some(meta) = result_meta(result) {
+        details.insert("meta".to_string(), meta);
+    }
+    if !details.is_empty() {
+        agent_result.details = serde_json::Value::Object(details);
+    }
+    agent_result
+}
 
-    AgentToolResult::new(content, is_error)
+pub(crate) fn result_meta(result: &CallToolResult) -> Option<serde_json::Value> {
+    result
+        .meta
+        .as_ref()
+        .and_then(|meta| serde_json::to_value(meta).ok())
 }
 
 #[cfg(test)]

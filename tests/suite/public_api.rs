@@ -117,6 +117,19 @@ fn agent_loop_config_constructor_hides_runtime_snapshots() {
 }
 
 #[test]
+fn history_caching_options_are_re_exported() {
+    let options = swink_agent::StreamOptions::default()
+        .with_cache_strategy(swink_agent::CacheStrategy::Auto)
+        .with_cache_lifetime(swink_agent::CacheLifetime::Extended);
+    assert_eq!(options.cache_lifetime, swink_agent::CacheLifetime::Extended);
+    assert_eq!(
+        swink_agent::DynamicPromptPlacement::default(),
+        swink_agent::DynamicPromptPlacement::Start
+    );
+    let _ = swink_agent::SlidingWindowTransformer::new(100, 50, 1).with_compaction_target(60);
+}
+
+#[test]
 fn metrics_types_re_exported() {
     fn _assert_metrics<T: swink_agent::MetricsCollector>() {}
     let _ = std::any::type_name::<swink_agent::TurnMetrics>();

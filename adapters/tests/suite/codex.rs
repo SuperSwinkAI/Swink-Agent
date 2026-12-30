@@ -446,3 +446,40 @@ fn factory_builds_a_codex_connection_without_an_api_key() {
         .expect("codex needs no API key");
     assert_eq!(connection.model_spec().provider, "codex");
 }
+
+#[tokio::test]
+async fn a_session_id_from_the_stream_options_is_sent_on_every_request() {
+    let token = jwt_with_account("acct-42");
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/responses"))
+        .respond_with(sse_response(&completed_body()))
+        .mount(&server)
+        .await;
+    let stream_fn = CodexStreamFn::new(StaticResolver::token(&token), "superswink")
+        .unwrap()
+        .with_base_url(server.uri());
+
+    for _ in 0..2 {
+        collect(
+            &stream_fn,
+            StreamOptions::default().with_session_id("session-1"),
+        )
+        .await;
+    }
+    collect(
+        &stream_fn,
+        StreamOptions::default().with_session_id("bad\nvalue"),
+    )
+    .await;
+
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 3);
+    for request in &requests[..2] {
+        assert_eq!(request.headers.get("session_id").unwrap(), "session-1");
+        let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+        assert_eq!(body["prompt_cache_key"], "session-1");
+    }
+    let fallback = requests[2].headers.get("session_id").unwrap();
+    assert!(uuid::Uuid::parse_str(fallback.to_str().unwrap()).is_ok());
+}

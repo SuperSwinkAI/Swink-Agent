@@ -242,6 +242,7 @@ pub fn prefix_start_if_unstarted(
 /// client; hosts that build their own `reqwest::Client` against the same
 /// feature unification should call it too.
 pub fn ensure_default_crypto_provider() {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 

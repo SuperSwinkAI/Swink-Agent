@@ -3,7 +3,7 @@
 //! Provides [`CacheConfig`] for opt-in caching, [`CacheHint`] for annotating
 //! messages with write/read intent, and [`CacheState`] for tracking the
 //! cache lifecycle across turns.
-
+#![allow(deprecated)]
 #![forbid(unsafe_code)]
 
 use std::time::Duration;
@@ -19,6 +19,10 @@ use serde::{Deserialize, Serialize};
 /// adapters translate to provider-specific cache control headers.
 #[non_exhaustive]
 #[derive(Debug, Clone)]
+#[deprecated(
+    since = "0.18.0",
+    note = "set `StreamOptions::with_cache_strategy(CacheStrategy::Auto)` and `with_cache_lifetime` instead"
+)]
 pub struct CacheConfig {
     /// Time-to-live for the cached prefix on the provider side.
     pub ttl: Duration,
@@ -56,6 +60,10 @@ pub enum CacheHint {
         ttl: Duration,
     },
     /// Read from an existing cached prefix.
+    #[deprecated(
+        since = "0.18.0",
+        note = "the provider decides when a cached prefix is read; `Write` marks a history boundary"
+    )]
     Read,
 }
 
@@ -83,6 +91,10 @@ mod duration_secs {
 /// appropriate [`CacheHint`]. Call [`reset`](Self::reset) when the adapter
 /// reports a cache miss so the next turn re-sends a `Write`.
 #[derive(Debug, Clone)]
+#[deprecated(
+    since = "0.18.0",
+    note = "providers decide cache writes and reads; use `CacheStrategy::Auto`"
+)]
 pub struct CacheState {
     turns_since_write: usize,
     /// Number of tokens in the cached prefix (set after annotation).

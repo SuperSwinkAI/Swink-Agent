@@ -439,6 +439,7 @@ max_output_tokens = 65536
 # Promotional through 2026-12-31; rises to $1.50 / $7.50 on 2027-01-01.
 cost_per_million_input = 0.75
 cost_per_million_output = 3.75
+cost_per_million_cache_read = 0.075
 
 [[providers.presets]]
 id = "gemini_3_5_flash_lite"
@@ -453,6 +454,7 @@ context_window_tokens = 1000000
 max_output_tokens = 65536
 cost_per_million_input = 0.30
 cost_per_million_output = 2.50
+cost_per_million_cache_read = 0.03
 
 [[providers.presets]]
 id = "gemini_3_1_pro"
@@ -468,6 +470,7 @@ max_output_tokens = 65536
 # Prompts over 200k input tokens are billed at $4.00 / $18.00.
 cost_per_million_input = 2.0
 cost_per_million_output = 12.0
+cost_per_million_cache_read = 0.20
 
 [[providers.presets]]
 id = "gemini_3_flash"
@@ -482,6 +485,7 @@ context_window_tokens = 1000000
 max_output_tokens = 65536
 cost_per_million_input = 0.50
 cost_per_million_output = 3.0
+cost_per_million_cache_read = 0.05
 
 [[providers.presets]]
 id = "gemini_3_1_flash_lite"

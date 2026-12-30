@@ -64,7 +64,7 @@ Only when `error_kind` is absent — i.e. for third-party/custom `StreamFn` impl
 | `Auth` | _(none)_ | `StreamError` |
 | `Network` | _(none)_ | `NetworkError` |
 | `ContentFiltered` | `"content filter"` or `"content_filter"` | `ContentFiltered` |
-| _(none)_ | `"cache miss"`, `"cache not found"`, or `"cache_miss"` | `CacheMiss` |
+| _(none)_ | `"cache miss"`, `"cache not found"`, or `"cache_miss"` | `CacheMiss` (deprecated: no supported provider reports a cache miss as an error; see spec 047) |
 | _(none)_ | _(stop_reason is Aborted)_ | `Aborted` |
 | _(none)_ | _(anything else)_ | `StreamError` |
 

@@ -27,6 +27,35 @@
 //! let tools = mcp.tools();
 //! ```
 //!
+//! # Tool calls that wait for a person
+//!
+//! A server may pause a tool call until a person answers a form (MCP form
+//! elicitation). Declare support with
+//! [`McpServerConfig::with_form_elicitation`], or let
+//! [`McpManager::with_elicitation_handler`] declare it for every server. It
+//! is declared only to servers connected with [`McpProtocol::Stateless`].
+//!
+//! - With an [`ElicitationHandler`], the call waits for the handler's answer,
+//!   with no time limit, and then completes.
+//! - Without one, [`McpConnection::call_tool`] returns
+//!   [`McpError::InputRequired`] with a serializable [`PendingToolCall`]. In
+//!   the agent loop the model gets an error result and the host gets an
+//!   `AgentEvent::Custom` named `mcp_input_required` whose payload is that
+//!   pending call. Answer it later with [`McpManager::resume_tool_call`].
+//!
+//! The library never answers a form itself.
+//!
+//! # Protocol mode
+//!
+//! [`McpProtocol::Legacy`] (the default) uses the `initialize` handshake.
+//! [`McpProtocol::Stateless`] uses the `2026-07-28` protocol, which servers
+//! need in order to pause a tool call. [`McpProtocol::Auto`] probes for it.
+//!
+//! # HTTP failures
+//!
+//! [`McpError::http_failure`] gives the status and the `Retry-After` or
+//! `WWW-Authenticate` header of a rejected request, where `rmcp` keeps them.
+//!
 //! # `rmcp` insulation
 //!
 //! The public API exposes only owned types ([`McpToolInfo`],
@@ -43,12 +72,14 @@
 /// [`rustls::crypto::CryptoProvider`] exists. Installs ring; idempotent —
 /// an already-installed provider (e.g. a host's aws-lc-rs for FIPS) wins.
 pub(crate) fn ensure_default_crypto_provider() {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
 mod config;
 mod connection;
 mod convert;
+mod elicitation;
 mod error;
 pub mod event;
 mod manager;
@@ -56,11 +87,15 @@ mod tool;
 mod tool_info;
 
 pub use config::{
-    DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_DISCOVERY_TIMEOUT_MS, McpServerConfig, McpTransport,
-    SseBearerAuth, ToolFilter,
+    DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_DISCOVERY_TIMEOUT_MS, McpProtocol, McpServerConfig,
+    McpTransport, SseBearerAuth, ToolFilter,
 };
 pub use connection::{McpConnection, McpConnectionStatus, McpServiceHandle};
-pub use error::McpError;
+pub use elicitation::{
+    ElicitationChoice, ElicitationField, ElicitationHandler, ElicitationRequest,
+    ElicitationResponse, PendingToolCall, ToolCallOutcome,
+};
+pub use error::{HttpFailure, McpError};
 pub use manager::McpManager;
 pub use tool::McpTool;
 pub use tool_info::McpToolInfo;

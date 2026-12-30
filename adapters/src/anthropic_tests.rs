@@ -44,17 +44,13 @@ fn cache_strategy_auto_anthropic_markers() {
 
     // Apply caching (mirroring send_request logic)
     if let Some(last) = tools.last_mut() {
-        last.cache_control = Some(CacheControl {
-            r#type: "ephemeral",
-        });
+        last.cache_control = Some(CacheControl::new(CacheLifetime::Default));
     }
     let system = system_text.map(|text| {
         serde_json::to_value(vec![SystemBlock {
             r#type: "text",
             text,
-            cache_control: Some(CacheControl {
-                r#type: "ephemeral",
-            }),
+            cache_control: Some(CacheControl::new(CacheLifetime::Default)),
         }])
         .unwrap()
     });
@@ -733,7 +729,7 @@ fn convert_messages_sanitized_tool_use_becomes_empty_object_input() {
     swink_agent::sanitize_incomplete_tool_calls(&mut assistant);
 
     let messages = vec![AgentMessage::Llm(LlmMessage::Assistant(assistant))];
-    let (_system, converted) = convert_messages(&messages, "", None);
+    let (_system, converted) = convert_messages(&messages, "", None, None);
 
     assert_eq!(converted.len(), 1);
     assert_eq!(converted[0].role, "assistant");
@@ -947,6 +943,7 @@ fn converted_turn(
         &[AgentMessage::Llm(LlmMessage::Assistant(message))],
         "",
         replay_from,
+        None,
     );
     serde_json::to_value(converted).unwrap()
 }
@@ -1038,4 +1035,278 @@ fn a_redacted_thinking_block_keeps_its_data() {
         &events[0],
         AssistantMessageEvent::ThinkingEnd { signature: Some(s), .. } if s == "redacted_thinking:blob"
     ));
+}
+
+mod history_cache {
+    use std::time::Duration;
+
+    use serde_json::json;
+    use swink_agent::{CacheHint, ToolResultMessage, UserMessage};
+
+    use super::*;
+
+    fn hint() -> CacheHint {
+        CacheHint::Write {
+            ttl: Duration::from_hours(1),
+        }
+    }
+
+    fn user(text: &str, marked: bool) -> AgentMessage {
+        let mut message = UserMessage::new(vec![ContentBlock::Text { text: text.into() }]);
+        message.cache_hint = marked.then(hint);
+        AgentMessage::Llm(LlmMessage::User(message))
+    }
+
+    fn assistant(content: Vec<ContentBlock>, marked: bool) -> AgentMessage {
+        let mut message =
+            swink_agent::AssistantMessage::new(content, "anthropic", "claude-sonnet-4-6");
+        message.cache_hint = marked.then(hint);
+        AgentMessage::Llm(LlmMessage::Assistant(message))
+    }
+
+    fn text(text: &str) -> Vec<ContentBlock> {
+        vec![ContentBlock::Text { text: text.into() }]
+    }
+
+    fn tool_call(id: &str) -> ContentBlock {
+        ContentBlock::ToolCall {
+            id: id.into(),
+            name: "echo".into(),
+            arguments: json!({}),
+            partial_json: None,
+        }
+    }
+
+    fn tool_result(id: &str, marked: bool) -> AgentMessage {
+        let mut message = ToolResultMessage::new(id, text("result"));
+        message.cache_hint = marked.then(hint);
+        AgentMessage::Llm(LlmMessage::ToolResult(message))
+    }
+
+    fn convert(messages: &[AgentMessage], lifetime: Option<CacheLifetime>) -> Value {
+        let cache = lifetime.map(CacheControl::new);
+        let (_, converted) = convert_messages(messages, "", None, cache.as_ref());
+        serde_json::to_value(converted).unwrap()
+    }
+
+    fn marked_blocks(converted: &Value) -> Vec<(usize, usize)> {
+        let mut marked = Vec::new();
+        for (m, message) in converted.as_array().unwrap().iter().enumerate() {
+            for (b, block) in message["content"].as_array().unwrap().iter().enumerate() {
+                if block.get("cache_control").is_some() {
+                    marked.push((m, b));
+                }
+            }
+        }
+        marked
+    }
+
+    #[test]
+    fn hints_are_ignored_when_caching_is_off() {
+        let messages = [
+            user("first", true),
+            assistant(vec![tool_call("tc_1")], true),
+            tool_result("tc_1", true),
+        ];
+
+        let converted = convert(&messages, None);
+
+        assert!(!converted.to_string().contains("cache_control"));
+        let (_, unhinted) = convert_messages(
+            &[
+                user("first", false),
+                assistant(vec![tool_call("tc_1")], false),
+                tool_result("tc_1", false),
+            ],
+            "",
+            None,
+            None,
+        );
+        assert_eq!(converted, serde_json::to_value(unhinted).unwrap());
+    }
+
+    #[test]
+    fn a_marked_message_carries_the_point_on_its_last_block() {
+        let messages = [
+            user("first", false),
+            assistant(text("answer"), false),
+            user("second", true),
+            assistant(vec![tool_call("tc_1")], false),
+            tool_result("tc_1", true),
+        ];
+
+        let converted = convert(&messages, Some(CacheLifetime::Default));
+
+        assert_eq!(marked_blocks(&converted), [(2, 0), (4, 0)]);
+        assert_eq!(
+            converted[2]["content"][0]["cache_control"],
+            json!({"type": "ephemeral"})
+        );
+        assert_eq!(converted[4]["content"][0]["type"], "tool_result");
+    }
+
+    #[test]
+    fn a_marked_tool_result_merged_into_a_user_turn_marks_its_own_block() {
+        let messages = [
+            user("first", true),
+            assistant(vec![tool_call("tc_1"), tool_call("tc_2")], false),
+            tool_result("tc_1", false),
+            tool_result("tc_2", true),
+        ];
+
+        let converted = convert(&messages, Some(CacheLifetime::Default));
+
+        assert_eq!(marked_blocks(&converted), [(0, 0), (2, 1)]);
+    }
+
+    #[test]
+    fn a_marked_assistant_turn_is_marked_on_its_last_sendable_block() {
+        let messages = [
+            user("first", false),
+            assistant(
+                vec![
+                    ContentBlock::Text {
+                        text: "calling".into(),
+                    },
+                    tool_call("tc_1"),
+                    ContentBlock::Thinking {
+                        thinking: "later".into(),
+                        signature: Some("sig".into()),
+                    },
+                ],
+                true,
+            ),
+        ];
+
+        let (_, converted) = convert_messages(
+            &messages,
+            "",
+            Some("anthropic"),
+            Some(&CacheControl::new(CacheLifetime::Default)),
+        );
+        let converted = serde_json::to_value(converted).unwrap();
+
+        assert_eq!(marked_blocks(&converted), [(1, 1)]);
+        assert_eq!(converted[1]["content"][1]["type"], "tool_use");
+    }
+
+    #[test]
+    fn a_mark_on_a_message_that_sends_nothing_moves_to_the_nearest_earlier_block() {
+        let messages = [
+            user("first", false),
+            assistant(text("answer"), false),
+            assistant(Vec::new(), true),
+        ];
+        let converted = convert(&messages, Some(CacheLifetime::Default));
+        assert_eq!(marked_blocks(&converted), [(1, 0)]);
+
+        let empty_user = [
+            user("first", false),
+            assistant(text("answer"), false),
+            user("", true),
+        ];
+        let converted = convert(&empty_user, Some(CacheLifetime::Default));
+        assert_eq!(marked_blocks(&converted), [(1, 0)]);
+
+        let nothing_before = [assistant(Vec::new(), true)];
+        let converted = convert(&nothing_before, Some(CacheLifetime::Default));
+        assert!(marked_blocks(&converted).is_empty());
+    }
+
+    #[test]
+    fn at_most_the_last_two_marked_messages_carry_a_point() {
+        let messages = [
+            user("a", true),
+            assistant(text("b"), true),
+            user("c", true),
+            assistant(text("d"), true),
+            user("e", true),
+        ];
+
+        let converted = convert(&messages, Some(CacheLifetime::Default));
+
+        assert_eq!(marked_blocks(&converted), [(3, 0), (4, 0)]);
+    }
+
+    #[test]
+    fn the_extended_lifetime_sends_a_one_hour_ttl() {
+        let messages = [user("first", true)];
+
+        let extended = convert(&messages, Some(CacheLifetime::Extended));
+        assert_eq!(
+            extended[0]["content"][0]["cache_control"],
+            json!({"type": "ephemeral", "ttl": "1h"})
+        );
+
+        let default = convert(&messages, Some(CacheLifetime::Default));
+        assert_eq!(
+            default[0]["content"][0]["cache_control"],
+            json!({"type": "ephemeral"})
+        );
+    }
+
+    #[test]
+    fn a_history_point_is_never_kept_longer_than_its_hint_asks() {
+        let mut short = UserMessage::new(text("first"));
+        short.cache_hint = Some(CacheHint::Write {
+            ttl: Duration::from_mins(5),
+        });
+        let messages = [AgentMessage::Llm(LlmMessage::User(short))];
+
+        let converted = convert(&messages, Some(CacheLifetime::Extended));
+
+        assert_eq!(
+            converted[0]["content"][0]["cache_control"],
+            json!({"type": "ephemeral"})
+        );
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn a_read_hint_places_no_cache_point() {
+        let mut read = UserMessage::new(text("first"));
+        read.cache_hint = Some(CacheHint::Read);
+        let messages = [AgentMessage::Llm(LlmMessage::User(read))];
+
+        let converted = convert(&messages, Some(CacheLifetime::Default));
+
+        assert!(marked_blocks(&converted).is_empty());
+    }
+}
+
+fn adjacency_roles(entries: &serde_json::Value, role_key: &str) -> Vec<String> {
+    entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry[role_key].as_str().unwrap_or("-").to_owned())
+        .collect()
+}
+
+#[test]
+fn a_user_text_message_next_to_any_message_stays_its_own_user_turn() {
+    let expected = [
+        (
+            "after_tool_result",
+            &["user", "assistant", "user", "user"][..],
+        ),
+        ("after_user", &["user", "user"][..]),
+        ("after_assistant", &["user", "assistant", "user"][..]),
+        ("before_user", &["user", "user"][..]),
+    ];
+    for ((name, messages), (expected_name, roles)) in
+        swink_agent::testing::adjacent_user_message_cases()
+            .into_iter()
+            .zip(expected)
+    {
+        assert_eq!(name, expected_name);
+        let converted =
+            serde_json::to_value(convert_messages(&messages, "", None, None).1).unwrap();
+        assert_eq!(adjacency_roles(&converted, "role"), roles, "{name}");
+        assert_eq!(
+            converted.to_string().matches("dynamic").count(),
+            1,
+            "{name}"
+        );
+    }
 }

@@ -6,7 +6,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::context::{CompactionReport, TokenCounter, compact_sliding_window_with};
+use crate::context::{
+    CompactionReport, TokenCounter, compact_sliding_window_with, estimate_tokens,
+    extend_anchor_for_tool_results,
+};
 use crate::types::AgentMessage;
 
 pub trait ContextTransformer: Send + Sync {
@@ -92,6 +95,7 @@ pub struct SlidingWindowTransformer {
     /// through interior mutability. Zero means "no runtime publish yet";
     /// otherwise it takes precedence over `cached_prefix_len`.
     published_prefix: AtomicUsize,
+    compaction_target: Option<usize>,
 }
 
 impl SlidingWindowTransformer {
@@ -111,7 +115,23 @@ impl SlidingWindowTransformer {
             token_counter: None,
             cached_prefix_len: 0,
             published_prefix: AtomicUsize::new(0),
+            compaction_target: None,
         }
+    }
+
+    /// Compact down to `tokens` whenever the history exceeds the normal
+    /// budget, instead of dropping the minimum on every turn.
+    ///
+    /// Between two drops the history only grows at the end, which keeps a
+    /// provider-side cache of the conversation prefix valid. A target at or
+    /// above the normal budget has no effect, and the overflow budget is
+    /// unaffected. When the anchors and the newest message do not fit in the
+    /// target, that pass compacts to the normal budget instead, so the newest
+    /// turn is never dropped for the sake of the target.
+    #[must_use]
+    pub const fn with_compaction_target(mut self, tokens: usize) -> Self {
+        self.compaction_target = Some(tokens);
+        self
     }
 
     #[must_use]
@@ -124,6 +144,10 @@ impl SlidingWindowTransformer {
     ///
     /// When caching is active, the effective anchor is `max(anchor, cached_prefix_len)`.
     #[must_use]
+    #[deprecated(
+        since = "0.18.0",
+        note = "use `with_compaction_target` to keep the cached prefix stable between drops"
+    )]
     pub const fn with_cached_prefix_len(mut self, len: usize) -> Self {
         self.cached_prefix_len = len;
         self
@@ -133,6 +157,10 @@ impl SlidingWindowTransformer {
     ///
     /// Use [`Self::publish_cached_prefix`] when the transformer is shared
     /// behind an `Arc` at runtime.
+    #[deprecated(
+        since = "0.18.0",
+        note = "use `with_compaction_target` to keep the cached prefix stable between drops"
+    )]
     pub const fn set_cached_prefix_len(&mut self, len: usize) {
         self.cached_prefix_len = len;
     }
@@ -142,6 +170,10 @@ impl SlidingWindowTransformer {
     /// Used by the turn pipeline to update the boundary before each
     /// compaction pass without taking `&mut` on the shared `Arc<dyn ...>`.
     /// A non-zero value takes precedence over the builder-set field.
+    #[deprecated(
+        since = "0.18.0",
+        note = "use `with_compaction_target` to keep the cached prefix stable between drops"
+    )]
     pub fn publish_cached_prefix(&self, len: usize) {
         self.published_prefix.store(len, Ordering::Relaxed);
     }
@@ -149,6 +181,10 @@ impl SlidingWindowTransformer {
     /// Read the current effective cached prefix length — the runtime
     /// publish if set, otherwise the builder-set value.
     #[must_use]
+    #[deprecated(
+        since = "0.18.0",
+        note = "use `with_compaction_target` to keep the cached prefix stable between drops"
+    )]
     pub fn cached_prefix_len(&self) -> usize {
         let published = self.published_prefix.load(Ordering::Relaxed);
         if published > 0 {
@@ -159,21 +195,49 @@ impl SlidingWindowTransformer {
     }
 }
 
+impl SlidingWindowTransformer {
+    fn normal_pass_budget(
+        &self,
+        messages: &[AgentMessage],
+        anchor: usize,
+        counter: Option<&dyn TokenCounter>,
+    ) -> usize {
+        let Some(target) = self
+            .compaction_target
+            .filter(|target| *target < self.normal_budget)
+        else {
+            return self.normal_budget;
+        };
+        let count = |message: &AgentMessage| {
+            counter.map_or_else(|| estimate_tokens(message), |c| c.count_tokens(message))
+        };
+        let total: usize = messages.iter().map(count).sum();
+        let anchor_end = extend_anchor_for_tool_results(messages, anchor.min(messages.len()));
+        let anchors_and_newest: usize = messages[..anchor_end].iter().map(count).sum::<usize>()
+            + messages[anchor_end..].last().map_or(0, count);
+        if total > self.normal_budget && anchors_and_newest <= target {
+            target
+        } else {
+            self.normal_budget
+        }
+    }
+}
+
 impl ContextTransformer for SlidingWindowTransformer {
+    #[allow(deprecated)]
     fn transform(
         &self,
         messages: &mut Vec<AgentMessage>,
         overflow: bool,
     ) -> Option<CompactionReport> {
+        let counter_ref = self.token_counter.as_deref();
+        let cached_prefix = self.cached_prefix_len();
+        let effective_anchor = self.anchor.max(cached_prefix);
         let budget = if overflow {
             self.overflow_budget
         } else {
-            self.normal_budget
+            self.normal_pass_budget(messages, effective_anchor, counter_ref)
         };
-
-        let cached_prefix = self.cached_prefix_len();
-        let effective_anchor = self.anchor.max(cached_prefix);
-        let counter_ref = self.token_counter.as_deref();
         let mut report =
             compact_sliding_window_with(messages, budget, effective_anchor, counter_ref)?;
         report.overflow = overflow;

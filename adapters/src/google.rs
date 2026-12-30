@@ -185,6 +185,8 @@ struct GeminiUsageMetadata {
     candidates_token_count: u64,
     #[serde(default)]
     total_token_count: u64,
+    #[serde(default)]
+    cached_content_token_count: u64,
 }
 
 #[derive(Debug)]
@@ -769,8 +771,12 @@ fn process_chunk(
     }
 
     if let Some(usage) = chunk.usage_metadata {
+        let cache_read = usage
+            .cached_content_token_count
+            .min(usage.prompt_token_count);
         state.usage = Usage::default()
-            .with_input(usage.prompt_token_count)
+            .with_input(usage.prompt_token_count - cache_read)
+            .with_cache_read(cache_read)
             .with_output(usage.candidates_token_count)
             .with_total(usage.total_token_count);
     }

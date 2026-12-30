@@ -172,6 +172,10 @@ pub enum AgentEvent {
     StateChanged { delta: crate::StateDelta },
 
     /// Emitted when context caching acts on a turn (write or read).
+    #[deprecated(
+        since = "0.18.0",
+        note = "read `Usage::cache_read` and `Usage::cache_write` on each assistant message instead"
+    )]
     CacheAction {
         hint: crate::context_cache::CacheHint,
         prefix_tokens: usize,

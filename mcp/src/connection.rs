@@ -11,13 +11,19 @@ use std::time::Duration;
 
 use futures::stream::BoxStream;
 use reqwest::header::{HeaderName, HeaderValue};
-use rmcp::model::{CallToolRequestParams, ClientConfig, Implementation};
-use rmcp::service::{Peer, QuitReason, RoleClient, RunningService, ServiceExt};
-use rmcp::transport::TokioChildProcess;
-use rmcp::transport::streamable_http_client::{
-    StreamableHttpClient, StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
-    StreamableHttpError, StreamableHttpPostResponse,
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ClientConfig, ElicitationCapability,
+    ErrorCode, FormElicitationCapability, Implementation, InputResponses, ProtocolVersion,
 };
+use rmcp::service::{
+    ClientInitializeError, ClientLifecycleMode, ClientServiceExt, Peer, QuitReason, RoleClient,
+    RunningService, ServiceError, ServiceExt,
+};
+use rmcp::transport::streamable_http_client::{
+    AuthRequiredError, InsufficientScopeError, StreamableHttpClient, StreamableHttpClientTransport,
+    StreamableHttpClientTransportConfig, StreamableHttpError, StreamableHttpPostResponse,
+};
+use rmcp::transport::{IntoTransport, TokioChildProcess};
 use serde_json::Value;
 use sse_stream::{Error as SseError, Sse};
 use swink_agent::{
@@ -26,12 +32,18 @@ use swink_agent::{
 };
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
-use crate::config::{McpServerConfig, McpTransport, SseBearerAuth};
+use crate::config::{McpProtocol, McpServerConfig, McpTransport, SseBearerAuth};
 use crate::convert;
-use crate::error::McpError;
+use crate::elicitation::{
+    ElicitationHandler, ElicitationResponse, PendingToolCall, ToolCallOutcome, pending_from_rmcp,
+};
+use crate::error::{HttpFailure, McpError};
 use crate::tool_info::McpToolInfo;
+
+const MAX_INPUT_ROUNDS: usize = 10;
 
 /// Opaque handle around a pre-established MCP client service.
 ///
@@ -260,6 +272,8 @@ pub struct McpConnection {
     /// [`connect`](Self::connect) / [`from_service`](Self::from_service) and
     /// the background monitor task respectively.
     event_tx: Option<UnboundedSender<AgentEvent>>,
+    /// Answers a server's form during a tool call; `None` leaves the call pending.
+    elicitation_handler: std::panic::AssertUnwindSafe<Option<Arc<dyn ElicitationHandler>>>,
 }
 
 impl std::fmt::Debug for McpConnection {
@@ -295,7 +309,29 @@ impl McpConnection {
                 monitor: None,
             })),
             event_tx: None,
+            elicitation_handler: std::panic::AssertUnwindSafe(None),
         }
+    }
+
+    /// Answer the server's forms with `handler` during [`call_tool`](Self::call_tool).
+    ///
+    /// The server only asks if form elicitation was declared when connecting
+    /// ([`McpServerConfig::with_form_elicitation`] together with
+    /// [`McpProtocol::Stateless`]). If this connection's
+    /// configuration does not say so, a warning is logged, because the handler
+    /// would never run. [`McpManager::with_elicitation_handler`](crate::McpManager::with_elicitation_handler)
+    /// declares it for you.
+    #[must_use]
+    pub fn with_elicitation_handler(mut self, handler: Arc<dyn ElicitationHandler>) -> Self {
+        if !self.config.form_elicitation {
+            warn!(
+                server = %self.config.name,
+                "elicitation handler attached to a connection that did not declare form \
+                 elicitation; the server will not ask and the handler will not run"
+            );
+        }
+        self.elicitation_handler.0 = Some(handler);
+        self
     }
 
     /// Shared reference to the optional event sender.
@@ -353,6 +389,7 @@ impl McpConnection {
             discovered_tools,
             state,
             event_tx,
+            elicitation_handler: std::panic::AssertUnwindSafe(None),
         })
     }
 
@@ -433,6 +470,7 @@ impl McpConnection {
             discovered_tools,
             state,
             event_tx,
+            elicitation_handler: std::panic::AssertUnwindSafe(None),
         })
     }
 
@@ -441,8 +479,9 @@ impl McpConnection {
         command: &str,
         args: &[String],
         env: &std::collections::HashMap<String, String>,
-        server_name: &str,
+        server_config: &McpServerConfig,
     ) -> Result<RunningService<RoleClient, ClientConfig>, McpError> {
+        let server_name = server_config.name.as_str();
         let cmd = build_stdio_command(command, args, env);
 
         let transport = TokioChildProcess::new(cmd).map_err(|e| McpError::SpawnFailed {
@@ -450,19 +489,13 @@ impl McpConnection {
             source: e,
         })?;
 
-        let client_info = client_info();
-
-        let service =
-            client_info
-                .serve(transport)
-                .await
-                .map_err(|source| McpError::ProtocolError {
-                    server: server_name.to_string(),
-                    context: "connection handshake",
-                    source: Box::new(source),
-                })?;
-
-        Ok(service)
+        serve_client(server_config, transport)
+            .await
+            .map_err(|source| McpError::ProtocolError {
+                server: server_name.to_string(),
+                context: "connection handshake",
+                source: Box::new(source),
+            })
     }
 
     /// Connect to a remote MCP server via HTTP streaming transport.
@@ -470,8 +503,9 @@ impl McpConnection {
         url: &str,
         bearer_token: Option<&str>,
         headers: &HashMap<String, String>,
-        server_name: &str,
+        server_config: &McpServerConfig,
     ) -> Result<RunningService<RoleClient, ClientConfig>, McpError> {
+        let server_name = server_config.name.as_str();
         crate::ensure_default_crypto_provider();
         let mut config = StreamableHttpClientTransportConfig::with_uri(url);
         if let Some(token) = bearer_token {
@@ -483,8 +517,7 @@ impl McpConnection {
 
         let transport = StreamableHttpClientTransport::from_config(config);
 
-        client_info()
-            .serve(transport)
+        serve_client(server_config, transport)
             .await
             .map_err(|source| McpError::ProtocolError {
                 server: server_name.to_string(),
@@ -499,7 +532,7 @@ impl McpConnection {
     ) -> Result<RunningService<RoleClient, ClientConfig>, McpError> {
         match &config.transport {
             McpTransport::Stdio { command, args, env } => {
-                Self::connect_stdio(command, args, env, &config.name).await
+                Self::connect_stdio(command, args, env, config).await
             }
             McpTransport::StreamableHttp {
                 url,
@@ -530,13 +563,11 @@ impl McpConnection {
                             bearer_auth,
                             credential_resolver,
                             headers,
-                            &config.name,
+                            config,
                         )
                         .await
                     }
-                    None => {
-                        Self::connect_sse(url, bearer_token.as_deref(), headers, &config.name).await
-                    }
+                    None => Self::connect_sse(url, bearer_token.as_deref(), headers, config).await,
                 }
             }
         }
@@ -550,8 +581,9 @@ impl McpConnection {
         bearer_auth: &SseBearerAuth,
         credential_resolver: Arc<dyn CredentialResolver>,
         headers: &HashMap<String, String>,
-        server_name: &str,
+        server_config: &McpServerConfig,
     ) -> Result<RunningService<RoleClient, ClientConfig>, McpError> {
+        let server_name = server_config.name.as_str();
         resolve_sse_bearer_secret(bearer_auth, credential_resolver.as_ref())
             .await
             .map_err(|error| sse_bearer_resolution_error(error, server_name))?;
@@ -566,8 +598,7 @@ impl McpConnection {
             config,
         );
 
-        client_info()
-            .serve(transport)
+        serve_client(server_config, transport)
             .await
             .map_err(|source| McpError::ProtocolError {
                 server: server_name.to_string(),
@@ -581,12 +612,157 @@ impl McpConnection {
     /// The raw MCP result is converted into an owned [`AgentToolResult`];
     /// unsupported content types degrade to descriptive text blocks.
     ///
+    /// If the server pauses the call for a person's input, the elicitation
+    /// handler answers and the call is resumed, for at most ten rounds.
+    /// Without a handler the call returns [`McpError::InputRequired`] with
+    /// the pending call. The library never answers a form itself.
+    ///
     /// Returns an error if the connection is disconnected.
     pub async fn call_tool(
         &self,
         tool_name: &str,
         arguments: Value,
     ) -> Result<AgentToolResult, McpError> {
+        self.call_tool_with_cancel(tool_name, arguments, &CancellationToken::new())
+            .await
+    }
+
+    pub(crate) async fn call_tool_with_cancel(
+        &self,
+        tool_name: &str,
+        arguments: Value,
+        cancel: &CancellationToken,
+    ) -> Result<AgentToolResult, McpError> {
+        let mut outcome = self.call_tool_once(tool_name, arguments).await?;
+        for _ in 0..MAX_INPUT_ROUNDS {
+            let pending = match outcome {
+                ToolCallOutcome::Complete(result) => return Ok(result),
+                ToolCallOutcome::InputRequired(pending) => pending,
+            };
+            let mut responses = HashMap::new();
+            if let Some(handler) = self.elicitation_handler.as_ref() {
+                for request in &pending.requests {
+                    let response = handler
+                        .elicit(request.clone(), cancel.clone())
+                        .await
+                        .map_err(|reason| McpError::ToolCallFailed {
+                            server: self.config.name.clone(),
+                            tool: tool_name.to_string(),
+                            reason: format!("elicitation handler failed: {reason}"),
+                            source: None,
+                        })?;
+                    let accepted = matches!(response, ElicitationResponse::Accept(_));
+                    responses.insert(request.key.clone(), response);
+                    if !accepted {
+                        break;
+                    }
+                }
+            } else if !pending.requests.is_empty() {
+                return Err(McpError::InputRequired {
+                    pending: Box::new(pending),
+                });
+            }
+            outcome = self.send_responses(&pending, responses).await?;
+        }
+        match outcome {
+            ToolCallOutcome::Complete(result) => Ok(result),
+            ToolCallOutcome::InputRequired(_) => Err(McpError::InputRoundsExceeded {
+                server: self.config.name.clone(),
+                tool: tool_name.to_string(),
+                max_rounds: MAX_INPUT_ROUNDS,
+            }),
+        }
+    }
+
+    /// Send one round of a tool call and never invoke the elicitation handler.
+    ///
+    /// Returns [`ToolCallOutcome::InputRequired`] with a storable
+    /// [`PendingToolCall`] when the server pauses the call for a person's
+    /// input; answer it with [`resume_tool_call`](Self::resume_tool_call).
+    pub async fn call_tool_once(
+        &self,
+        tool_name: &str,
+        arguments: Value,
+    ) -> Result<ToolCallOutcome, McpError> {
+        self.send_tool_call(tool_name, arguments, None, None).await
+    }
+
+    /// Resume a paused tool call with a person's answers, keyed by
+    /// [`ElicitationRequest::key`](crate::ElicitationRequest).
+    ///
+    /// The stored tool name, arguments and server state are sent unchanged.
+    /// Nothing is sent if `pending` belongs to another server or a form has
+    /// no response. Responses under keys the server did not ask for are not
+    /// sent. If any response is a decline or a cancel, it is sent to
+    /// the server and the call returns [`McpError::ElicitationDeclined`]
+    /// whatever the server replies.
+    pub async fn resume_tool_call(
+        &self,
+        pending: &PendingToolCall,
+        mut responses: HashMap<String, ElicitationResponse>,
+    ) -> Result<ToolCallOutcome, McpError> {
+        let refuse = |reason: String| McpError::ToolCallFailed {
+            server: self.config.name.clone(),
+            tool: pending.tool_name.clone(),
+            reason,
+            source: None,
+        };
+        if pending.server_name != self.config.name {
+            return Err(refuse(format!(
+                "pending call belongs to MCP server '{}'",
+                pending.server_name
+            )));
+        }
+        if let Some(request) = pending
+            .requests
+            .iter()
+            .find(|request| !responses.contains_key(&request.key))
+        {
+            return Err(refuse(format!(
+                "no response for input request '{}'",
+                request.key
+            )));
+        }
+        responses.retain(|key, _| pending.requests.iter().any(|request| request.key == *key));
+        self.send_responses(pending, responses).await
+    }
+
+    async fn send_responses(
+        &self,
+        pending: &PendingToolCall,
+        responses: HashMap<String, ElicitationResponse>,
+    ) -> Result<ToolCallOutcome, McpError> {
+        let declined = responses
+            .values()
+            .any(|response| !matches!(response, ElicitationResponse::Accept(_)));
+        let input_responses: InputResponses = responses
+            .into_iter()
+            .map(|(key, response)| (key, serde_json::to_value(response).unwrap_or(Value::Null)))
+            .collect();
+        let outcome = self
+            .send_tool_call(
+                &pending.tool_name,
+                pending.arguments.clone(),
+                pending.request_state.clone(),
+                (!input_responses.is_empty()).then_some(input_responses),
+            )
+            .await;
+        if declined {
+            return Err(McpError::ElicitationDeclined {
+                server: self.config.name.clone(),
+                tool: pending.tool_name.clone(),
+            });
+        }
+        outcome
+    }
+
+    async fn send_tool_call(
+        &self,
+        tool_name: &str,
+        arguments: Value,
+        request_state: Option<String>,
+        input_responses: Option<InputResponses>,
+    ) -> Result<ToolCallOutcome, McpError> {
         let peer = {
             let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             if state.status == McpConnectionStatus::Disconnected {
@@ -606,33 +782,72 @@ impl McpConnection {
             })?
         };
 
-        let json_args = match arguments {
+        let json_args = match arguments.clone() {
             Value::Object(map) => Some(map),
             Value::Null => None,
-            _ => {
+            other => {
                 warn!(
                     server = %self.config.name,
                     tool = %tool_name,
                     "tool arguments are not a JSON object, wrapping"
                 );
                 let mut map = serde_json::Map::new();
-                map.insert("value".to_string(), arguments);
+                map.insert("value".to_string(), other);
                 Some(map)
             }
         };
 
         let mut params = CallToolRequestParams::new(tool_name.to_string());
         params.arguments = json_args;
+        params.request_state = request_state;
+        params.input_responses = input_responses;
 
-        peer.call_tool(params)
-            .await
-            .map(|result| convert::call_result_to_agent_result(&result))
-            .map_err(|source| McpError::ToolCallFailed {
-                server: self.config.name.clone(),
-                tool: tool_name.to_string(),
+        let server = || self.config.name.clone();
+        let tool = || tool_name.to_string();
+        match peer.call_tool_once(params).await {
+            Ok(CallToolResponse::Complete(result)) => match policy_block(&result) {
+                Some((message, meta)) => Err(McpError::PolicyBlocked {
+                    server: server(),
+                    tool: tool(),
+                    message,
+                    meta,
+                }),
+                None => Ok(ToolCallOutcome::Complete(
+                    convert::call_result_to_agent_result(&result),
+                )),
+            },
+            Ok(CallToolResponse::InputRequired(result)) => {
+                pending_from_rmcp(&self.config.name, tool_name, arguments, result)
+                    .map(ToolCallOutcome::InputRequired)
+                    .map_err(|kind| McpError::UnsupportedInputRequest {
+                        server: server(),
+                        tool: tool(),
+                        kind,
+                    })
+            }
+            Ok(_) => Err(McpError::ToolCallFailed {
+                server: server(),
+                tool: tool(),
+                reason: "server answered with a task, which is not supported".to_string(),
+                source: None,
+            }),
+            Err(ServiceError::McpError(error))
+                if error.code == ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY =>
+            {
+                Err(McpError::MissingClientCapability {
+                    server: server(),
+                    tool: tool(),
+                    message: error.message.to_string(),
+                    data: error.data,
+                })
+            }
+            Err(source) => Err(McpError::ToolCallFailed {
+                server: server(),
+                tool: tool(),
                 reason: source.to_string(),
                 source: Some(Box::new(source)),
-            })
+            }),
+        }
     }
 
     /// Shut down the connection gracefully.
@@ -798,6 +1013,7 @@ fn map_reqwest_streamable_http_error(
             StreamableHttpError::ReservedHeaderConflict(header)
         }
         StreamableHttpError::SessionExpired => StreamableHttpError::SessionExpired,
+        StreamableHttpError::HttpStatus(error) => StreamableHttpError::HttpStatus(error),
         other => StreamableHttpError::UnexpectedServerResponse(
             format!("unexpected streamable HTTP error: {other:?}").into(),
         ),
@@ -881,11 +1097,128 @@ pub fn emit_event(
     }
 }
 
-/// Build the `ClientConfig` used for MCP handshakes.
-fn client_info() -> ClientConfig {
+/// Build the `ClientConfig` used for MCP handshakes and per-request metadata.
+fn client_info(config: &McpServerConfig) -> ClientConfig {
     let mut info = ClientConfig::default();
-    info.client_info = Implementation::new("swink-agent-mcp", env!("CARGO_PKG_VERSION"));
+    info.client_info = Implementation::new(
+        config
+            .client_name
+            .clone()
+            .unwrap_or_else(|| "swink-agent-mcp".to_string()),
+        config
+            .client_version
+            .clone()
+            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string()),
+    );
+    if config.form_elicitation && config.protocol == McpProtocol::Stateless {
+        let mut elicitation = ElicitationCapability::default();
+        elicitation.form = Some(FormElicitationCapability::default());
+        info.capabilities.elicitation = Some(elicitation);
+    } else if config.form_elicitation {
+        warn!(
+            server = %config.name,
+            "form elicitation needs McpProtocol::Stateless; it is not declared to this server"
+        );
+    }
     info
+}
+
+async fn serve_client<T, E, A>(
+    config: &McpServerConfig,
+    transport: T,
+) -> Result<RunningService<RoleClient, ClientConfig>, ClientInitializeError>
+where
+    T: IntoTransport<RoleClient, E, A>,
+    E: std::error::Error + Send + Sync + 'static,
+{
+    let info = client_info(config);
+    let stateless = || vec![ProtocolVersion::V_2026_07_28];
+    match config.protocol {
+        McpProtocol::Legacy => info.serve(transport).await,
+        McpProtocol::Stateless => {
+            info.serve_with_lifecycle(
+                transport,
+                ClientLifecycleMode::Discover {
+                    preferred_versions: stateless(),
+                },
+            )
+            .await
+        }
+        McpProtocol::Auto => {
+            info.serve_with_lifecycle(
+                transport,
+                ClientLifecycleMode::Auto {
+                    preferred_versions: stateless(),
+                    legacy_version: None,
+                },
+            )
+            .await
+        }
+    }
+}
+
+fn policy_block(result: &CallToolResult) -> Option<(String, Value)> {
+    if result.is_error != Some(true) {
+        return None;
+    }
+    let meta = convert::result_meta(result)?;
+    let error = meta.get("google.com/error")?;
+    let blocked = error["details"]
+        .as_array()?
+        .iter()
+        .any(|detail| detail["reason"] == "AdminPolicyBlock");
+    let message = error["message"]
+        .as_str()
+        .unwrap_or("blocked by an administrator policy")
+        .to_string();
+    blocked.then_some((message, meta))
+}
+
+pub(crate) fn http_failure_in_chain(
+    error: &(dyn std::error::Error + 'static),
+) -> Option<HttpFailure> {
+    let mut current = Some(error);
+    while let Some(error) = current {
+        if let Some(failure) = http_failure_of(error) {
+            return Some(failure);
+        }
+        current = error.source();
+    }
+    None
+}
+
+fn http_failure_of(error: &(dyn std::error::Error + 'static)) -> Option<HttpFailure> {
+    fn status<E: std::error::Error + Send + Sync + 'static>(
+        error: &(dyn std::error::Error + 'static),
+    ) -> Option<HttpFailure> {
+        match error.downcast_ref::<StreamableHttpError<E>>()? {
+            StreamableHttpError::HttpStatus(status) => Some(HttpFailure {
+                status: status.status,
+                retry_after: status.retry_after.clone(),
+                www_authenticate: None,
+            }),
+            _ => None,
+        }
+    }
+
+    if let Some(ClientInitializeError::TransportError { error, .. }) = error.downcast_ref() {
+        return http_failure_in_chain(error.error.as_ref());
+    }
+    if let Some(auth) = error.downcast_ref::<AuthRequiredError>() {
+        return Some(HttpFailure {
+            status: 401,
+            retry_after: None,
+            www_authenticate: Some(auth.www_authenticate_header.clone()),
+        });
+    }
+    if let Some(scope) = error.downcast_ref::<InsufficientScopeError>() {
+        return Some(HttpFailure {
+            status: 403,
+            retry_after: None,
+            www_authenticate: Some(scope.www_authenticate_header.clone()),
+        });
+    }
+    status::<reqwest::Error>(error).or_else(|| status::<ResolverBackedSseHttpClientError>(error))
 }
 
 /// Spawn a background task that awaits the service lifecycle.

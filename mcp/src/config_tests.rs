@@ -54,3 +54,86 @@ fn stdio_transport_debug_redacts_sensitive_env_values() {
     assert!(debug.contains("[REDACTED]"));
     assert!(debug.contains("debug"));
 }
+
+#[test]
+fn config_from_0_17_deserializes_with_new_defaults() {
+    let json = serde_json::to_value(McpServerConfig::new(
+        "fs",
+        McpTransport::Stdio {
+            command: "npx".into(),
+            args: vec![],
+            env: HashMap::new(),
+        },
+    ))
+    .unwrap();
+    let mut old = json;
+    for key in [
+        "form_elicitation",
+        "protocol",
+        "client_name",
+        "client_version",
+    ] {
+        old.as_object_mut().unwrap().remove(key);
+    }
+
+    let config: McpServerConfig = serde_json::from_value(old).unwrap();
+
+    assert!(!config.form_elicitation);
+    assert_eq!(config.protocol, McpProtocol::Legacy);
+    assert_eq!(config.client_name, None);
+    assert_eq!(config.client_version, None);
+}
+
+#[test]
+fn form_elicitation_round_trips() {
+    let config = McpServerConfig::new(
+        "fs",
+        McpTransport::Stdio {
+            command: "npx".into(),
+            args: vec![],
+            env: HashMap::new(),
+        },
+    )
+    .with_form_elicitation(true);
+
+    let restored: McpServerConfig =
+        serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
+
+    assert!(restored.form_elicitation);
+}
+
+#[test]
+fn protocol_and_client_info_deserialize() {
+    let mut json = serde_json::to_value(McpServerConfig::new(
+        "fs",
+        McpTransport::Stdio {
+            command: "npx".into(),
+            args: vec![],
+            env: HashMap::new(),
+        },
+    ))
+    .unwrap();
+    for (protocol, expected) in [
+        ("stateless", McpProtocol::Stateless),
+        ("auto", McpProtocol::Auto),
+        ("legacy", McpProtocol::Legacy),
+    ] {
+        json["protocol"] = serde_json::json!(protocol);
+        let config: McpServerConfig = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(config.protocol, expected);
+    }
+
+    let config = McpServerConfig::new(
+        "fs",
+        McpTransport::Stdio {
+            command: "npx".into(),
+            args: vec![],
+            env: HashMap::new(),
+        },
+    )
+    .with_protocol(McpProtocol::Stateless)
+    .with_client_info("My Agent", "1.2.3");
+    assert_eq!(config.protocol, McpProtocol::Stateless);
+    assert_eq!(config.client_name.as_deref(), Some("My Agent"));
+    assert_eq!(config.client_version.as_deref(), Some("1.2.3"));
+}

@@ -1,5 +1,6 @@
 //! Tests for `config`.
 #![cfg(test)]
+#![allow(deprecated)]
 
 use super::*;
 use crate::types::ThinkingLevel;
@@ -152,6 +153,7 @@ fn stream_options_config_omits_api_key() {
         api_key: Some("secret-key".into()),
         transport: StreamTransport::Sse,
         cache_strategy: crate::stream::CacheStrategy::default(),
+        cache_lifetime: crate::stream::CacheLifetime::default(),
         on_raw_payload: None,
         on_rate_limit: None,
         serving: crate::stream::ServingOptions::default(),
