@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `mcp`: form elicitation (#1487). A server can pause a tool call until a person answers a form. Set `McpManager::with_elicitation_handler` to answer during the call, or leave it unset and get a storable `PendingToolCall` (as `McpError::InputRequired`, and in the agent loop as the custom event `mcp_input_required`) to answer later with `resume_tool_call`. Needs `McpProtocol::Stateless`; with the default handshake the capability is not declared and a warning is logged. The library never answers a form itself.
+- `mcp`: `McpServerConfig::with_protocol(McpProtocol::Stateless)` connects with the stateless `2026-07-28` protocol; `McpProtocol::Auto` probes for it. The default stays the `initialize` handshake. `with_client_info` sets the client name and version sent to the server.
+- `mcp`: `McpError::http_failure()` returns the HTTP status with `Retry-After` (429, 5xx) or `WWW-Authenticate` (401, 403) of a rejected request.
+- `mcp`: new `McpError` variants `InputRequired`, `ElicitationDeclined`, `PolicyBlocked`, `MissingClientCapability`, `UnsupportedInputRequest` and `InputRoundsExceeded`.
+
+### Changed
+- `mcp`: requires `rmcp` 3.11.0 or later (was 3.4.0).
+- `mcp`: a tool result that carries `structuredContent` or `_meta` keeps them in `AgentToolResult::details` under `structured_content` and `meta` (was `null`). A result with structured content and no content blocks gives the model that JSON as text (was an empty string).
+
+### Fixed
+- `mcp`: an HTTP 429 or 5xx from a server reached through a credential resolver keeps its status and `Retry-After` instead of becoming a text-only error.
+
 ## [0.17.0] - 2026-12-04
 
 Opt-in thinking replay for Claude, a frozen wire format for messages, and the removal of code with no known users. Minor bump because crates, public API and Cargo features are removed.

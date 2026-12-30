@@ -47,6 +47,7 @@
 | 043-evals-adv-features          | ✓     | ✓  | ✓   | ✓ Complete |
 | 044-self-improvement-loop       | ✓     | ✓  | ✓   | ✓ Complete |
 | 045-agent-rpc-service           | ✓     | ✓  | ✓   | ✓ Complete |
+| 046-mcp-form-elicitation        | ✓     | ✓  | ✓   | ✓ Complete |
 
 <!-- feature: 001-workspace-scaffold has_spec=true has_plan=true has_tasks=true has_research=true has_data_model=true has_quickstart=true has_contracts=false has_checklists=true tasks_total=24 tasks_completed=24 checklist_files=requirements.md -->
 <!-- feature: 002-foundation-types-errors has_spec=true has_plan=true has_tasks=true has_research=true has_data_model=true has_quickstart=true has_contracts=true has_checklists=true tasks_total=63 tasks_completed=63 checklist_files=requirements.md -->
@@ -92,3 +93,4 @@
 <!-- feature: 043-evals-adv-features has_spec=true has_plan=true has_tasks=true has_research=true has_data_model=true has_quickstart=true has_contracts=true has_checklists=true tasks_total=181 tasks_completed=181 checklist_files=requirements.md -->
 <!-- feature: 044-self-improvement-loop has_spec=true has_plan=true has_tasks=true has_research=true has_data_model=true has_quickstart=true has_contracts=true has_checklists=true tasks_total=77 tasks_completed=77 checklist_files=requirements.md -->
 <!-- feature: 045-agent-rpc-service has_spec=true has_plan=true has_tasks=true has_research=true has_data_model=true has_quickstart=true has_contracts=true has_checklists=true tasks_total=35 tasks_completed=35 checklist_files=requirements.md -->
+<!-- feature: 046-mcp-form-elicitation has_spec=true has_plan=true has_tasks=true has_research=true has_data_model=true has_quickstart=true has_contracts=true has_checklists=true tasks_total=40 tasks_completed=40 checklist_files=requirements.md -->

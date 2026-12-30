@@ -41,3 +41,15 @@ pub fn tool_call_completed(server_name: &str, tool_name: &str, is_error: bool) -
         is_error,
     }
 }
+
+/// Name of the custom event emitted when an MCP tool call is paused until a
+/// person answers; its payload is the [`PendingToolCall`](crate::PendingToolCall) as JSON.
+pub const INPUT_REQUIRED: &str = "mcp_input_required";
+
+/// Create the event for an MCP tool call that is waiting for a person.
+pub fn input_required(pending: &crate::PendingToolCall) -> AgentEvent {
+    AgentEvent::Custom(swink_agent::Emission::new(
+        INPUT_REQUIRED,
+        serde_json::to_value(pending).unwrap_or(serde_json::Value::Null),
+    ))
+}

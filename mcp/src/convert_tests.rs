@@ -103,3 +103,75 @@ fn resource_content_fallback() {
         other => panic!("expected Text fallback for resource, got {other:?}"),
     }
 }
+
+fn result_from(json: serde_json::Value) -> CallToolResult {
+    serde_json::from_value(json).unwrap()
+}
+
+#[test]
+fn structured_content_is_kept_in_details_beside_content() {
+    let result = call_result_to_agent_result(&result_from(serde_json::json!({
+        "content": [{"type": "text", "text": "hello"}],
+        "structuredContent": {"email": "a@example.com"}
+    })));
+
+    assert_eq!(result.content.len(), 1);
+    assert!(matches!(&result.content[0], ContentBlock::Text { text } if text == "hello"));
+    assert_eq!(
+        result.details,
+        serde_json::json!({"structured_content": {"email": "a@example.com"}})
+    );
+}
+
+#[test]
+fn structured_content_without_content_becomes_text_for_the_model() {
+    let result = call_result_to_agent_result(&result_from(serde_json::json!({
+        "content": [],
+        "structuredContent": {"email": "a@example.com"}
+    })));
+
+    assert!(!result.is_error);
+    match &result.content[..] {
+        [ContentBlock::Text { text }] => {
+            let parsed: serde_json::Value = serde_json::from_str(text).unwrap();
+            assert_eq!(parsed, serde_json::json!({"email": "a@example.com"}));
+        }
+        other => panic!("expected one text block, got {other:?}"),
+    }
+    assert_eq!(
+        result.details["structured_content"],
+        serde_json::json!({"email": "a@example.com"})
+    );
+}
+
+#[test]
+fn result_meta_is_kept_in_details() {
+    let result = call_result_to_agent_result(&result_from(serde_json::json!({
+        "content": [{"type": "text", "text": "x"}],
+        "_meta": {"google.com/error": {"code": 400}}
+    })));
+
+    assert_eq!(
+        result.details,
+        serde_json::json!({"meta": {"google.com/error": {"code": 400}}})
+    );
+}
+
+#[test]
+fn result_without_structured_content_or_meta_has_null_details() {
+    let result = call_result_to_agent_result(&result_from(serde_json::json!({
+        "content": [{"type": "text", "text": "x"}]
+    })));
+
+    assert!(result.details.is_null());
+}
+
+#[test]
+fn null_structured_content_without_content_adds_no_text_block() {
+    let result = call_result_to_agent_result(&result_from(serde_json::json!({
+        "content": [],
+        "structuredContent": null
+    })));
+
+    assert!(matches!(&result.content[..], [ContentBlock::Text { text }] if text.is_empty()));
+}
