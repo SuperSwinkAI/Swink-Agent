@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-29
+
+MCP form elicitation with the stateless protocol, and prompt caching for conversation history. Minor bump because cached-token accounting, catalog pricing and the `rmcp` floor change, and `CacheConfig` is deprecated.
+
 ### Added
 - `mcp`: form elicitation (#1487). A server can pause a tool call until a person answers a form. Set `McpManager::with_elicitation_handler` to answer during the call, or leave it unset and get a storable `PendingToolCall` (as `McpError::InputRequired`, and in the agent loop as the custom event `mcp_input_required`) to answer later with `resume_tool_call`. Needs `McpProtocol::Stateless`; with the default handshake the capability is not declared and a warning is logged. The library never answers a form itself.
 - `mcp`: `McpServerConfig::with_protocol(McpProtocol::Stateless)` connects with the stateless `2026-07-28` protocol; `McpProtocol::Auto` probes for it. The default stays the `initialize` handshake. `with_client_info` sets the client name and version sent to the server.
@@ -35,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `swink-agent`: `SlidingWindowTransformer::{with_cached_prefix_len, set_cached_prefix_len, publish_cached_prefix, cached_prefix_len}`. Use `with_compaction_target`.
 
 ### Fixed
+- `local-llm`: `EmbeddingModel::embed` no longer aborts the process on text over 512 tokens (#1493). Input up to the model's context limit (2048 tokens for the default model) embeds; longer input returns `LocalModelError::Embedding`.
+- Dependencies: `zbus` 5.19.2, `zvariant` 5.15.2 and `rustix` 1.1.6, which clear RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0741 and RUSTSEC-2026-0486.
 - `mcp`: an HTTP 429 or 5xx from a server reached through a credential resolver keeps its status and `Retry-After` instead of becoming a text-only error.
 
 ## [0.17.0] - 2026-12-04
