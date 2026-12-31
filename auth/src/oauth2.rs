@@ -25,6 +25,13 @@ pub struct TokenResponse {
     /// Token type (usually "Bearer").
     #[serde(default)]
     pub token_type: Option<String>,
+    /// Space-separated scopes the provider granted, when it reports them.
+    /// They can differ from the requested ones.
+    #[serde(default)]
+    pub scope: Option<String>,
+    /// Refresh token lifetime in seconds, when the provider limits it.
+    #[serde(default)]
+    pub refresh_token_expires_in: Option<i64>,
 }
 
 impl fmt::Debug for TokenResponse {
@@ -37,6 +44,8 @@ impl fmt::Debug for TokenResponse {
             )
             .field("expires_in", &self.expires_in)
             .field("token_type", &self.token_type)
+            .field("scope", &self.scope)
+            .field("refresh_token_expires_in", &self.refresh_token_expires_in)
             .finish()
     }
 }
@@ -178,6 +187,8 @@ pub async fn refresh_token(
         .map_err(|e| CredentialError::RefreshFailed {
             key: String::new(),
             reason: sanitize_transport_reason("token refresh", &e),
+            error_code: None,
+            status: None,
         })?;
 
     if !response.status().is_success() {
@@ -199,6 +210,10 @@ pub async fn refresh_token(
         return Err(CredentialError::RefreshFailed {
             key: String::new(),
             reason,
+            error_code: serde_json::from_str::<OAuth2ErrorBody>(&body)
+                .ok()
+                .map(|parsed| parsed.error),
+            status: Some(status.as_u16()),
         });
     }
 
@@ -208,6 +223,8 @@ pub async fn refresh_token(
         .map_err(|e| CredentialError::RefreshFailed {
             key: String::new(),
             reason: sanitize_transport_reason("token refresh", &e),
+            error_code: None,
+            status: None,
         })
 }
 

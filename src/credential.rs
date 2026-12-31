@@ -217,6 +217,12 @@ pub enum CredentialError {
         key: String,
         /// Human-readable reason (no secrets).
         reason: String,
+        /// The `OAuth2` `error` code the token endpoint returned, if any.
+        /// `invalid_grant` means the person has to sign in again.
+        error_code: Option<String>,
+        /// HTTP status of the token endpoint's refusal; `None` when the
+        /// request failed without one.
+        status: Option<u16>,
     },
 
     /// Credential type doesn't match what the tool expects.
@@ -266,10 +272,17 @@ impl fmt::Debug for CredentialError {
                 .debug_struct("CredentialError::Expired")
                 .field("key", key)
                 .finish(),
-            Self::RefreshFailed { key, reason } => f
+            Self::RefreshFailed {
+                key,
+                reason,
+                error_code,
+                status,
+            } => f
                 .debug_struct("CredentialError::RefreshFailed")
                 .field("key", key)
                 .field("reason", reason)
+                .field("error_code", error_code)
+                .field("status", status)
                 .finish(),
             Self::TypeMismatch {
                 key,
@@ -313,7 +326,7 @@ impl std::fmt::Display for CredentialError {
         match self {
             Self::NotFound { key } => write!(f, "credential not found: {key}"),
             Self::Expired { key } => write!(f, "credential expired: {key}"),
-            Self::RefreshFailed { key, reason } => {
+            Self::RefreshFailed { key, reason, .. } => {
                 write!(f, "credential refresh failed for {key}: {reason}")
             }
             Self::TypeMismatch {
@@ -355,9 +368,16 @@ impl Clone for CredentialError {
         match self {
             Self::NotFound { key } => Self::NotFound { key: key.clone() },
             Self::Expired { key } => Self::Expired { key: key.clone() },
-            Self::RefreshFailed { key, reason } => Self::RefreshFailed {
+            Self::RefreshFailed {
+                key,
+                reason,
+                error_code,
+                status,
+            } => Self::RefreshFailed {
                 key: key.clone(),
                 reason: reason.clone(),
+                error_code: error_code.clone(),
+                status: *status,
             },
             Self::TypeMismatch {
                 key,

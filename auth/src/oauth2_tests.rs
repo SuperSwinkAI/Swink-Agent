@@ -98,6 +98,8 @@ fn token_response_debug_redacts_tokens() {
         refresh_token: Some("REFRESH_LEAK_SENTINEL".to_string()),
         expires_in: Some(3600),
         token_type: Some("Bearer".to_string()),
+        scope: Some("read write".to_string()),
+        refresh_token_expires_in: Some(604_799),
     };
 
     let debug = format!("{response:?}");
@@ -111,9 +113,26 @@ fn token_response_debug_redacts_tokens() {
         "refresh token leaked: {debug}"
     );
     assert!(
-        debug.contains("Bearer") && debug.contains("3600"),
+        debug.contains("Bearer")
+            && debug.contains("3600")
+            && debug.contains("read write")
+            && debug.contains("604799"),
         "safe token metadata should remain visible: {debug}"
     );
+}
+
+#[test]
+fn token_response_reads_granted_scope_and_refresh_token_lifetime() {
+    let full: TokenResponse = serde_json::from_str(
+        r#"{"access_token":"a","scope":"read","refresh_token_expires_in":604799}"#,
+    )
+    .unwrap();
+    assert_eq!(full.scope.as_deref(), Some("read"));
+    assert_eq!(full.refresh_token_expires_in, Some(604_799));
+
+    let bare: TokenResponse = serde_json::from_str(r#"{"access_token":"a"}"#).unwrap();
+    assert_eq!(bare.scope, None);
+    assert_eq!(bare.refresh_token_expires_in, None);
 }
 
 #[test]

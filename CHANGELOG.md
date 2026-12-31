@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+- `swink-agent`: `CredentialError::RefreshFailed` has two new fields, `error_code` (the OAuth `error` code, such as `invalid_grant`) and `status` (the HTTP status), so a host can tell "sign in again" from a transient failure. Patterns that name every field need `..` (#1504).
+- `auth`: `TokenResponse` has two new fields, `scope` (the granted scopes) and `refresh_token_expires_in`. Struct literals need both (#1504).
+
 ### Added
 - `mcp`: `PendingToolCall::meta` and `ElicitationRequest::result_meta` keep the `_meta` of the server's input-required result. Pending calls stored by 0.18.0 still load (#1502).
 - Catalog: `codex` presets for `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol` and `gpt-6-luna` (#1503).

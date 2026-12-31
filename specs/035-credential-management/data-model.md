@@ -124,7 +124,7 @@ Registered via `DefaultCredentialResolver::with_authorization_config(key, config
 |---------|-------------|
 | `NotFound` | Credential key not in store |
 | `Expired` | Token expired and no refresh available |
-| `RefreshFailed` | OAuth2 refresh request failed |
+| `RefreshFailed` | OAuth2 refresh request failed; carries the OAuth `error` code and HTTP status when the endpoint returned them |
 | `TypeMismatch` | Stored credential type doesn't match tool expectation |
 | `AuthorizationFailed` | Interactive authorization flow failed |
 | `AuthorizationTimeout` | User didn't complete authorization in time |
