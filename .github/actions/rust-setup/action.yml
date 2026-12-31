@@ -18,6 +18,7 @@ runs:
         toolchain: ${{ inputs.toolchain }}
         components: clippy, rustfmt
     - name: Shared cargo cache
-      uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      uses: Swatinem/rust-cache@40880b8e0c0c94957362ab1608d2c2b424e2f026 # v2
       with:
         key: ${{ inputs.cache-key }}-${{ inputs.toolchain }}
+        save-if: ${{ github.ref == 'refs/heads/integration' }}
