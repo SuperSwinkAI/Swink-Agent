@@ -1357,13 +1357,14 @@ async fn replay_asks_conversation_bound_models_to_drop_stale_thinking() {
         ("claude-opus-5-5", Medium, false, false),
         ("claude-opus-5-5", Off, true, false),
         ("claude-sonnet-5-5", Off, true, false),
+        ("claude-sonnet-5-6", Off, true, true),
         ("claude-opus-5", Medium, true, false),
         ("claude-haiku-4-5", Medium, true, false),
     ] {
         let (body, beta) = replay_request(model_id, level, replay).await;
         assert_eq!(
             body["messages"][0]["content"][0]["signature"] == "sig",
-            replay && level != Off,
+            bound || (replay && level != Off),
             "{model_id}"
         );
         assert_eq!(beta, bound, "{model_id}");

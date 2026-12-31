@@ -101,7 +101,7 @@ pub enum CredentialError {
     Expired { key: String },
 
     #[error("credential refresh failed for {key}: {reason}")]
-    RefreshFailed { key: String, reason: String },
+    RefreshFailed { key: String, reason: String, error_code: Option<String>, status: Option<u16> },
 
     #[error("credential type mismatch for {key}: expected {expected:?}, got {actual:?}")]
     TypeMismatch { key: String, expected: CredentialType, actual: CredentialType },

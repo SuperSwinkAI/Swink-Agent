@@ -63,6 +63,29 @@ fn entitlement_error_is_model_retired_not_generic() {
 }
 
 #[test]
+fn entitlement_error_keeps_the_provider_message_and_nothing_else() {
+    for body in [
+        r#"{"error":{"message":"The model `gpt-x` is not supported when using Codex with a ChatGPT account.","trace":"LEAK"}}"#,
+        r#"{"detail":"The model `gpt-x` is not supported when using Codex with a ChatGPT account.","trace":"LEAK"}"#,
+    ] {
+        let Some(AssistantMessageEvent::Error { error_message, .. }) =
+            classify_codex_error(400, body, "Codex")
+        else {
+            panic!("expected an error for {body}");
+        };
+        assert!(
+            error_message.contains("not available on your ChatGPT plan"),
+            "{error_message}"
+        );
+        assert!(
+            error_message.contains("The model `gpt-x` is not supported"),
+            "{error_message}"
+        );
+        assert!(!error_message.contains("LEAK"), "{error_message}");
+    }
+}
+
+#[test]
 fn authorization_config_is_pkce_public_client() {
     let cfg = codex_authorization_config();
     assert!(cfg.use_pkce);

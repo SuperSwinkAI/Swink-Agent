@@ -578,6 +578,34 @@ fn codex_provider_has_no_credential_env_var_and_zero_pricing() {
 }
 
 #[test]
+fn codex_lists_the_current_chatgpt_plan_models() {
+    let catalog = model_catalog();
+    for (model_id, context_window) in [
+        ("gpt-6.3-astra", 272_000),
+        ("gpt-6.2-sol", 500_000),
+        ("gpt-6.2-astra", 272_000),
+        ("gpt-6.1-terra", 500_000),
+        ("gpt-6.1-sol", 500_000),
+        ("gpt-6-astra", 272_000),
+        ("gpt-6-sol", 272_000),
+        ("gpt-6-luna", 272_000),
+    ] {
+        let preset = catalog
+            .find_preset("codex", model_id)
+            .unwrap_or_else(|| panic!("{model_id} is in the codex catalog"));
+        assert_eq!(
+            preset.context_window_tokens,
+            Some(context_window),
+            "{model_id}"
+        );
+        assert!(!preset.is_deprecated(), "{model_id}");
+    }
+    let retired = catalog.find_preset("codex", "gpt-5.4-mini").unwrap();
+    assert!(retired.is_deprecated());
+    assert_eq!(retired.replacement_model_id(), Some("gpt-6-luna"));
+}
+
+#[test]
 fn same_slug_resolves_to_codex_or_openai_by_provider() {
     let catalog = model_catalog();
     let codex = catalog.find_preset("codex", "gpt-5.6-luna").unwrap();

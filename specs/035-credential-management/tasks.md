@@ -306,3 +306,10 @@ T036: "Integration test: agent with API key tool"
 - The `auth` crate follows the same pattern as `policies` crate: depends only on `swink-agent` public API
 - Constitution II requires tests before implementation — each US phase has tests first
 - FR-016 (secrets never logged) must be verified in T068 and T022
+
+## Follow-up (#1504, 2026-12-31)
+
+- [x] Add `scope` and `refresh_token_expires_in` to `TokenResponse`
+  - Evidence: `oauth2::tests::token_response_reads_granted_scope_and_refresh_token_lifetime` and `token_response_debug_redacts_tokens` pass
+- [x] Add `error_code` and `status` to `CredentialError::RefreshFailed`
+  - Evidence: `refresh_error_standard_oauth2_surface_includes_error_code_only` and `refresh_error_malformed_body_degrades_to_status_only` assert both through the resolver

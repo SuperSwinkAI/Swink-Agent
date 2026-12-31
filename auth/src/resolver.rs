@@ -633,12 +633,17 @@ impl InnerResolver {
                     )
                     .await
                     .map_err(|e| match e {
-                        CredentialError::RefreshFailed { reason, .. } => {
-                            CredentialError::RefreshFailed {
-                                key: key.to_string(),
-                                reason,
-                            }
-                        }
+                        CredentialError::RefreshFailed {
+                            reason,
+                            error_code,
+                            status,
+                            ..
+                        } => CredentialError::RefreshFailed {
+                            key: key.to_string(),
+                            reason,
+                            error_code,
+                            status,
+                        },
                         other => other,
                     })?;
 
