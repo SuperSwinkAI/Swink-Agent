@@ -28,6 +28,47 @@ fn form(property: &serde_json::Value) -> serde_json::Value {
 }
 
 #[test]
+fn result_meta_is_kept_on_the_pending_call_and_each_request() {
+    let meta = json!({"isConfirmation": true, "title": "Confirm Trash"});
+    let result: InputRequiredResult = serde_json::from_value(json!({
+        "resultType": "input_required",
+        "inputRequests": {"ok": form(&json!({"type": "string"}))},
+        "_meta": meta,
+    }))
+    .unwrap();
+
+    let pending = pending_from_rmcp("gmail", "trash", json!({}), result).unwrap();
+
+    assert_eq!(pending.meta.as_ref(), Some(&meta));
+    assert_eq!(pending.requests[0].result_meta.as_ref(), Some(&meta));
+    let stored = serde_json::to_string(&pending).unwrap();
+    let restored: PendingToolCall = serde_json::from_str(&stored).unwrap();
+    assert_eq!(restored, pending);
+}
+
+#[test]
+fn a_pending_call_stored_before_result_meta_existed_still_loads() {
+    let pending: PendingToolCall = serde_json::from_value(json!({
+        "server_name": "gmail",
+        "tool_name": "send",
+        "arguments": {},
+        "request_state": null,
+        "requests": [{
+            "key": "ok",
+            "server_name": "gmail",
+            "tool_name": "send",
+            "message": "Send?",
+            "fields": [],
+            "schema": {},
+        }],
+    }))
+    .unwrap();
+
+    assert_eq!(pending.meta, None);
+    assert_eq!(pending.requests[0].result_meta, None);
+}
+
+#[test]
 fn form_request_converts_with_choices_in_order() {
     let result = input_required(&json!({"approval_choice": form(&json!({
         "type": "string",

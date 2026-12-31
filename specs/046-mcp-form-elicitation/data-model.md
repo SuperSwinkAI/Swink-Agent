@@ -16,6 +16,7 @@ One form the server wants a person to fill in.
 | `message` | `String` | Server's message, Markdown |
 | `fields` | `Vec<ElicitationField>` | Fields in the server's order |
 | `schema` | `serde_json::Value` | The server's `requestedSchema`, unchanged, for hosts that need more than `fields` |
+| `result_meta` | `Option<serde_json::Value>` | Same value as `PendingToolCall.meta`, repeated for handlers |
 
 ### ElicitationField (struct, `Serialize + Deserialize`, `#[non_exhaustive]`)
 
@@ -66,6 +67,7 @@ A tool call the server paused.
 | `arguments` | `serde_json::Value` | The original arguments, resent unchanged |
 | `request_state` | `Option<String>` | The server's opaque state. Never read or changed |
 | `requests` | `Vec<ElicitationRequest>` | The forms to answer |
+| `meta` | `Option<serde_json::Value>` | The result's `_meta`, unchanged; absent in calls stored by 0.18.0 |
 
 Rules: not `Debug`-redacted, but documented as sensitive (it describes the action). No expiry field; the server decides.
 

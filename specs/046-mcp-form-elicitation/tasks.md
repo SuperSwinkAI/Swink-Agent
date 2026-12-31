@@ -288,3 +288,9 @@
 - [x] R10 Plain handler loop; `ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY`; const out of the `use` block
   - Evidence: clippy clean
 
+## Follow-up from a live Google run (#1502, 2026-12-31)
+
+- [x] F01 Keep the result `_meta` on `PendingToolCall.meta` and `ElicitationRequest.result_meta`
+  - Evidence: `elicitation::tests::result_meta_is_kept_on_the_pending_call_and_each_request` and `a_pending_call_stored_before_result_meta_existed_still_loads` pass
+- [x] F02 Document `call_tool_once` + `resume_tool_call` for per-call context and per-round timeouts, and that servers may show the client name to a person
+  - Evidence: rustdoc on `ElicitationHandler`, `call_tool_once`, `with_form_elicitation`, both `with_elicitation_handler` methods and `client_name`

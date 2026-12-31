@@ -8,11 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `mcp`: `PendingToolCall::meta` and `ElicitationRequest::result_meta` keep the `_meta` of the server's input-required result. Pending calls stored by 0.18.0 still load (#1502).
 - Catalog: `codex` presets for `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol` and `gpt-6-luna` (#1503).
 
 ### Changed
 - Catalog: the `codex` preset for `gpt-5.4-mini` is deprecated in favor of `gpt-6-luna` (#1503).
 - `adapters` (`codex`): the error for a model the plan refuses includes the provider's message (#1503).
+- `mcp`: docs name `call_tool_once` with `resume_tool_call` as the route for per-call context and per-round timeouts, and say that servers may show the client name to a person (#1502).
 
 ### Fixed
 - `adapters` (`anthropic`): Claude Sonnet 5.6 and later with thinking off get adaptive thinking at low effort. They were sent `between_tools`, which only Sonnet 5.5 accepts, and every request failed with HTTP 400 (#1505).
