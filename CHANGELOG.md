@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-31
+
+Fixes Claude Sonnet 5.6 with thinking off, adds the `gpt-6.x` Codex presets, and exposes more of the OAuth token response. Minor bump because `TokenResponse` and `CredentialError::RefreshFailed` have new fields.
+
 ### Breaking
 - `swink-agent`: `CredentialError::RefreshFailed` has two new fields, `error_code` (the OAuth `error` code, such as `invalid_grant`) and `status` (the HTTP status), so a host can tell "sign in again" from a transient failure. Patterns that name every field need `..` (#1504).
 - `auth`: `TokenResponse` has two new fields, `scope` (the granted scopes) and `refresh_token_expires_in`. Struct literals need both (#1504).
