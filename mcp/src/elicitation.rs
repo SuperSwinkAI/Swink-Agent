@@ -55,6 +55,10 @@ pub struct ElicitationRequest {
     pub fields: Vec<ElicitationField>,
     /// The server's schema for the form, unchanged.
     pub schema: Value,
+    /// The `_meta` of the result that carried this form, unchanged. Same
+    /// value as [`PendingToolCall::meta`], repeated for handlers.
+    #[serde(default)]
+    pub result_meta: Option<Value>,
 }
 
 /// A person's answer to an [`ElicitationRequest`].
@@ -71,6 +75,12 @@ pub enum ElicitationResponse {
 }
 
 /// Host callback that shows a form to a person and returns their answer.
+///
+/// The handler gets only the form. A host that needs its own context for each
+/// call, or a timeout for each round, uses
+/// [`McpConnection::call_tool_once`](crate::McpConnection::call_tool_once) and
+/// [`McpConnection::resume_tool_call`](crate::McpConnection::resume_tool_call)
+/// instead.
 pub trait ElicitationHandler: Send + Sync {
     /// Answer `request`.
     ///
@@ -104,6 +114,9 @@ pub struct PendingToolCall {
     pub request_state: Option<String>,
     /// The forms to answer.
     pub requests: Vec<ElicitationRequest>,
+    /// The `_meta` of the server's result, unchanged.
+    #[serde(default)]
+    pub meta: Option<Value>,
 }
 
 impl std::fmt::Debug for PendingToolCall {
@@ -137,6 +150,7 @@ pub(crate) fn pending_from_rmcp(
     arguments: Value,
     result: InputRequiredResult,
 ) -> Result<PendingToolCall, &'static str> {
+    let meta = result.meta.and_then(|meta| serde_json::to_value(meta).ok());
     let mut requests = Vec::new();
     for (key, request) in result.input_requests.unwrap_or_default() {
         let (message, schema) = match request {
@@ -162,6 +176,7 @@ pub(crate) fn pending_from_rmcp(
             message,
             fields: fields_of(&schema),
             schema,
+            result_meta: meta.clone(),
         });
     }
     Ok(PendingToolCall {
@@ -170,6 +185,7 @@ pub(crate) fn pending_from_rmcp(
         arguments,
         request_state: result.request_state,
         requests,
+        meta,
     })
 }
 

@@ -846,6 +846,24 @@ fn thinking_off_on_sonnet_5_5_runs_between_tools() {
 }
 
 #[test]
+fn thinking_off_on_sonnet_5_6_and_later_thinks_adaptively_at_low_effort() {
+    for id in [
+        "claude-sonnet-5-6",
+        "global.anthropic.claude-sonnet-5-6",
+        "claude-sonnet-6",
+    ] {
+        let c = controls(id, ThinkingLevel::Off, Some(0.5));
+        assert_eq!(
+            c["thinking"],
+            serde_json::json!({"type": "adaptive"}),
+            "{id}"
+        );
+        assert_eq!(c["output_config"]["effort"], "low", "{id}");
+        assert!(c["temperature"].is_null(), "{id}");
+    }
+}
+
+#[test]
 fn thinking_off_disables_thinking_where_the_model_accepts_it() {
     for id in [
         "claude-haiku-5-5",

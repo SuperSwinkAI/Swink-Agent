@@ -294,6 +294,14 @@ async fn refresh_error_standard_oauth2_surface_includes_error_code_only() {
     let resolver = DefaultCredentialResolver::new(store);
 
     let err = resolver.resolve("oauth-key").await.unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            CredentialError::RefreshFailed { key, error_code: Some(code), status: Some(400), .. }
+                if key == "oauth-key" && code == "invalid_grant"
+        ),
+        "{err:?}"
+    );
     let display = format!("{err}");
 
     assert!(
@@ -328,6 +336,17 @@ async fn refresh_error_malformed_body_degrades_to_status_only() {
     let resolver = DefaultCredentialResolver::new(store);
 
     let err = resolver.resolve("oauth-key").await.unwrap_err();
+    assert!(
+        matches!(
+            err,
+            CredentialError::RefreshFailed {
+                error_code: None,
+                status: Some(502),
+                ..
+            }
+        ),
+        "{err:?}"
+    );
     let display = format!("{err}");
 
     assert!(

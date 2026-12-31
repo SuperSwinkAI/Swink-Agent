@@ -78,6 +78,8 @@ fn credential_error_display_no_secrets() {
         CredentialError::RefreshFailed {
             key: "my-key".into(),
             reason: "bad response".into(),
+            error_code: Some("invalid_grant".into()),
+            status: Some(400),
         },
         CredentialError::TypeMismatch {
             key: "my-key".into(),

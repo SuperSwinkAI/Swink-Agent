@@ -87,6 +87,9 @@ impl McpManager {
     /// already built and do not get the handler; a warning is logged. Attach
     /// it to each of them with [`McpConnection::with_elicitation_handler`]
     /// first.
+    ///
+    /// Servers may show the client name to the person answering, so set it
+    /// with [`McpServerConfig::with_client_info`](McpServerConfig::with_client_info).
     #[must_use]
     pub fn with_elicitation_handler(mut self, handler: Arc<dyn ElicitationHandler>) -> Self {
         if !self.connections.is_empty() {

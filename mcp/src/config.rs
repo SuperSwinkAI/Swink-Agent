@@ -208,7 +208,8 @@ pub struct McpServerConfig {
     /// Lifecycle used to connect. Defaults to [`McpProtocol::Legacy`].
     #[serde(default)]
     pub protocol: McpProtocol,
-    /// Client name sent to the server. Defaults to `swink-agent-mcp`.
+    /// Client name sent to the server, which may show it to a person.
+    /// Defaults to `swink-agent-mcp`.
     #[serde(default)]
     pub client_name: Option<String>,
     /// Client version sent to the server. Defaults to this crate's version.
@@ -254,6 +255,9 @@ impl McpServerConfig {
     }
 
     /// Declare form elicitation support to this server.
+    ///
+    /// Servers may show the client name to the person answering, so set it
+    /// with [`with_client_info`](Self::with_client_info).
     #[must_use]
     pub const fn with_form_elicitation(mut self, enabled: bool) -> Self {
         self.form_elicitation = enabled;

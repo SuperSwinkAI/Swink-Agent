@@ -321,6 +321,9 @@ impl McpConnection {
     /// configuration does not say so, a warning is logged, because the handler
     /// would never run. [`McpManager::with_elicitation_handler`](crate::McpManager::with_elicitation_handler)
     /// declares it for you.
+    ///
+    /// Servers may show the client name to the person answering, so set it
+    /// with [`McpServerConfig::with_client_info`](McpServerConfig::with_client_info).
     #[must_use]
     pub fn with_elicitation_handler(mut self, handler: Arc<dyn ElicitationHandler>) -> Self {
         if !self.config.form_elicitation {
@@ -679,6 +682,8 @@ impl McpConnection {
     /// Returns [`ToolCallOutcome::InputRequired`] with a storable
     /// [`PendingToolCall`] when the server pauses the call for a person's
     /// input; answer it with [`resume_tool_call`](Self::resume_tool_call).
+    /// Driving the rounds this way is the supported route for a host that
+    /// needs its own context for each call, or a timeout for each round.
     pub async fn call_tool_once(
         &self,
         tool_name: &str,
