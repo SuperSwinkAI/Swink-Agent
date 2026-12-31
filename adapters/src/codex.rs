@@ -149,12 +149,23 @@ fn account_id_from_token(token: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The provider's error message, without the rest of the response body.
+fn provider_message(body: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    value["error"]["message"]
+        .as_str()
+        .or_else(|| value["detail"].as_str())
+        .map(str::to_owned)
+}
+
 /// Entitlement failures are HTTP 400 with a recognisable message; surface
 /// them as "switch models", never as something to retry.
 fn classify_codex_error(status: u16, body: &str, provider: &str) -> Option<AssistantMessageEvent> {
     if status == 400 && body.contains(ENTITLEMENT_MARKER) {
+        let reason =
+            provider_message(body).map_or_else(String::new, |message| format!(": {message}"));
         return Some(AssistantMessageEvent::error_model_retired(format!(
-            "{provider}: this model is not available on your ChatGPT plan; choose another model (HTTP 400)"
+            "{provider}: this model is not available on your ChatGPT plan; choose another model (HTTP 400){reason}"
         )));
     }
     crate::oai_transport::classify_oai_error_body(status, body, provider)

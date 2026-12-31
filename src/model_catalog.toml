@@ -1289,9 +1289,106 @@ default_base_url = "https://chatgpt.com/backend-api/codex"
 
 # Subscription-backed: a turn has no marginal token cost, so every preset is
 # priced at 0.0. Quota (not dollars) is the scarce resource and is reported
-# separately through StreamOptions::on_rate_limit. Slugs verified live on a
-# `prolite` plan via GET /backend-api/codex/models; the same slugs stay
-# listed under `openai` at API pricing for metered use.
+# separately through StreamOptions::on_rate_limit. The 6.x slugs and context
+# windows come from openai/codex models.json at rust-v0.180.0. The 5.x slugs
+# were verified live on a `prolite` plan via GET /backend-api/codex/models and
+# stay listed under `openai` at API pricing for metered use.
+
+[[providers.presets]]
+id = "gpt_6_3_astra"
+display_name = "Codex GPT-6.3 Astra"
+group = "gpt63"
+model_id = "gpt-6.3-astra"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 272000
+cost_per_million_input = 0.0
+cost_per_million_output = 0.0
+
+[[providers.presets]]
+id = "gpt_6_2_sol"
+display_name = "Codex GPT-6.2 Sol"
+group = "gpt62"
+model_id = "gpt-6.2-sol"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 500000
+cost_per_million_input = 0.0
+cost_per_million_output = 0.0
+
+[[providers.presets]]
+id = "gpt_6_2_astra"
+display_name = "Codex GPT-6.2 Astra"
+group = "gpt62"
+model_id = "gpt-6.2-astra"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 272000
+cost_per_million_input = 0.0
+cost_per_million_output = 0.0
+
+[[providers.presets]]
+id = "gpt_6_1_terra"
+display_name = "Codex GPT-6.1 Terra"
+group = "gpt61"
+model_id = "gpt-6.1-terra"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 500000
+cost_per_million_input = 0.0
+cost_per_million_output = 0.0
+
+[[providers.presets]]
+id = "gpt_6_1_sol"
+display_name = "Codex GPT-6.1 Sol"
+group = "gpt61"
+model_id = "gpt-6.1-sol"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 500000
+cost_per_million_input = 0.0
+cost_per_million_output = 0.0
+
+[[providers.presets]]
+id = "gpt_6_astra"
+display_name = "Codex GPT-6 Astra"
+group = "gpt6"
+model_id = "gpt-6-astra"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 272000
+cost_per_million_input = 0.0
+cost_per_million_output = 0.0
+
+[[providers.presets]]
+id = "gpt_6_sol"
+display_name = "Codex GPT-6 Sol"
+group = "gpt6"
+model_id = "gpt-6-sol"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 272000
+cost_per_million_input = 0.0
+cost_per_million_output = 0.0
+
+[[providers.presets]]
+id = "gpt_6_luna"
+display_name = "Codex GPT-6 Luna"
+group = "gpt6"
+model_id = "gpt-6-luna"
+capabilities = ["text", "tools", "thinking", "images_in", "streaming", "structured_output"]
+reasoning_levels = ["off", "low", "medium", "high", "extra_high"]
+status = "ga"
+context_window_tokens = 272000
+cost_per_million_input = 0.0
+cost_per_million_output = 0.0
 
 [[providers.presets]]
 id = "gpt_5_6_sol"
@@ -1352,6 +1449,6 @@ group = "gpt54"
 model_id = "gpt-5.4-mini"
 capabilities = ["text", "tools", "images_in", "streaming", "structured_output"]
 reasoning_levels = []
-status = "ga"
+status = { deprecated = { replacement_model_id = "gpt-6-luna" } }
 cost_per_million_input = 0.0
 cost_per_million_output = 0.0
