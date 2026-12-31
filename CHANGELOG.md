@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `adapters` (`anthropic`): Claude Sonnet 5.6 and later with thinking off get adaptive thinking at low effort. They were sent `between_tools`, which only Sonnet 5.5 accepts, and every request failed with HTTP 400 (#1505).
+
 ## [0.18.0] - 2026-12-29
 
 MCP form elicitation with the stateless protocol, and prompt caching for conversation history. Minor bump because cached-token accounting, catalog pricing and the `rmcp` floor change, and `CacheConfig` is deprecated.

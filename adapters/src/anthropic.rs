@@ -568,9 +568,15 @@ impl ClaudeModel {
             ClaudeFamily::Opus if self.at_least(5, 5) => {
                 (None, Some(OutputConfig { effort: "low" }))
             }
-            ClaudeFamily::Sonnet if self.at_least(5, 5) => {
+            ClaudeFamily::Sonnet if self.version == (5, 5) => {
                 (Some(AnthropicThinking::BetweenTools), None)
             }
+            ClaudeFamily::Sonnet if self.at_least(5, 6) => (
+                Some(AnthropicThinking::Adaptive {
+                    block_binding: None,
+                }),
+                Some(OutputConfig { effort: "low" }),
+            ),
             _ if self.version == (4, 6) => (None, None),
             _ => (Some(AnthropicThinking::Disabled), None),
         }
@@ -591,9 +597,9 @@ fn default_max_tokens(model_id: &str) -> u64 {
 /// level. Models before the 4.6 generation take a thinking budget; later ones
 /// think adaptively, at an effort, and refuse sampling parameters (4.6 still
 /// takes a temperature with thinking off). Turning thinking off follows each
-/// model's rules: Opus 5.5 and later and the Fable and Mythos models cannot
-/// disable it and run at low effort, and Sonnet 5.5 and later think only
-/// between tool calls.
+/// model's rules: Opus 5.5 and later, Sonnet 5.6 and later and the Fable and
+/// Mythos models cannot disable it and run at low effort, and Sonnet 5.5
+/// thinks only between tool calls.
 fn request_controls(
     model: &ModelSpec,
     max_tokens: u64,
