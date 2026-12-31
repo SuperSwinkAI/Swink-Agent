@@ -175,18 +175,14 @@ async fn capture_headers(
 
 #[cfg(windows)]
 fn sleep_command(seconds: u64) -> (String, Vec<String>) {
-    let command = std::env::var("SystemRoot").map_or_else(
-        |_| "C:\\Windows\\System32\\choice.exe".into(),
-        |root| format!("{root}\\System32\\choice.exe"),
-    );
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
     (
-        command,
+        format!("{root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
         vec![
-            "/T".into(),
-            seconds.to_string(),
-            "/D".into(),
-            "Y".into(),
-            "/N".into(),
+            "-NoProfile".into(),
+            "-NonInteractive".into(),
+            "-Command".into(),
+            format!("Start-Sleep -Seconds {seconds}"),
         ],
     )
 }
@@ -257,7 +253,10 @@ async fn connect_timeout_returns_connection_failed() {
         McpTransport::Stdio {
             command,
             args,
-            env: HashMap::default(),
+            env: std::env::var("SystemRoot")
+                .map(|root| ("SystemRoot".to_string(), root))
+                .into_iter()
+                .collect(),
         },
     )
     .with_requires_approval(false)
